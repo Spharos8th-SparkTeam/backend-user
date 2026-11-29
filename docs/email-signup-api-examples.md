@@ -12,7 +12,7 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 
 중복 이메일 `409` / `4009`, 중복 닉네임 `409` / `4010`은 409 내부 코드 대역이 정해지기 전의 임시 번호다.
 
-`MAIL_HOST`가 있으면 `SmtpEmailSender`가 SMTP로 인증번호를 보낸다. 없으면 `UnconfiguredEmailSender`가 실패하고 챌린지는 롤백된다. Dev SMTP 호스트, 포트, 계정, 발신 주소, STARTTLS와 Config Client 연결은 아직 없다.
+`MAIL_HOST`가 있으면 `SmtpEmailSender`가 SMTP로 인증번호를 보낸다. 없으면 `UnconfiguredEmailSender`가 실패하고 챌린지는 롤백된다. 계정을 쓰는 Dev SMTP는 `MAIL_SMTP_STARTTLS=true`가 필수다. Dev SMTP 호스트, 포트, 계정, 발신 주소와 Config Client 연결은 아직 없다.
 
 가입 비밀번호는 UTF-8 기준 72바이트를 넘으면 해시하기 전에 거절한다. 프론트의 10~20자·문자 조합 규칙은 정하지 않았다. 공개 이메일 인증은 `SIGNUP`만 처리한다.
 

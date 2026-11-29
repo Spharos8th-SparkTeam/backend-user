@@ -23,7 +23,12 @@ public class EmailSenderConfig {
         String username = blankToNull(environment.getProperty("MAIL_USERNAME"));
         String password = environment.getProperty("MAIL_PASSWORD");
         if (username != null && (password == null || password.isBlank())) {
-            throw new IllegalStateException("메일 계정 비밀번호가 없습니다.");
+            throw new IllegalStateException("MAIL_PASSWORD 설정이 없습니다.");
+        }
+        // 계정 비밀번호를 TLS 없는 SMTP로 보내지 않는다.
+        boolean starttls = isTrue(environment.getProperty("MAIL_SMTP_STARTTLS"));
+        if (username != null && !starttls) {
+            throw new IllegalStateException("MAIL_SMTP_STARTTLS 설정이 true가 아닙니다.");
         }
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
         sender.setHost(host);
@@ -33,7 +38,6 @@ public class EmailSenderConfig {
             sender.setUsername(username);
             sender.setPassword(password);
         }
-        boolean starttls = Boolean.parseBoolean(environment.getProperty("MAIL_SMTP_STARTTLS", "false"));
         Properties properties = sender.getJavaMailProperties();
         properties.put("mail.transport.protocol", "smtp");
         properties.put("mail.smtp.auth", Boolean.toString(username != null));
@@ -50,6 +54,10 @@ public class EmailSenderConfig {
             return null;
         }
         return value;
+    }
+
+    private static boolean isTrue(String value) {
+        return value != null && "true".equalsIgnoreCase(value.trim());
     }
 
     private static int parsePort(String port) {

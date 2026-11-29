@@ -145,3 +145,13 @@
 
 - 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. BCrypt 한도 주석만 고쳤다. 72바이트를 넘으면 해싱 전에 요청 오류로 처리한다고 적었다.
 - `./gradlew test` 23건 통과. DB를 쓰지 않는다. `./gradlew localMysqlTest` 24건과 `./gradlew localSmtpTest` 1건은 로컬 `member-mysql`에서 통과했다. SMTP 검증은 GreenMail 수신·가입이다. Dev SMTP 실발송은 하지 않았다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. SMTP 리뷰를 반영했다. `feature/6-emailLogIn`은 작업 트리가 깨끗해서 변경 없이 이 브랜치로 전환했다.
+- `MAIL_USERNAME`이 있으면 `MAIL_PASSWORD`와 `MAIL_SMTP_STARTTLS=true`가 필수다. STARTTLS가 없거나 `false`이거나 `true`가 아니면 기동 오류를 낸다. 오류에는 설정 이름 `MAIL_SMTP_STARTTLS`만 담고, 입력값과 계정, 비밀번호는 메시지와 로그에 넣지 않는다.
+- STARTTLS를 쓰면 `mail.smtp.starttls.enable`과 `mail.smtp.starttls.required`를 모두 `true`로 둔다. 계정이 있으면 `mail.smtp.auth`도 `true`다. `MAIL_HOST`가 없으면 기존처럼 `UnconfiguredEmailSender`다.
+- `.env.example`과 README에 계정을 쓰는 Dev SMTP는 `MAIL_SMTP_STARTTLS=true`가 필수라고 적었다.
+- `./gradlew test` 30건 통과, 실패 0, 건너뜀 0. DB와 외부 SMTP를 쓰지 않는다. 계정이 있고 STARTTLS를 생략하거나 `false`, `yes`이면 설정이 실패한다. 계정과 `STARTTLS=true`이면 AUTH와 STARTTLS 필수 설정이 적용된다.
+- `./gradlew localSmtpTest` 1건 통과, 실패 0, 건너뜀 0. 로컬 GreenMail 검증이다. `member-mysql`과 인증 없는 수신함에서 발송, 수신, 확인 200, 가입 201을 통과했다. 계정은 비우고 STARTTLS는 껐다.
+- Dev 인증·TLS 실발송은 하지 않았다. Dev SMTP 호스트, 계정, Config Client 연결은 아직 없다.

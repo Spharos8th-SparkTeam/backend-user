@@ -63,6 +63,10 @@ class EmailSignupSmtpTest {
         registry.add("MAIL_HOST", () -> "127.0.0.1");
         registry.add("MAIL_PORT", () -> Integer.toString(greenMail.getSmtp().getPort()));
         registry.add("MAIL_FROM", () -> "noreply@localhost");
+        // 환경에 Dev 계정이 있어도 이 검증은 인증 없는 로컬 수신함으로 유지한다.
+        registry.add("MAIL_USERNAME", () -> "");
+        registry.add("MAIL_PASSWORD", () -> "");
+        registry.add("MAIL_SMTP_STARTTLS", () -> "false");
     }
 
     @AfterAll
