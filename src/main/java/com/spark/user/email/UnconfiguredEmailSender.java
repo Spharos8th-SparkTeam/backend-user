@@ -1,11 +1,8 @@
 package com.spark.user.email;
 
-import org.springframework.stereotype.Component;
-
 import java.time.LocalDateTime;
 
-// 발송 호스트와 발신 주소가 정해지기 전에는 메일을 보내지 않는다.
-@Component
+// MAIL_HOST가 없으면 메일을 보내지 않는다.
 public class UnconfiguredEmailSender implements EmailSender {
 
     @Override

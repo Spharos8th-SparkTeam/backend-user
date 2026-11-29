@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -53,6 +54,22 @@ class AuthServiceSignupTest {
         when(credentialRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(agreementRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(hasher.hash(any())).thenReturn("hash");
+    }
+
+    @Test
+    void rejectsUtf8PasswordOver72BytesBeforeHashing() {
+        when(emailVerificationService.requireConsumableSignupProof(any(), any()))
+                .thenThrow(new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED));
+
+        assertRejectedBeforeHash("a".repeat(73));
+        assertRejectedBeforeHash("가".repeat(25));
+
+        assertThat("a".repeat(72).getBytes(StandardCharsets.UTF_8)).hasSize(72);
+        assertThat("가".repeat(24).getBytes(StandardCharsets.UTF_8)).hasSize(72);
+        assertReachesProof("a".repeat(72));
+        assertReachesProof("가".repeat(24));
+        verify(hasher, never()).hash(any());
+        verify(memberRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -135,6 +152,24 @@ class AuthServiceSignupTest {
         verify(credentialRepository).saveAndFlush(any());
         verify(agreementRepository, org.mockito.Mockito.times(2)).saveAndFlush(any());
         verify(emailVerificationService).consumeSignupProof(proof, response.getUserId());
+    }
+
+    private void assertRejectedBeforeHash(String password) {
+        AuthSignupRequestDto request = signupRequest(List.of(agreed(serviceId())));
+        request.setPassword(password);
+        assertThatThrownBy(() -> authService.signup(request))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.PASSWORD_TOO_LONG);
+        verify(emailVerificationService, never()).requireConsumableSignupProof(any(), any());
+        verify(hasher, never()).hash(any());
+    }
+
+    private void assertReachesProof(String password) {
+        AuthSignupRequestDto request = signupRequest(List.of(agreed(serviceId())));
+        request.setPassword(password);
+        assertThatThrownBy(() -> authService.signup(request))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
     }
 
     private EmailChallenge allowProof() {

@@ -15,6 +15,8 @@ public enum ErrorCode {
     EMAIL_VERIFICATION_ALREADY_USED(400, 4006, "이미 사용된 이메일 인증입니다."),
     INVALID_VERIFICATION_CODE(400, 4007, "인증번호가 올바르지 않습니다."),
     VERIFICATION_NOT_FOUND(400, 4008, "이메일 인증 정보를 찾을 수 없습니다."),
+    PASSWORD_TOO_LONG(400, 4011, "비밀번호는 72바이트를 넘을 수 없습니다."),
+    EMAIL_PURPOSE_NOT_SUPPORTED(400, 4012, "현재 이메일 인증은 회원가입만 지원합니다."),
     // FIXME: 409 코드 대역이 정해지기 전의 임시 번호 (#4)
     DUPLICATE_EMAIL(409, 4009, "이미 가입된 이메일입니다."),
     DUPLICATE_NICKNAME(409, 4010, "이미 사용 중인 닉네임입니다."),

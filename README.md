@@ -2,7 +2,7 @@
 
 ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산 계좌, 프로필 카드, 신고, 월간 멤버십, 관리자 계정을 다룬다.
 
-`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. `POST /api/v1/auth/signup`은 SIGNUP 확인에서 받은 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 증표 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. 공유 명세 확정은 팀 합의 전이다. 로그인, 소셜 가입, JWT는 아직 저장하지 않는다. SMTP 구현과 설정은 아직 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
+`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. `POST /api/v1/auth/signup`은 SIGNUP 확인에서 받은 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 증표 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. 공유 명세 확정은 팀 합의 전이다. 로그인, 소셜 가입, JWT는 아직 저장하지 않는다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Dev SMTP 값과 Config Client는 아직 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
 
 SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 로컬 검증용 임시값이다.
 
@@ -10,6 +10,8 @@ SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 
 - 같은 이메일 시간당 발송: 5회
 - 잘못된 인증번호: 5회 실패 후 15분 잠금. 재발송만으로는 실패 횟수가 초기화되지 않는다.
 - 인증번호 유효 시간: 10분. 명세에 없어 임시값이다. 15분 잠금이 끝나는 시점에는 그 전에 받은 번호가 만료되므로, 잠금 해제 후 새 번호를 받아 확인한 `verificationToken`으로 가입한다.
+- 공개 이메일 인증은 `SIGNUP`만 처리한다. `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`는 `400`/`4012`로 거절하고 메일을 보내지 않는다.
+- 가입 비밀번호는 UTF-8 기준 72바이트를 넘으면 해시하기 전에 `400`/`4011`로 거절한다. 10~20자와 문자 조합 규칙은 정하지 않았다.
 
 제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`, 중복 닉네임 `409`/`4010`은 409 코드 대역 합의 전 임시 번호다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 로컬 DB는 `docs/sql/member-schema.sql` 다음에 `docs/sql/email-verification-limit.sql`을 적용한다. 이미 스키마가 있는 로컬 DB는 뒤 파일만 적용한다. 공유 Dev·Prod DB에는 실행하지 않는다.
 
@@ -78,7 +80,7 @@ gradlew.bat bootRun --args="--spring.profiles.active=dev"
 
 ## 환경변수
 
-로컬 DB 프로필은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. 예시는 `.env.example`에 있다.
+로컬 DB 프로필은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 예시는 `.env.example`에 있다. Dev 환경의 실제 SMTP 값과 Config Client 연결은 아직 없다.
 
 배포 워크플로는 Dev DB Secret `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`와 Prod DB Secret `DB_URL_PROD`, `DB_USERNAME_PROD`, `DB_PASSWORD_PROD`를 컨테이너에 넘긴다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 사용한다.
 

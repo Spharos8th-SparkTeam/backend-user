@@ -63,6 +63,9 @@ public class EmailVerificationService {
     }
 
     public EmailVerificationResponseDto createEmailVerification(EmailVerificationRequestDto request) {
+        if (!"SIGNUP".equals(request.getPurpose())) {
+            throw new BusinessException(ErrorCode.EMAIL_PURPOSE_NOT_SUPPORTED);
+        }
         if (request.confirmationRequested()) {
             return self.getObject().confirmVerification(request);
         }

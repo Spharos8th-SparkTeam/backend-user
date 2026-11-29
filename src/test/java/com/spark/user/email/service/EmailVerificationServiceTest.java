@@ -158,23 +158,24 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void otherPurposeConfirmKeepsCodeHashAndOmitsToken() {
-        EmailChallenge challenge = EmailChallenge.issue(
-                "user@example.com",
-                "PASSWORD_RESET",
-                hasher.hash("123456"),
-                NOW.plusMinutes(5));
-        when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc("user@example.com", "PASSWORD_RESET"))
-                .thenReturn(Optional.of(challenge));
-
-        var response = service.createEmailVerification(new EmailVerificationRequestDto(
-                "user@example.com",
-                "PASSWORD_RESET",
-                "123456"));
-
-        assertThat(response.getVerificationToken()).isNull();
-        assertThat(challenge.getConsumedAt()).isEqualTo(NOW);
-        assertThat(hasher.matches("123456", challenge.verificationCodeHash())).isTrue();
+    void deferredPurposesAreRejectedBeforeSendOrConfirm() {
+        for (String purpose : List.of("PASSWORD_RESET", "PASSWORD_CHANGE", "WITHDRAW")) {
+            assertThatThrownBy(() -> service.createEmailVerification(new EmailVerificationRequestDto(
+                    "user@example.com",
+                    purpose,
+                    null)))
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.EMAIL_PURPOSE_NOT_SUPPORTED);
+            assertThatThrownBy(() -> service.createEmailVerification(new EmailVerificationRequestDto(
+                    "user@example.com",
+                    purpose,
+                    "123456")))
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.EMAIL_PURPOSE_NOT_SUPPORTED);
+        }
+        verify(emailSender, never()).sendVerificationCode(any(), any(), any(), any());
+        verify(repository, never()).saveAndFlush(any());
+        verify(repository, never()).findFirstByEmailAndPurposeOrderByChallengeIdDesc(any(), any());
     }
 
     @Test

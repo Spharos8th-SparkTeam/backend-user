@@ -122,3 +122,26 @@
 - `docs/email-signup-api-examples.md`에 프론트가 보낼 `verificationToken`, 잠금 해제 후 새 번호, 임시 제한값, 409 임시 코드 `4009`·`4010`, SMTP 미구현을 적었다. 공유 CSV는 수정하지 않았다.
 - 로컬 `.github/workflows/gradle.yml`의 `Deploy-Dev`는 주석이다. `develop` 머지만으로 Dev 자동 배포되지 않는다. `prod` 데이터소스는 꺼져 있다. Config Client는 없다. 워크플로, 다른 레포, 공유 DB는 수정하지 않았다.
 - `./gradlew test` 16건 통과. DB를 쓰지 않는다. `./gradlew localMysqlTest` 22건은 로컬 `member-mysql`에서 통과했다. 테스트 행은 지웠다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. 커밋·푸시·머지는 하지 않았다. `verificationToken`, 가입 트랜잭션, 요청 제한, 약관 `contentUrl`은 유지했다.
+- UTF-8 72바이트를 넘는 가입 비밀번호는 BCrypt 해시 전에 `400`/`4011`로 거절한다. ASCII 73자, 한글 25자(75바이트)를 확인했다. 72바이트는 통과한다. 10~20자·문자 조합 규칙은 넣지 않았다.
+- 가입 `agreements`는 `@NotEmpty`와 `List<@NotNull @Valid TermsAgreementRequestDto>`다. `agreements: [null]`은 HTTP 400이고 회원을 저장하지 않는다.
+- 공개 이메일 인증은 SIGNUP만 처리한다. `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`는 발송·확인 전에 `400`/`4012`이고 `EmailSender`를 호출하지 않는다.
+- `MAIL_HOST`가 있으면 `SmtpEmailSender`, 없으면 `UnconfiguredEmailSender`다. 인증번호는 로그에 남기지 않는다.
+- `./gradlew test` 17건 통과. DB와 SMTP를 쓰지 않는다. `./gradlew localMysqlTest` 24건은 로컬 `member-mysql`에서 통과했다. 발송은 테스트 더블이다. `./gradlew localSmtpTest` 1건은 GreenMail 수신함에서 발송, 수신, 확인 200, 가입 201을 통과했다. 테스트 행은 지웠다.
+- 남은 Dev 설정: `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`. 로컬 수신함은 인증 없는 SMTP와 STARTTLS 끄기였다. Dev 실발송은 검증하지 않았다. backend-config의 user-service 설정과 Config Client는 아직 없다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. DTO 리뷰 2건과 `.cursor/rules/member-service.mdc`만 반영했다. 커밋·푸시는 하지 않았다.
+- 가입 `agreements`는 `@NotEmpty`, `@Valid`, `List<@NotNull TermsAgreementRequestDto>`다. `POST /api/v1/auth/signup`의 `agreements: [null]`과 원소 내부 `termsId`·`agreed` null은 400이고 `AuthService.signup`은 호출되지 않는다. 유효한 약관 원소는 가입 서비스까지 전달된다.
+- `AddressCreateRequestDto`, `AuthPasswordUpdateRequestDto`의 클래스 수준 `@Setter`는 코드에서 호출되지 않았다. Jackson 3 기본은 public setter와 public 필드만 보고, 두 클래스는 기본 생성자라 setter가 요청 바인딩에 쓰이고 있었다. setter와 import를 제거했고, 기존 `@AllArgsConstructor`에 `@JsonCreator`만 붙였다. 다른 DTO는 바꾸지 않았다.
+- 배송지 JSON은 기존 필드명과 값으로 201 응답에 바인딩되고, `recipientName` 누락은 400이다. 비밀번호 변경은 `currentPassword`, `password`가 바인딩되고 응답 직렬화에는 없으며, `password` 누락은 400이다.
+- `./gradlew test` 23건 통과. DB를 쓰지 않는다. `localMysqlTest`의 `rejectsNullAgreementElementWithoutSavingMember` 1건은 로컬 `member-mysql`에서 400과 회원 미저장을 통과했다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. BCrypt 한도 주석만 고쳤다. 72바이트를 넘으면 해싱 전에 요청 오류로 처리한다고 적었다.
+- `./gradlew test` 23건 통과. DB를 쓰지 않는다. `./gradlew localMysqlTest` 24건과 `./gradlew localSmtpTest` 1건은 로컬 `member-mysql`에서 통과했다. SMTP 검증은 GreenMail 수신·가입이다. Dev SMTP 실발송은 하지 않았다.

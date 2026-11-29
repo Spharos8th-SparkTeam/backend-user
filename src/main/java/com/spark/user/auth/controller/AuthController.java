@@ -34,7 +34,8 @@ public class AuthController {
             summary = "회원 가입",
             description = "verificationToken으로 이메일, SIGNUP 용도, 만료, 미사용, 증표 일치를 확인한 뒤 "
                     + "회원, 비밀번호 해시, 약관 동의와 증표 소비를 한 트랜잭션으로 저장한다. "
-                    + "증표가 없으면 저장하지 않는다. 비밀번호와 증표 원문은 응답에 포함하지 않는다.")
+                    + "증표가 없으면 저장하지 않는다. UTF-8 72바이트를 넘는 비밀번호는 해시하기 전에 거절한다. "
+                    + "비밀번호와 증표 원문은 응답에 포함하지 않는다.")
     public UserResponseDto signup(@Valid @RequestBody AuthSignupRequestDto request) {
         return authService.signup(request);
     }

@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -38,7 +39,10 @@ public class AuthSignupRequestDto {
 
     @NotBlank
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    @Schema(description = "비밀번호. 응답에 포함하지 않는다.", accessMode = Schema.AccessMode.WRITE_ONLY)
+    @Schema(
+            description = "비밀번호. UTF-8 기준 72바이트를 넘으면 거절한다. "
+                    + "글자 수와 문자 조합 규칙은 아직 정하지 않았다. 응답에 포함하지 않는다.",
+            accessMode = Schema.AccessMode.WRITE_ONLY)
     private String password;
 
     @NotBlank
@@ -47,5 +51,5 @@ public class AuthSignupRequestDto {
 
     @NotEmpty
     @Valid
-    private List<TermsAgreementRequestDto> agreements;
+    private List<@NotNull TermsAgreementRequestDto> agreements;
 }

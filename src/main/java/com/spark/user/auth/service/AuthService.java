@@ -27,6 +27,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,6 +39,8 @@ import java.util.UUID;
 @Slf4j
 @Service
 public class AuthService {
+
+    private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
 
     private final ObjectProvider<MemberRepository> memberRepository;
     private final ObjectProvider<MemberCredentialRepository> memberCredentialRepository;
@@ -63,6 +66,7 @@ public class AuthService {
 
     @Transactional
     public UserResponseDto signup(AuthSignupRequestDto request) {
+        rejectPasswordOverBcryptLimit(request.getPassword());
         String email = request.getEmail().trim();
         String nickname = request.getNickname().trim();
         // 증표 잠금과 member_uuid 연결은 이 가입 트랜잭션 안에서 끝난다.
@@ -132,6 +136,13 @@ public class AuthService {
 
     // TODO: 비밀번호 변경 구현
     public void updatePassword(AuthPasswordUpdateRequestDto request) {
+    }
+
+    // 72바이트 입력 한도를 초과하면 해싱 전에 요청 오류로 처리한다.
+    private static void rejectPasswordOverBcryptLimit(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_PASSWORD_BYTES) {
+            throw new BusinessException(ErrorCode.PASSWORD_TOO_LONG);
+        }
     }
 
     private List<MemberTermsAgreement> agreementsFor(

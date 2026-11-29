@@ -22,6 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -38,10 +39,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -668,21 +672,85 @@ class EmailSignupLocalMysqlTest {
     }
 
     @Test
-    void passwordResetSendIsNotLimited() throws Exception {
+    void rejectsOversizedPasswordsWithoutSavingMember() throws Exception {
+        String asciiEmail = email();
+        String asciiPassword = "a".repeat(73);
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType("application/json")
+                        .content(signupJson(asciiEmail, nickname(), REQUIRED_AGREEMENTS, "unused-token", asciiPassword)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value(4011))
+                .andExpect(jsonPath("$.message").value("비밀번호는 72바이트를 넘을 수 없습니다."))
+                .andExpect(content().string(not(containsString(asciiPassword))));
+        assertThat(memberCount(asciiEmail)).isZero();
+        assertThat(credentialCount(asciiEmail)).isZero();
+
+        String multibyteEmail = email();
+        String multibytePassword = "가".repeat(25);
+        assertThat(multibytePassword.getBytes(StandardCharsets.UTF_8)).hasSizeGreaterThan(72);
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType("application/json")
+                        .content(signupJson(
+                                multibyteEmail,
+                                nickname(),
+                                REQUIRED_AGREEMENTS,
+                                "unused-token",
+                                multibytePassword)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value(4011))
+                .andExpect(content().string(not(containsString(multibytePassword))));
+        assertThat(memberCount(multibyteEmail)).isZero();
+        assertThat(credentialCount(multibyteEmail)).isZero();
+    }
+
+    @Test
+    void rejectsNullAgreementElementWithoutSavingMember() throws Exception {
         String email = email();
         String body = """
-                {"email":"%s","purpose":"PASSWORD_RESET"}
-                """.formatted(email);
-        mockMvc.perform(post("/api/v1/email/verifications")
+                {
+                  "email": "%s",
+                  "verificationToken": "unused-token",
+                  "nickname": "%s",
+                  "password": "Password123!",
+                  "preferredLanguage": "ko",
+                  "agreements": [null]
+                }
+                """.formatted(email, nickname());
+
+        mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
                         .content(body))
-                .andExpect(status().isCreated());
-        mockMvc.perform(post("/api/v1/email/verifications")
-                        .contentType("application/json")
-                        .content(body))
-                .andExpect(status().isCreated());
-        assertThat(limitCount(email)).isZero();
-        assertThat(challengeCount(email)).isEqualTo(2L);
+                .andExpect(status().isBadRequest());
+
+        assertThat(memberCount(email)).isZero();
+        assertThat(credentialCount(email)).isZero();
+    }
+
+    @Test
+    void rejectsDeferredPurposesBeforeSendOrConfirm() throws Exception {
+        for (String purpose : List.of("PASSWORD_RESET", "PASSWORD_CHANGE", "WITHDRAW")) {
+            String email = email();
+            mockMvc.perform(post("/api/v1/email/verifications")
+                            .contentType("application/json")
+                            .content("""
+                                    {"email":"%s","purpose":"%s"}
+                                    """.formatted(email, purpose)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400))
+                    .andExpect(jsonPath("$.code").value(4012))
+                    .andExpect(jsonPath("$.message").value("현재 이메일 인증은 회원가입만 지원합니다."));
+            mockMvc.perform(post("/api/v1/email/verifications")
+                            .contentType("application/json")
+                            .content("""
+                                    {"email":"%s","purpose":"%s","verificationCode":"123456"}
+                                    """.formatted(email, purpose)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(4012));
+            assertThat(challengeCount(email)).isZero();
+            verify(emailSender, never()).sendVerificationCode(eq(email), eq(purpose), any(), any());
+        }
     }
 
     private static Integer errorCode(MvcResult result) throws Exception {
@@ -798,6 +866,15 @@ class EmailSignupLocalMysqlTest {
             String nickname,
             String agreements,
             String verificationToken) {
+        return signupJson(email, nickname, agreements, verificationToken, "Password123!");
+    }
+
+    private static String signupJson(
+            String email,
+            String nickname,
+            String agreements,
+            String verificationToken,
+            String password) {
         String tokenJson = verificationToken == null
                 ? ""
                 : "\n  \"verificationToken\": \"%s\",".formatted(verificationToken);
@@ -805,11 +882,11 @@ class EmailSignupLocalMysqlTest {
                 {
                   "email": "%s",%s
                   "nickname": "%s",
-                  "password": "Password123!",
+                  "password": "%s",
                   "preferredLanguage": "ko",
                   "agreements": %s
                 }
-                """.formatted(email, tokenJson, nickname, agreements);
+                """.formatted(email, tokenJson, nickname, password, agreements);
     }
 
     private static String confirmJson(String email, String code) {
