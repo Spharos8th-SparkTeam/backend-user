@@ -145,3 +145,12 @@
 
 - 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. BCrypt 한도 주석만 고쳤다. 72바이트를 넘으면 해싱 전에 요청 오류로 처리한다고 적었다.
 - `./gradlew test` 23건 통과. DB를 쓰지 않는다. `./gradlew localMysqlTest` 24건과 `./gradlew localSmtpTest` 1건은 로컬 `member-mysql`에서 통과했다. SMTP 검증은 GreenMail 수신·가입이다. Dev SMTP 실발송은 하지 않았다.
+
+## 2026-11-29
+
+- 이슈 [#6](https://github.com/Spharos8th-SparkTeam/backend-user/issues/6), 브랜치 `feature/6-emailLogIn`. PR #5는 아직 OPEN이라 `develop`이 아니라 `feature/4-emailSignUp`의 `2a043d6` 위에 만들었다. 로그인 변경은 #5에 넣지 않았다.
+- 가입은 `MemberCredential.create`와 `OneWayHasher.hash`로 `password_hash`를 저장한다. 로그인은 `MemberRepository.findByEmail`과 자격 증명 조회로 그 해시를 `OneWayHasher.matches`에 넘긴다.
+- 없는 회원, 틀린 비밀번호, 자격 증명 행이 없는 회원은 `401`/`4100`이다. 자격 증명이 없어도 해시 비교는 한 번 호출한다. `member_social_account`는 보지 않는다. 비밀번호가 맞은 뒤 `SUSPENDED`는 `401`/`4101`, `WITHDRAWN`는 `401`/`4102`다. 정지 회원도 비밀번호가 틀리면 `4100`이다. `suspended_until`이 과거여도 `status`가 `SUSPENDED`이면 거절한다. 403 코드 대역이 없어 401 범위를 썼다.
+- 기존 `POST /api/v1/auth/login`은 비밀번호를 보지 않고 임의 `userId`, 요청 이메일, `ACTIVE`로 200을 반환했다. 지금은 `authenticateEmailLogin`이 끝난 직후가 토큰 발급 연결 지점이다. 그 자리에서 `UserResponseDto`를 만들지 않고 `IllegalStateException`을 던진다. 서명, 쿠키, Bearer, 갱신, 로그아웃은 정하지 않았다. 이 예외를 로그인 계약으로 두지 않는다.
+- 변경 파일: `AuthService`, `AuthController`, `ErrorCode`, `Member`, `MemberRepository`, `AuthServiceLoginTest`, `EmailLoginLocalMysqlTest`, `README.md`, `docs/ai-log.md`.
+- `./gradlew test` 28건 통과. DB를 쓰지 않는다. `./gradlew localMysqlTest --tests com.spark.user.auth.EmailLoginLocalMysqlTest` 5건은 로컬 `member-mysql`에서 통과했다. 가입으로 저장한 해시, 틀린 비밀번호, 없는 회원, 정지·탈퇴, 자격 증명 없음, 성공 프로필을 반환하지 않음을 확인했다. 테스트 행은 지웠다. 커밋·푸시·PR은 하지 않았다.

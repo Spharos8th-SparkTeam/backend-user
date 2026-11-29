@@ -41,7 +41,11 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "로그인", description = "인증은 확인하지 않는다. JWT는 응답에 포함하지 않는다.")
+    @Operation(
+            summary = "로그인",
+            description = "이메일과 비밀번호 해시, 회원 상태를 확인한다. "
+                    + "토큰 발급이 연결되기 전에는 성공 프로필을 반환하지 않는다. "
+                    + "비밀번호는 응답에 포함하지 않는다.")
     public UserResponseDto login(@Valid @RequestBody AuthLoginRequestDto request) {
         return authService.login(request);
     }

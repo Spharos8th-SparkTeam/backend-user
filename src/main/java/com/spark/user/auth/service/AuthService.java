@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -41,6 +42,10 @@ import java.util.UUID;
 public class AuthService {
 
     private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
+
+    // 자격 증명이 없어도 해시 비교를 한 번 태운다. 저장하지 않는다.
+    private static final String UNMATCHED_PASSWORD_HASH =
+            "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
     private final ObjectProvider<MemberRepository> memberRepository;
     private final ObjectProvider<MemberCredentialRepository> memberCredentialRepository;
@@ -98,13 +103,36 @@ public class AuthService {
         return toResponse(member);
     }
 
-    // TODO: 로그인 구현
+    @Transactional(readOnly = true)
+    public Member authenticateEmailLogin(AuthLoginRequestDto request) {
+        rejectPasswordOverBcryptLimit(request.getPassword());
+        String email = request.getEmail().trim();
+        Optional<Member> found = members().findByEmail(email);
+        Optional<MemberCredential> credential = found.flatMap(
+                member -> credentials().findById(member.getMemberUuid()));
+        String passwordHash = credential.map(MemberCredential::getPasswordHash).orElse(UNMATCHED_PASSWORD_HASH);
+        boolean passwordMatches = oneWayHasher.matches(request.getPassword(), passwordHash);
+        if (found.isEmpty() || credential.isEmpty() || !passwordMatches) {
+            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        }
+        Member member = found.get();
+        if (member.isSuspended()) {
+            throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
+        }
+        if (member.isWithdrawn()) {
+            throw new BusinessException(ErrorCode.MEMBER_WITHDRAWN);
+        }
+        if (!member.isActive()) {
+            throw new IllegalStateException("로그인할 수 없는 회원 상태입니다.");
+        }
+        return member;
+    }
+
+    // 토큰 발급기를 자격 확인 직후에 연결한다. 그 전에는 성공 프로필을 만들지 않는다.
+    @Transactional(readOnly = true)
     public UserResponseDto login(AuthLoginRequestDto request) {
-        return UserResponseDto.builder()
-                .userId(UUID.randomUUID())
-                .email(request.getEmail())
-                .status("ACTIVE")
-                .build();
+        authenticateEmailLogin(request);
+        throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
     }
 
     // TODO: 소셜 회원 가입 구현
