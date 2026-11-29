@@ -31,4 +31,8 @@ public class EmailVerificationRequestDto {
             description = "인증번호. 확인 요청에만 넣고 응답에는 포함하지 않는다.",
             accessMode = Schema.AccessMode.WRITE_ONLY)
     private String verificationCode;
+
+    public boolean confirmationRequested() {
+        return verificationCode != null && !verificationCode.isBlank();
+    }
 }

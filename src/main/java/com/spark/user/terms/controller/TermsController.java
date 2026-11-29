@@ -20,7 +20,7 @@ public class TermsController {
     private final TermsService termsService;
 
     @GetMapping
-    @Operation(summary = "약관 목록 조회", description = "기준정보는 아직 조회하지 않는다.")
+    @Operation(summary = "약관 목록 조회", description = "현재 시행 중인 약관 기준정보를 조회한다.")
     public List<TermsResponseDto> getTerms() {
         return termsService.getTerms();
     }

@@ -27,16 +27,20 @@ public class EmailVerificationController {
     @PostMapping("/verifications")
     @Operation(
             summary = "이메일 인증 발송/확인",
-            description = "verificationCode가 없으면 발송(201), 있으면 확인(200)이다. 인증번호와 해시는 응답에 포함하지 않는다.")
+            description = "verificationCode가 없으면 발송(201), 있으면 확인(200)이다. "
+                    + "SIGNUP 확인이 성공하면 일회용 verificationToken을 반환한다. 발송 응답에는 포함하지 않는다. "
+                    + "SIGNUP은 재발송 간격, 시간당 발송 한도, 인증번호 실패 횟수를 넘기면 429이다. "
+                    + "인증번호와 증표 원문은 DB와 로그에 남기지 않는다. "
+                    + "메일 서버 설정이 없으면 발송은 저장하지 않고 실패한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "인증번호 발송"),
-            @ApiResponse(responseCode = "200", description = "인증번호 확인")
+            @ApiResponse(responseCode = "200", description = "인증번호 확인"),
+            @ApiResponse(responseCode = "429", description = "SIGNUP 발송 간격, 시간당 발송 한도, 인증 시도 제한")
     })
     public ResponseEntity<EmailVerificationResponseDto> createEmailVerification(
             @Valid @RequestBody EmailVerificationRequestDto request) {
         EmailVerificationResponseDto body = emailVerificationService.createEmailVerification(request);
-        boolean confirm = request.getVerificationCode() != null && !request.getVerificationCode().isBlank();
-        HttpStatus status = confirm ? HttpStatus.OK : HttpStatus.CREATED;
+        HttpStatus status = request.confirmationRequested() ? HttpStatus.OK : HttpStatus.CREATED;
         return ResponseEntity.status(status).body(body);
     }
 }

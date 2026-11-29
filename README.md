@@ -2,7 +2,16 @@
 
 ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산 계좌, 프로필 카드, 신고, 월간 멤버십, 관리자 계정을 다룬다.
 
-현재 단계는 API 정의서 기준의 껍데기다. 요청과 응답 스키마는 Swagger에 보이며, 데이터는 저장하지 않는다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
+`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. `POST /api/v1/auth/signup`은 SIGNUP 확인에서 받은 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 증표 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. 공유 명세 확정은 팀 합의 전이다. 로그인, 소셜 가입, JWT는 아직 저장하지 않는다. SMTP 구현과 설정은 아직 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
+
+SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 로컬 검증용 임시값이다.
+
+- 같은 이메일 재발송 간격: 60초
+- 같은 이메일 시간당 발송: 5회
+- 잘못된 인증번호: 5회 실패 후 15분 잠금. 재발송만으로는 실패 횟수가 초기화되지 않는다.
+- 인증번호 유효 시간: 10분. 명세에 없어 임시값이다. 15분 잠금이 끝나는 시점에는 그 전에 받은 번호가 만료되므로, 잠금 해제 후 새 번호를 받아 확인한 `verificationToken`으로 가입한다.
+
+제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`, 중복 닉네임 `409`/`4010`은 409 코드 대역 합의 전 임시 번호다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 로컬 DB는 `docs/sql/member-schema.sql` 다음에 `docs/sql/email-verification-limit.sql`을 적용한다. 이미 스키마가 있는 로컬 DB는 뒤 파일만 적용한다. 공유 Dev·Prod DB에는 실행하지 않는다.
 
 ## 주요 기능
 
@@ -45,7 +54,7 @@ src/main/java/com/spark/user/
 └── admin/
 ```
 
-각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다.
+각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
 ## 실행 방법
 
@@ -77,4 +86,4 @@ Secret 값은 이 문서와 소스에 적지 않는다. `prod` 프로필은 아�
 
 ## 배포
 
-`develop`으로 머지하면 Dev, `main`으로 머지하면 Prod에 배포한다. 이미지는 `user-service`다. 절차는 `docs/cicd-log-guide.md`를 따른다.
+`Deploy-Dev` job은 워크플로에서 주석 처리되어 있다. `develop` 머지만으로 Dev 자동 배포를 기대할 수 없다. `main` 머지 시 `Deploy-Prod`는 활성이다. `prod` 프로필은 데이터소스를 켜지 않으므로 Prod DB 연결은 별도 배포 작업이다. 이미지는 `user-service`다. 절차 문서는 `docs/cicd-log-guide.md`다. 가이드의 Dev 배포 설명은 주석 처리된 job과 다르다.

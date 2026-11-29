@@ -6,23 +6,92 @@ import com.spark.user.auth.dto.request.AuthPasswordUpdateRequestDto;
 import com.spark.user.auth.dto.request.AuthSignupRequestDto;
 import com.spark.user.auth.dto.request.AuthSocialLoginRequestDto;
 import com.spark.user.auth.dto.request.AuthSocialSignupRequestDto;
+import com.spark.user.auth.dto.request.TermsAgreementRequestDto;
+import com.spark.user.common.crypto.OneWayHasher;
+import com.spark.user.common.error.BusinessException;
+import com.spark.user.common.error.ErrorCode;
+import com.spark.user.email.entity.EmailChallenge;
+import com.spark.user.email.service.EmailVerificationService;
+import com.spark.user.member.entity.Member;
+import com.spark.user.member.entity.MemberCredential;
+import com.spark.user.member.repository.MemberCredentialRepository;
+import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.terms.entity.MemberTermsAgreement;
+import com.spark.user.terms.entity.TermsDocument;
+import com.spark.user.terms.repository.MemberTermsAgreementRepository;
+import com.spark.user.terms.service.TermsService;
 import com.spark.user.user.dto.response.UserResponseDto;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+@Slf4j
 @Service
 public class AuthService {
 
-    // TODO: 회원 가입 저장 구현
+    private final ObjectProvider<MemberRepository> memberRepository;
+    private final ObjectProvider<MemberCredentialRepository> memberCredentialRepository;
+    private final ObjectProvider<MemberTermsAgreementRepository> memberTermsAgreementRepository;
+    private final EmailVerificationService emailVerificationService;
+    private final TermsService termsService;
+    private final OneWayHasher oneWayHasher;
+
+    public AuthService(
+            ObjectProvider<MemberRepository> memberRepository,
+            ObjectProvider<MemberCredentialRepository> memberCredentialRepository,
+            ObjectProvider<MemberTermsAgreementRepository> memberTermsAgreementRepository,
+            EmailVerificationService emailVerificationService,
+            TermsService termsService,
+            OneWayHasher oneWayHasher) {
+        this.memberRepository = memberRepository;
+        this.memberCredentialRepository = memberCredentialRepository;
+        this.memberTermsAgreementRepository = memberTermsAgreementRepository;
+        this.emailVerificationService = emailVerificationService;
+        this.termsService = termsService;
+        this.oneWayHasher = oneWayHasher;
+    }
+
+    @Transactional
     public UserResponseDto signup(AuthSignupRequestDto request) {
-        return UserResponseDto.builder()
-                .userId(UUID.randomUUID())
-                .email(request.getEmail())
-                .nickname(request.getNickname())
-                .preferredLanguage(request.getPreferredLanguage())
-                .status("ACTIVE")
-                .build();
+        String email = request.getEmail().trim();
+        String nickname = request.getNickname().trim();
+        // 증표 잠금과 member_uuid 연결은 이 가입 트랜잭션 안에서 끝난다.
+        EmailChallenge proof = emailVerificationService.requireConsumableSignupProof(
+                email,
+                request.getVerificationToken());
+        if (members().existsByEmail(email)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+        }
+        if (members().existsByNickname(nickname)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_NICKNAME);
+        }
+        Member member = Member.createForSignup(email, nickname, request.getPreferredLanguage());
+        member.markEmailVerified(proof.getConsumedAt());
+        List<MemberTermsAgreement> agreements = agreementsFor(member.getMemberUuid(), request.getAgreements());
+        try {
+            members().saveAndFlush(member);
+            credentials().saveAndFlush(MemberCredential.create(
+                    member.getMemberUuid(),
+                    oneWayHasher.hash(request.getPassword())));
+            for (MemberTermsAgreement agreement : agreements) {
+                agreementRepository().saveAndFlush(agreement);
+            }
+            emailVerificationService.consumeSignupProof(proof, member.getMemberUuid());
+        } catch (DataIntegrityViolationException exception) {
+            throw mapDuplicate(exception);
+        }
+        log.info("회원가입 완료. memberUuid={}", member.getMemberUuid());
+        return toResponse(member);
     }
 
     // TODO: 로그인 구현
@@ -63,5 +132,93 @@ public class AuthService {
 
     // TODO: 비밀번호 변경 구현
     public void updatePassword(AuthPasswordUpdateRequestDto request) {
+    }
+
+    private List<MemberTermsAgreement> agreementsFor(
+            UUID memberUuid,
+            List<TermsAgreementRequestDto> requests) {
+        List<TermsDocument> current = termsService.findCurrentDocuments();
+        Map<UUID, TermsDocument> documentsById = new HashMap<>();
+        for (TermsDocument document : current) {
+            documentsById.put(document.getTermsUuid(), document);
+        }
+        Set<UUID> seen = new HashSet<>();
+        List<MemberTermsAgreement> agreements = new ArrayList<>();
+        for (TermsAgreementRequestDto request : requests) {
+            if (!seen.add(request.getTermsId())) {
+                throw new BusinessException(ErrorCode.DUPLICATE_TERMS_AGREEMENT);
+            }
+            TermsDocument document = documentsById.get(request.getTermsId());
+            if (document == null) {
+                throw new BusinessException(ErrorCode.UNKNOWN_TERMS);
+            }
+            agreements.add(MemberTermsAgreement.create(
+                    memberUuid,
+                    document.getTermsUuid(),
+                    document.getVersionLabel(),
+                    request.getAgreed()));
+        }
+        for (TermsDocument document : current) {
+            if (!document.isRequiredFlag()) {
+                continue;
+            }
+            boolean agreed = false;
+            for (TermsAgreementRequestDto request : requests) {
+                if (document.getTermsUuid().equals(request.getTermsId()) && Boolean.TRUE.equals(request.getAgreed())) {
+                    agreed = true;
+                }
+            }
+            if (!agreed) {
+                throw new BusinessException(ErrorCode.REQUIRED_TERMS_NOT_AGREED);
+            }
+        }
+        return agreements;
+    }
+
+    private RuntimeException mapDuplicate(DataIntegrityViolationException exception) {
+        String message = exception.getMostSpecificCause().getMessage();
+        if (message != null && message.contains("uk_member_email")) {
+            return new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+        }
+        if (message != null && message.contains("uk_member_nickname")) {
+            return new BusinessException(ErrorCode.DUPLICATE_NICKNAME);
+        }
+        return exception;
+    }
+
+    private UserResponseDto toResponse(Member member) {
+        return UserResponseDto.builder()
+                .userId(member.getMemberUuid())
+                .email(member.getEmail())
+                .nickname(member.getNickname())
+                .profileImageKey(member.getProfileImageKey())
+                .preferredLanguage(member.getPreferredLanguage())
+                .status(member.getStatus())
+                .emailVerifiedAt(member.getEmailVerifiedAt())
+                .build();
+    }
+
+    private MemberRepository members() {
+        MemberRepository repository = memberRepository.getIfAvailable();
+        if (repository == null) {
+            throw new IllegalStateException("회원 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
+        }
+        return repository;
+    }
+
+    private MemberCredentialRepository credentials() {
+        MemberCredentialRepository repository = memberCredentialRepository.getIfAvailable();
+        if (repository == null) {
+            throw new IllegalStateException("비밀번호 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
+        }
+        return repository;
+    }
+
+    private MemberTermsAgreementRepository agreementRepository() {
+        MemberTermsAgreementRepository repository = memberTermsAgreementRepository.getIfAvailable();
+        if (repository == null) {
+            throw new IllegalStateException("약관 동의 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
+        }
+        return repository;
     }
 }

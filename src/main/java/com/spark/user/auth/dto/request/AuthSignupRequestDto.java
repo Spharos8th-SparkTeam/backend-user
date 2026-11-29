@@ -26,6 +26,12 @@ public class AuthSignupRequestDto {
     @Size(max = 254)
     private String email;
 
+    @Schema(
+            description = "SIGNUP 인증 확인에서 받은 일회용 증표. 없거나 최신 챌린지와 다르면 가입하지 않는다.",
+            requiredMode = Schema.RequiredMode.REQUIRED,
+            example = "example-verification-token")
+    private String verificationToken;
+
     @NotBlank
     @Size(max = 30)
     private String nickname;

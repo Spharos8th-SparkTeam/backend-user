@@ -13,7 +13,8 @@ public class SwaggerConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("user-service")
-                        .description("회원 서비스 API. 경로는 API 정의서를 따른다. 현재 응답은 저장하지 않는 껍데기다.")
+                        .description("회원 서비스 API. 경로는 API 정의서를 따른다. 약관 조회와 이메일 회원가입은 저장한다. "
+                                + "SIGNUP 확인의 verificationToken은 로컬 초안이며 공유 명세 확정 전이다.")
                         .version("v1"));
     }
 }

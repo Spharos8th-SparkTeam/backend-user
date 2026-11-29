@@ -5,7 +5,24 @@ import lombok.Getter;
 @Getter
 public enum ErrorCode {
 
-    INVALID_INPUT_VALUE(400, 4000, "입력값이 올바르지 않습니다.");
+    // HTTP 400 (4000~4099)
+    INVALID_INPUT_VALUE(400, 4000, "입력값이 올바르지 않습니다."),
+    REQUIRED_TERMS_NOT_AGREED(400, 4001, "필수 약관에 동의해야 합니다."),
+    UNKNOWN_TERMS(400, 4002, "약관 정보를 확인해 주세요."),
+    DUPLICATE_TERMS_AGREEMENT(400, 4003, "약관 동의 항목이 중복되었습니다."),
+    EMAIL_NOT_VERIFIED(400, 4004, "이메일 인증을 완료해야 합니다."),
+    EMAIL_VERIFICATION_EXPIRED(400, 4005, "이메일 인증이 만료되었습니다."),
+    EMAIL_VERIFICATION_ALREADY_USED(400, 4006, "이미 사용된 이메일 인증입니다."),
+    INVALID_VERIFICATION_CODE(400, 4007, "인증번호가 올바르지 않습니다."),
+    VERIFICATION_NOT_FOUND(400, 4008, "이메일 인증 정보를 찾을 수 없습니다."),
+    // FIXME: 409 코드 대역이 정해지기 전의 임시 번호 (#4)
+    DUPLICATE_EMAIL(409, 4009, "이미 가입된 이메일입니다."),
+    DUPLICATE_NICKNAME(409, 4010, "이미 사용 중인 닉네임입니다."),
+
+    // HTTP 429 (9000~). common-api의 예외 범위다.
+    EMAIL_SEND_TOO_FREQUENT(429, 9000, "이메일 인증번호 재발송 대기 시간이 지나지 않았습니다."),
+    EMAIL_SEND_LIMIT_EXCEEDED(429, 9001, "이메일 인증번호 발송 횟수를 초과했습니다."),
+    EMAIL_VERIFICATION_ATTEMPT_LIMIT(429, 9002, "이메일 인증 시도 횟수를 초과했습니다.");
 
     private final int httpStatus;
     private final int code;
