@@ -1,11 +1,15 @@
 package com.spark.user.member.entity;
 
+import com.spark.user.common.entity.BaseEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -17,13 +21,15 @@ import java.util.UUID;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "member")
-public class Member {
+public class Member extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")
     private Long memberId;
 
+    // API userId는 Long id가 아니라 member_uuid다.
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "member_uuid", nullable = false, unique = true, length = 36)
     private UUID memberUuid;
 
@@ -50,10 +56,4 @@ public class Member {
 
     @Column(name = "withdrawn_at")
     private LocalDateTime withdrawnAt;
-
-    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
-    private LocalDateTime createdAt;
-
-    @Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
-    private LocalDateTime updatedAt;
 }

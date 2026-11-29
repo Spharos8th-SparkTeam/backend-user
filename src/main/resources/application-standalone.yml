@@ -1,0 +1,6 @@
+# 기본 기동과 테스트는 DB 없이 유지한다. dev 프로필에서만 데이터소스를 켠다.
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration

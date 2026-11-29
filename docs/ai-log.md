@@ -58,3 +58,16 @@
 
 - `docs/ReSpark.sql`에서 user-service용 테이블 11개와 `terms_document` 초기 INSERT만 `docs/sql/member-schema.sql`로 추출했다. 외래키 없는 UUID 참조, COMMENT, CHECK, 인덱스는 원본 그대로다.
 - `outbox_event`, `processed_event`, 다른 서비스 스키마는 넣지 않았다. 커밋과 푸시는 하지 않았다.
+
+## 2026-11-29
+
+- 로컬 Docker MySQL 8.0 컨테이너 `member-mysql`에 `docs/sql/member-schema.sql`을 적용했다. `member` 테이블 10개, `member_query.profile_card`, `terms_document` 4건을 확인했다. 3306을 쓰던 Windows MySQL84는 중지하고 시작 유형을 수동으로 바꿨다. 데이터 파일은 지우지 않았다.
+- 레포에 Config 서버 클라이언트와 `docs/backend-config` 소스는 없다. 기본 `standalone`은 DB 자동 설정을 끄고, `local`은 `dev`와 같이 로컬 MySQL과 `ddl-auto: validate`를 쓴다. DB 비밀번호는 `DB_PASSWORD`로만 받는다. `prod`는 기존처럼 데이터소스를 켜지 않는다.
+- `Member.memberId`는 `member.id`, API `userId`는 `member_uuid`다. `MemberRepository.findByMemberUuid`를 추가했다. 껍데기 서비스는 아직 저장하지 않는다.
+- `./gradlew test` 1건 통과. `local`/`dev` 기동에서 MySQL 8.0.46 연결과 JPA validate가 통과했다. 확인용 앱은 종료했다. 커밋과 푸시는 하지 않았다.
+
+## 2026-11-29
+
+- `member-service.mdc` glob을 메인 Java, 테스트 Java, 리소스 yml로 좁혔다. 없는 `docs/backend-config` 참조를 빼고, 스키마 추출본은 `docs/sql/member-schema.sql`, 예외 필드는 `ErrorResponseDto`의 `timestamp`, `status`, `code`, `message`로 맞췄다.
+- `BaseEntity`에 `created_at`, `updated_at`만 두고 `Member`가 상속한다. 시각은 MySQL DEFAULT와 ON UPDATE가 채우므로 `@EnableJpaAuditing`은 넣지 않았다. `created_at`만 있는 테이블은 상속 대상이 아니다.
+- `./gradlew test` 통과. `standalone`은 DB 없이 기동하고, `local`은 MySQL 8.0.46에서 JPA validate가 통과했다. 확인용 앱은 종료했다. 커밋과 푸시는 하지 않았다.

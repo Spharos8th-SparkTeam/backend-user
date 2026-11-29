@@ -2,9 +2,8 @@
 description: 회원 서비스 범위, 스키마, 부분 헥사고날, DTO/Swagger. 팀 룰이 우선한다.
 globs:
   - "src/main/java/**/*.java"
+  - "src/test/java/**/*.java"
   - "src/main/resources/**/*.yml"
-  - "**/member-service/**"
-  - "**/member/**/*.java"
 alwaysApply: false
 ---
 
@@ -13,9 +12,8 @@ alwaysApply: false
 ## 우선순위
 
 - `.cursor/rules/`의 팀 룰이 이 파일보다 우선한다. 충돌하면 팀 룰을 따른다.
-- 테이블과 컬럼은 `docs/ReSpark.sql`의 `member`, `backoffice`, `moderation`, `membership`, `member_query`만 기준으로 한다. 스키마에 없는 테이블·컬럼을 추가하지 않는다.
-- 보안, JWT, 예외 응답 필드는 `docs/backend-config`의 형태를 참고한다. 패키지 구조는 `backend-structure`가 우선한다.
-- `docs/backend-config`의 `core` 패키지, ErrorCode 번호(600·800·1000번대), 다른 도메인 전용 에러는 가져오지 않는다.
+- 테이블과 컬럼은 `docs/ReSpark.sql`의 `member`, `backoffice`, `moderation`, `membership`, `member_query`만 기준으로 한다. 이 서비스에 현재 적용한 추출본은 `docs/sql/member-schema.sql`이다. 스키마에 없는 테이블·컬럼을 추가하지 않는다.
+- 패키지 구조는 `backend-structure`가 우선한다. 예외 응답 필드는 `com.spark.user.common.error.ErrorResponseDto`의 `timestamp`, `status`, `code`, `message`를 기준으로 한다.
 
 ## 범위
 
@@ -47,7 +45,7 @@ alwaysApply: false
 - 요청 클래스명은 `{행위}RequestDto`, 응답 클래스명은 `{대상}ResponseDto`다. 접미사는 팀 룰의 `Dto`를 따른다.
 - DTO 분리, 엔티티 직접 반환 금지는 `backend-java-msa`와 `backend-structure`를 따른다.
 - URL, 상태 코드, 에러 문체는 `common-api`를 따른다. 확정되지 않은 공통 성공 본문은 새로 정하지 않고 확인한다.
-- 에러 응답 클래스명은 `ErrorResponseDto`다. 필드는 `docs/backend-config`의 `ErrorResponseDTO`와 같이 `timestamp`, `status`, `code`, `message`를 둔다.
+- 에러 응답 클래스명은 `ErrorResponseDto`다. 필드는 `timestamp`, `status`, `code`, `message`를 둔다. `status`와 `code`는 `int`다.
 - 에러 메시지는 존댓말로 쓰고 "~습니다" 또는 "~합니다"로 끝낸다. `common-api` 예시 enum의 "~다" 문체와 번호 대역 예시는 따르지 않는다.
 - 내부 에러 코드는 `common-api`의 상태별 범위를 따른다. 범위가 없는 상태는 임의로 번호를 만들지 않고 확인한다.
 - Swagger 설정은 `common/config`의 `SwaggerConfig`에 둔다. 컨트롤러에는 도메인 태그와 동작 설명을 달고, 요청·응답 DTO를 스키마로 노출한다.

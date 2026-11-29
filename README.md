@@ -31,8 +31,11 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 src/main/java/com/spark/user/
 ├── common/
 │   ├── config/
+│   ├── entity/
 │   └── error/
-├── member/entity/
+├── member/
+│   ├── entity/
+│   └── repository/
 ├── email/
 ├── auth/
 ├── user/
@@ -46,10 +49,17 @@ src/main/java/com/spark/user/
 
 ## 실행 방법
 
-로컬 Swagger 확인에는 환경변수가 필요 없다. 기본 포트는 8080이다.
+기본 기동은 `standalone` 프로필이다. DB와 Config 서버 없이 Swagger만 본다. 포트는 8080이다.
 
 ```text
 gradlew.bat bootRun
+```
+
+로컬 MySQL에 연결할 때는 `dev` 프로필을 켠다. `local` 프로필은 `dev`와 같다. `DB_PASSWORD`가 없으면 기동하지 않는다.
+
+```text
+set DB_PASSWORD=로컬_비밀번호
+gradlew.bat bootRun --args="--spring.profiles.active=dev"
 ```
 
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
@@ -59,9 +69,11 @@ gradlew.bat bootRun
 
 ## 환경변수
 
-DB, JWT, Eureka 값은 애플리케이션이 아직 읽지 않는다. 배포 워크플로는 Dev DB Secret `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`와 Prod DB Secret `DB_URL_PROD`, `DB_USERNAME_PROD`, `DB_PASSWORD_PROD`를 컨테이너에 넘긴다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 사용한다.
+로컬 DB 프로필은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. 예시는 `.env.example`에 있다.
 
-Secret 값은 이 문서와 소스에 적지 않는다.
+배포 워크플로는 Dev DB Secret `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`와 Prod DB Secret `DB_URL_PROD`, `DB_USERNAME_PROD`, `DB_PASSWORD_PROD`를 컨테이너에 넘긴다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 사용한다.
+
+Secret 값은 이 문서와 소스에 적지 않는다. `prod` 프로필은 아직 데이터소스를 켜지 않는다.
 
 ## 배포
 
