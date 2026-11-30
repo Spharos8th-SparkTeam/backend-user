@@ -28,13 +28,16 @@ public class UserController {
     private final UserService userService;
 
     @GetMapping("/{userId}")
-    @Operation(summary = "회원 조회", description = "데이터는 조회하지 않는다. userId는 회원 UUID다.")
+    @Operation(
+            summary = "회원 조회",
+            description = "로그인 응답의 Authorization 값을 그대로 보내면 검증한다. "
+                    + "토큰의 회원 UUID와 경로 userId가 같을 때만 저장된 프로필을 반환한다. userId는 회원 UUID다.")
     public UserResponseDto getUser(@PathVariable UUID userId) {
         return userService.getUser(userId);
     }
 
     @PatchMapping("/{userId}")
-    @Operation(summary = "회원 수정", description = "데이터는 저장하지 않는다.")
+    @Operation(summary = "회원 수정", description = "로그인한 회원의 userId만 받는다. 데이터는 저장하지 않는다.")
     public UserResponseDto updateUser(
             @PathVariable UUID userId,
             @Valid @RequestBody UserUpdateRequestDto request) {
@@ -43,7 +46,7 @@ public class UserController {
 
     @DeleteMapping("/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "회원 탈퇴", description = "데이터는 삭제하지 않는다.")
+    @Operation(summary = "회원 탈퇴", description = "로그인한 회원의 userId만 받는다. 데이터는 삭제하지 않는다.")
     public void deleteUser(@PathVariable UUID userId) {
         userService.deleteUser(userId);
     }

@@ -23,7 +23,8 @@ public class AdminAccountController {
     @GetMapping("/{userId}")
     @Operation(
             summary = "회원 상세 조회",
-            description = "데이터는 조회하지 않는다. userId는 회원 UUID다. 비밀번호, loginId, roleCode는 응답에 포함하지 않는다.")
+            description = "관리자 권한 계약이 없어 조회하지 않는다. userId는 회원 UUID다. "
+                    + "역할 값을 추측해 열지 않는다.")
     public AdminAccountResponseDto getAdminAccount(@PathVariable UUID userId) {
         return adminAccountService.getAdminAccount(userId);
     }

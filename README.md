@@ -2,7 +2,7 @@
 
 ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산 계좌, 프로필 카드, 신고, 월간 멤버십, 관리자 계정을 다룬다.
 
-`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. `POST /api/v1/auth/signup`은 SIGNUP 확인에서 받은 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 증표 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. 공유 명세 확정은 팀 합의 전이다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한다. 토큰은 발급하지 않고 성공 프로필도 반환하지 않는다. 소셜 가입과 소셜 로그인은 아직 저장하지 않는다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Dev SMTP 값과 Config Client는 아직 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
+`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. `POST /api/v1/auth/signup`은 SIGNUP 확인에서 받은 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 증표 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. 공유 명세 확정은 팀 합의 전이다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 RS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 키, 발급자, 대상, 유효 시간은 외부 설정 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. 개인키는 회원 서비스에만 둔다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 이 브랜치의 1차 연동은 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. `PATCH`·`DELETE /api/v1/users/{userId}`, 배송지, 정산 계좌도 로그인이 필요하고 경로의 회원 UUID가 토큰과 같아야 한다. 수정·탈퇴·배송지·정산 계좌는 아직 저장하거나 삭제하지 않는다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. `GET /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`과 `POST /api/v1/auth/login`뿐이다. 소셜 가입·로그인, 비밀번호 변경·재설정은 열지 않는다. 비밀번호 재설정의 공개 범위는 재설정 증표와 함께 구현할 때 정한다. 소셜 가입과 소셜 로그인은 아직 저장하지 않는다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Dev SMTP 값과 Config Client는 아직 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
 
 SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 로컬 검증용 임시값이다.
 
@@ -80,7 +80,7 @@ gradlew.bat bootRun --args="--spring.profiles.active=dev"
 
 ## 환경변수
 
-로컬 DB 프로필은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 예시는 `.env.example`에 있다. Dev 환경의 실제 SMTP 값과 Config Client 연결은 아직 없다.
+로컬 DB 프로필은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 예시는 `.env.example`에 있다. Dev 환경의 실제 SMTP 값, JWT 키, Config Client 연결은 아직 없다.
 
 배포 워크플로는 Dev DB Secret `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`와 Prod DB Secret `DB_URL_PROD`, `DB_USERNAME_PROD`, `DB_PASSWORD_PROD`를 컨테이너에 넘긴다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 사용한다.
 

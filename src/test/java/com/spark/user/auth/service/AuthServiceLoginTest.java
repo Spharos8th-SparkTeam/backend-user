@@ -1,5 +1,7 @@
 package com.spark.user.auth.service;
 
+import com.spark.user.auth.CurrentMember;
+import com.spark.user.auth.LoginAccessToken;
 import com.spark.user.auth.dto.request.AuthLoginRequestDto;
 import com.spark.user.common.crypto.OneWayHasher;
 import com.spark.user.common.error.BusinessException;
@@ -24,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,13 +39,7 @@ class AuthServiceLoginTest {
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(
-                providerOf(memberRepository),
-                providerOf(credentialRepository),
-                providerOf(mock(MemberTermsAgreementRepository.class)),
-                mock(EmailVerificationService.class),
-                mock(TermsService.class),
-                hasher);
+        authService = service(null);
     }
 
     @Test
@@ -134,6 +131,33 @@ class AuthServiceLoginTest {
     }
 
     @Test
+    void issuesTokenOnlyAfterPasswordAndStatusPass() {
+        UUID memberUuid = UUID.randomUUID();
+        Member member = activeMember(memberUuid);
+        when(member.getEmail()).thenReturn("user@example.com");
+        when(memberRepository.findByEmail("user@example.com")).thenReturn(Optional.of(member));
+        when(credentialRepository.findById(memberUuid))
+                .thenReturn(Optional.of(MemberCredential.create(memberUuid, "stored-hash")));
+        when(hasher.matches("Password123!", "stored-hash")).thenReturn(true);
+        LoginAccessToken tokens = mock(LoginAccessToken.class);
+        when(tokens.issue(memberUuid)).thenReturn("issued-token");
+        AuthService connected = service(tokens);
+
+        IssuedLogin issued = connected.login(loginRequest("user@example.com", "Password123!"));
+
+        assertThat(issued.getAccessToken()).isEqualTo("issued-token");
+        assertThat(issued.getProfile().getUserId()).isEqualTo(memberUuid);
+        assertThat(issued.getProfile().getEmail()).isEqualTo("user@example.com");
+        verify(tokens).issue(memberUuid);
+
+        when(hasher.matches("wrong-password", "stored-hash")).thenReturn(false);
+        assertThatThrownBy(() -> connected.login(loginRequest("user@example.com", "wrong-password")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        verify(tokens, times(1)).issue(any());
+    }
+
+    @Test
     void rejectsPasswordOverBcryptLimitBeforeLookup() {
         assertThatThrownBy(() -> authService.authenticateEmailLogin(
                 loginRequest("user@example.com", "a".repeat(73))))
@@ -141,6 +165,18 @@ class AuthServiceLoginTest {
                 .isEqualTo(ErrorCode.PASSWORD_TOO_LONG);
         verify(memberRepository, never()).findByEmail(anyString());
         verify(hasher, never()).matches(anyString(), anyString());
+    }
+
+    private AuthService service(LoginAccessToken tokens) {
+        return new AuthService(
+                providerOf(memberRepository),
+                providerOf(credentialRepository),
+                providerOf(mock(MemberTermsAgreementRepository.class)),
+                mock(EmailVerificationService.class),
+                mock(TermsService.class),
+                hasher,
+                providerOf(tokens),
+                new CurrentMember());
     }
 
     private static Member activeMember(UUID memberUuid) {

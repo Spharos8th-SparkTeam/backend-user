@@ -1,0 +1,99 @@
+package com.spark.user.auth;
+
+import com.spark.user.common.crypto.BCryptOneWayHasher;
+import com.spark.user.member.entity.Member;
+import com.spark.user.member.entity.MemberCredential;
+import com.spark.user.member.repository.MemberCredentialRepository;
+import com.spark.user.member.repository.MemberRepository;
+import jakarta.servlet.ServletException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(NonDatabaseTransactionConfig.class)
+class EmailLoginNotConnectedTest {
+
+    private static final String EMAIL = "login-not-connected@example.com";
+    private static final String PASSWORD = "Password123!";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private MemberRepository memberRepository;
+
+    @MockitoBean
+    private MemberCredentialRepository credentialRepository;
+
+    @BeforeEach
+    void storeMatchingCredential() {
+        Member member = Member.createForSignup(EMAIL, "respark", "ko");
+        String passwordHash = new BCryptOneWayHasher().hash(PASSWORD);
+        lenient().when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(member));
+        lenient().when(credentialRepository.findById(member.getMemberUuid()))
+                .thenReturn(Optional.of(MemberCredential.create(member.getMemberUuid(), passwordHash)));
+    }
+
+    @Test
+    void doesNotReturnSuccessProfileWhenTokenIssuanceIsNotConnected() {
+        assertThatThrownBy(() -> mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType("application/json")
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(EMAIL, PASSWORD)))
+                        .andReturn())
+                .isInstanceOf(ServletException.class)
+                .cause()
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("로그인 토큰 발급이 연결되지 않았습니다.");
+    }
+
+    @Test
+    void profileLookupWithoutTokenIsUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/v1/users/" + UUID.randomUUID()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.code").value(4103))
+                .andExpect(jsonPath("$.message").value("로그인이 필요합니다."));
+        mockMvc.perform(post("/api/v1/auth/password/reset")
+                        .contentType("application/json")
+                        .content("""
+                                {"email":"user@example.com","password":"NewPassword1!"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4103));
+    }
+
+    @Test
+    void signupPathsStayOpenWhenJwtIsNotConfigured() throws Exception {
+        mockMvc.perform(post("/api/v1/email/verifications")
+                        .contentType("application/json")
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType("application/json")
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType("application/json")
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+}

@@ -1,5 +1,7 @@
 package com.spark.user.auth.service;
 
+import com.spark.user.auth.CurrentMember;
+import com.spark.user.auth.LoginAccessToken;
 import com.spark.user.auth.dto.request.AuthSignupRequestDto;
 import com.spark.user.auth.dto.request.TermsAgreementRequestDto;
 import com.spark.user.common.crypto.OneWayHasher;
@@ -49,7 +51,9 @@ class AuthServiceSignupTest {
                 providerOf(agreementRepository),
                 emailVerificationService,
                 termsService,
-                hasher);
+                hasher,
+                providerOf((LoginAccessToken) null),
+                new CurrentMember());
         when(memberRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(credentialRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(agreementRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));

@@ -28,14 +28,18 @@ public class AccountController {
     private final AccountService accountService;
 
     @GetMapping
-    @Operation(summary = "정산 계좌 목록 조회", description = "응답은 배열이다. 계좌번호와 암호화 키는 응답에 포함하지 않는다.")
+    @Operation(
+            summary = "정산 계좌 목록 조회",
+            description = "로그인한 회원의 userId만 받는다. 응답은 배열이다. 계좌번호와 암호화 키는 응답에 포함하지 않는다.")
     public List<AccountResponseDto> getAccounts(@PathVariable UUID userId) {
         return List.of(accountService.getAccount(userId));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "정산 계좌 등록", description = "데이터는 저장하지 않는다. 계좌번호는 응답에 포함하지 않는다.")
+    @Operation(
+            summary = "정산 계좌 등록",
+            description = "로그인한 회원의 userId만 받는다. 데이터는 저장하지 않는다. 계좌번호는 응답에 포함하지 않는다.")
     public AccountResponseDto createAccount(
             @PathVariable UUID userId,
             @Valid @RequestBody AccountCreateRequestDto request) {

@@ -28,14 +28,16 @@ public class AddressController {
     private final AddressService addressService;
 
     @GetMapping
-    @Operation(summary = "배송지 목록 조회", description = "데이터는 조회하지 않는다. 응답은 배열이다.")
+    @Operation(
+            summary = "배송지 목록 조회",
+            description = "로그인한 회원의 userId만 받는다. 데이터는 조회하지 않는다. 응답은 배열이다.")
     public List<AddressResponseDto> getAddresses(@PathVariable UUID userId) {
         return List.of(addressService.getAddress(userId));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "배송지 등록", description = "데이터는 저장하지 않는다.")
+    @Operation(summary = "배송지 등록", description = "로그인한 회원의 userId만 받는다. 데이터는 저장하지 않는다.")
     public AddressResponseDto createAddress(
             @PathVariable UUID userId,
             @Valid @RequestBody AddressCreateRequestDto request) {
