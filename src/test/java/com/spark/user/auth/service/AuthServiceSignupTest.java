@@ -287,8 +287,39 @@ class AuthServiceSignupTest {
         org.mockito.ArgumentCaptor<Member> memberCaptor = org.mockito.ArgumentCaptor.forClass(Member.class);
         verify(memberRepository).saveAndFlush(memberCaptor.capture());
         assertThat(memberCaptor.getValue().getNickname()).isEqualTo(response.getNickname());
+        assertThat(memberCaptor.getValue().getEmail()).isEqualTo(proof.getEmail());
+        verify(memberRepository).existsByEmail(proof.getEmail());
         verify(credentialRepository).saveAndFlush(any());
         verify(agreementRepository, org.mockito.Mockito.times(2)).saveAndFlush(any());
+        verify(emailVerificationService).consumeSignupProof(proof, response.getUserId());
+    }
+
+    @Test
+    void storesVerifiedChallengeAddress() {
+        EmailChallenge proof = EmailChallenge.issue(
+                "User@Example.com",
+                "SIGNUP",
+                "hash",
+                LocalDateTime.of(2026, 11, 29, 10, 10));
+        proof.consume(LocalDateTime.of(2026, 11, 29, 10, 1));
+        when(emailVerificationService.requireConsumableSignupProof("User@Example.com", "verification-token"))
+                .thenReturn(proof);
+        TermsDocument serviceTerms = document(serviceId(), "SERVICE", true);
+        when(termsService.findCurrentDocuments()).thenReturn(List.of(serviceTerms));
+
+        AuthSignupRequestDto request = new AuthSignupRequestDto(
+                " User@Example.com ",
+                "verification-token",
+                "Password123!",
+                "ko",
+                List.of(agreed(serviceId())));
+        UserResponseDto response = authService.signup(request);
+
+        assertThat(response.getEmail()).isEqualTo("User@Example.com");
+        org.mockito.ArgumentCaptor<Member> memberCaptor = org.mockito.ArgumentCaptor.forClass(Member.class);
+        verify(memberRepository).existsByEmail("User@Example.com");
+        verify(memberRepository).saveAndFlush(memberCaptor.capture());
+        assertThat(memberCaptor.getValue().getEmail()).isEqualTo("User@Example.com");
         verify(emailVerificationService).consumeSignupProof(proof, response.getUserId());
     }
 

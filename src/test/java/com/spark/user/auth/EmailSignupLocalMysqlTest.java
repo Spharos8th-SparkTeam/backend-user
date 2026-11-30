@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -285,6 +286,8 @@ class EmailSignupLocalMysqlTest {
                 oneWayHasher.hash("123456"),
                 LocalDateTime.now().minusMinutes(1));
         emailChallengeRepository.saveAndFlush(expired);
+        // 확인은 발송 때 만든 제한 행이 있어야 만료를 본다.
+        openSignupLimit(expiredEmail);
         mockMvc.perform(post("/api/v1/email/verifications")
                         .contentType("application/json")
                         .content(confirmJson(expiredEmail, "123456")))
@@ -299,6 +302,7 @@ class EmailSignupLocalMysqlTest {
                 LocalDateTime.now().plusMinutes(10));
         used.consume(LocalDateTime.now().minusMinutes(1));
         emailChallengeRepository.saveAndFlush(used);
+        openSignupLimit(usedEmail);
         mockMvc.perform(post("/api/v1/email/verifications")
                         .contentType("application/json")
                         .content(confirmJson(usedEmail, "123456")))
@@ -831,6 +835,110 @@ class EmailSignupLocalMysqlTest {
     }
 
     @Test
+    void rejectsDifferentCaseThanSentAddressWithoutTokenOrMember() throws Exception {
+        String sent = "Signup-IT-" + UUID.randomUUID() + "@Example.com";
+        emails.add(sent);
+        String other = sent.toLowerCase(Locale.ROOT);
+        assertThat(other).isNotEqualTo(sent);
+
+        sendCode(sent);
+        String storedChallenge = jdbcTemplate.queryForObject(
+                "SELECT email FROM email_challenge WHERE email = ?",
+                String.class,
+                other);
+        assertThat(storedChallenge).isEqualTo(sent);
+
+        mockMvc.perform(post("/api/v1/email/verifications")
+                        .contentType("application/json")
+                        .content(confirmJson(other, sentCode.get())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4008))
+                .andExpect(jsonPath("$.verificationToken").doesNotExist());
+        assertThat(latestConsumedAt(sent)).isNull();
+        assertThat(failureCount(sent)).isZero();
+        assertThat(oneWayHasher.matches(sentCode.get(), latestCodeHash(sent))).isTrue();
+
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType("application/json")
+                        .content(signupJson(other, REQUIRED_AGREEMENTS, "not-the-token")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
+        assertThat(exactMemberCount(sent)).isZero();
+        assertThat(exactMemberCount(other)).isZero();
+        assertThat(consumedProofCount(sent)).isZero();
+
+        String token = confirmCode(sent);
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType("application/json")
+                        .content(signupJson(other, REQUIRED_AGREEMENTS, token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
+        assertThat(exactMemberCount(sent)).isZero();
+        assertThat(exactMemberCount(other)).isZero();
+        assertThat(consumedProofCount(sent)).isZero();
+        assertThat(oneWayHasher.matches(token, latestCodeHash(sent))).isTrue();
+
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType("application/json")
+                        .content(signupJson(sent, REQUIRED_AGREEMENTS, token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value(sent));
+        String storedMember = jdbcTemplate.queryForObject(
+                "SELECT email FROM member WHERE BINARY email = ?",
+                String.class,
+                sent);
+        assertThat(storedMember).isEqualTo(sent);
+        assertThat(exactMemberCount(other)).isZero();
+        assertThat(consumedProofCount(sent)).isEqualTo(1L);
+    }
+
+    @Test
+    void blankVerificationCodeKeepsExistingProof() throws Exception {
+        String email = email();
+        String token = sendAndConfirm(email);
+        long challenges = challengeCount(email);
+        long limits = limitCount(email);
+        clearInvocations(emailSender);
+
+        for (String code : List.of("", "   ")) {
+            mockMvc.perform(post("/api/v1/email/verifications")
+                            .contentType("application/json")
+                            .content(confirmJson(email, code)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400))
+                    .andExpect(jsonPath("$.code").value(4007))
+                    .andExpect(jsonPath("$.verificationToken").doesNotExist());
+        }
+
+        verify(emailSender, never()).sendVerificationCode(any(), any(), any(), any());
+        assertThat(challengeCount(email)).isEqualTo(challenges);
+        assertThat(limitCount(email)).isEqualTo(limits);
+        assertThat(consumedProofCount(email)).isZero();
+        assertThat(oneWayHasher.matches(token, latestCodeHash(email))).isTrue();
+        signup(email, token);
+        assertThat(memberCount(email)).isEqualTo(1L);
+        assertThat(consumedProofCount(email)).isEqualTo(1L);
+    }
+
+    @Test
+    void confirmWithoutSendDoesNotCreateLimitOrChallenge() throws Exception {
+        String email = email();
+        assertThat(challengeCount(email)).isZero();
+        assertThat(limitCount(email)).isZero();
+        clearInvocations(emailSender);
+
+        mockMvc.perform(post("/api/v1/email/verifications")
+                        .contentType("application/json")
+                        .content(confirmJson(email, "123456")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4008));
+
+        assertThat(challengeCount(email)).isZero();
+        assertThat(limitCount(email)).isZero();
+        verify(emailSender, never()).sendVerificationCode(any(), any(), any(), any());
+    }
+
+    @Test
     void rejectsDeferredPurposesBeforeSendOrConfirm() throws Exception {
         for (String purpose : List.of("PASSWORD_RESET", "PASSWORD_CHANGE", "WITHDRAW")) {
             String email = email();
@@ -995,6 +1103,19 @@ class EmailSignupLocalMysqlTest {
         String email = "signup-it-" + UUID.randomUUID() + "@example.com";
         emails.add(email);
         return email;
+    }
+
+    private void openSignupLimit(String email) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO email_verification_limit (email, purpose, failed_attempt_count)
+                VALUES (?, 'SIGNUP', 0)
+                """,
+                email);
+    }
+
+    private long exactMemberCount(String email) {
+        return count("SELECT COUNT(*) FROM member WHERE BINARY email = ?", email);
     }
 
     private long memberCount(String email) {

@@ -83,6 +83,7 @@ class EmailVerificationServiceTest {
                 code.capture());
         assertThat(code.getValue()).hasSize(6);
         assertThat(response.getEmail()).doesNotContain(code.getValue());
+        verify(limitRepository).insertIgnore("user@example.com", "SIGNUP");
     }
 
     @Test
@@ -93,7 +94,7 @@ class EmailVerificationServiceTest {
         EmailVerificationRequestDto request = new EmailVerificationRequestDto(
                 "user@example.com",
                 "SIGNUP",
-                " ");
+                null);
 
         assertThatThrownBy(() -> service.createEmailVerification(request))
                 .isInstanceOf(IllegalStateException.class)
@@ -122,6 +123,7 @@ class EmailVerificationServiceTest {
         assertThat(hasher.matches(response.getVerificationToken(), challenge.verificationTokenHash())).isTrue();
         assertThat(hasher.matches("123456", challenge.verificationTokenHash())).isFalse();
         assertThat(challenge.verificationTokenHash()).doesNotContain(response.getVerificationToken());
+        verify(limitRepository, never()).insertIgnore(any(), any());
     }
 
     @Test
@@ -155,6 +157,98 @@ class EmailVerificationServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.EMAIL_VERIFICATION_ALREADY_USED);
+    }
+
+    @Test
+    void confirmTrimsEmailAndRejectsDifferentStoredAddress() {
+        EmailChallenge challenge = EmailChallenge.issue(
+                "user@example.com",
+                "SIGNUP",
+                hasher.hash("123456"),
+                NOW.plusMinutes(5));
+        when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc("user@example.com", "SIGNUP"))
+                .thenReturn(Optional.of(challenge));
+
+        var response = service.createEmailVerification(new EmailVerificationRequestDto(
+                " user@example.com ",
+                "SIGNUP",
+                "123456"));
+
+        assertThat(response.getEmail()).isEqualTo("user@example.com");
+        assertThat(response.getVerificationToken()).isNotBlank();
+        verify(limitRepository, never()).insertIgnore(any(), any());
+
+        EmailVerificationLimit storedLimit = EmailVerificationLimit.open("User@Example.com", "SIGNUP");
+        when(limitRepository.findByEmailAndPurposeForUpdate("user@example.com", "SIGNUP"))
+                .thenReturn(Optional.of(storedLimit));
+        EmailChallenge stored = EmailChallenge.issue(
+                "User@Example.com",
+                "SIGNUP",
+                hasher.hash("123456"),
+                NOW.plusMinutes(5));
+        when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc("user@example.com", "SIGNUP"))
+                .thenReturn(Optional.of(stored));
+
+        assertThatThrownBy(() -> service.createEmailVerification(new EmailVerificationRequestDto(
+                "user@example.com",
+                "SIGNUP",
+                "123456")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.VERIFICATION_NOT_FOUND);
+        assertThat(stored.getConsumedAt()).isNull();
+        assertThat(storedLimit.getFailedAttemptCount()).isZero();
+        assertThat(hasher.matches("123456", stored.verificationCodeHash())).isTrue();
+        verify(repository, never()).saveAndFlush(stored);
+        verify(limitRepository, never()).saveAndFlush(storedLimit);
+        verify(limitRepository, never()).insertIgnore(any(), any());
+    }
+
+    @Test
+    void blankCodeIsConfirmErrorWithoutSending() {
+        EmailChallenge confirmed = EmailChallenge.issue(
+                "user@example.com",
+                "SIGNUP",
+                hasher.hash("issued-token"),
+                NOW.plusMinutes(5));
+        confirmed.replaceVerificationCodeWithToken(hasher.hash("issued-token"), NOW);
+        when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc("user@example.com", "SIGNUP"))
+                .thenReturn(Optional.of(confirmed));
+
+        for (String code : List.of("", " ", "   ")) {
+            assertThat(new EmailVerificationRequestDto("user@example.com", "SIGNUP", code).confirmationRequested())
+                    .isTrue();
+            assertThatThrownBy(() -> service.createEmailVerification(new EmailVerificationRequestDto(
+                    "user@example.com",
+                    "SIGNUP",
+                    code)))
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.INVALID_VERIFICATION_CODE);
+        }
+        assertThat(new EmailVerificationRequestDto("user@example.com", "SIGNUP", null).confirmationRequested())
+                .isFalse();
+        verify(emailSender, never()).sendVerificationCode(any(), any(), any(), any());
+        verify(repository, never()).saveAndFlush(any());
+        verify(limitRepository, never()).insertIgnore(any(), any());
+        verify(repository, never()).findFirstByEmailAndPurposeOrderByChallengeIdDesc(any(), any());
+        assertThat(service.requireConsumableSignupProof("user@example.com", "issued-token")).isSameAs(confirmed);
+        assertThat(confirmed.getMemberUuid()).isNull();
+    }
+
+    @Test
+    void confirmWithoutLimitRowDoesNotCreateRows() {
+        when(limitRepository.findByEmailAndPurposeForUpdate("missing@example.com", "SIGNUP"))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.createEmailVerification(new EmailVerificationRequestDto(
+                "missing@example.com",
+                "SIGNUP",
+                "123456")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.VERIFICATION_NOT_FOUND);
+        verify(limitRepository, never()).insertIgnore(any(), any());
+        verify(repository, never()).saveAndFlush(any());
+        verify(repository, never()).findFirstByEmailAndPurposeOrderByChallengeIdDesc(any(), any());
+        verify(emailSender, never()).sendVerificationCode(any(), any(), any(), any());
     }
 
     @Test
@@ -288,7 +382,24 @@ class EmailVerificationServiceTest {
         confirmed.replaceVerificationCodeWithToken(hasher.hash("verification-token"), NOW);
         when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc("user@example.com", "SIGNUP"))
                 .thenReturn(Optional.of(confirmed));
+        assertThat(service.requireConsumableSignupProof(" user@example.com ", "verification-token")).isSameAs(confirmed);
         assertThat(service.requireConsumableSignupProof("user@example.com", "verification-token")).isSameAs(confirmed);
+
+        EmailChallenge mixedCase = EmailChallenge.issue(
+                "User@Example.com",
+                "SIGNUP",
+                hasher.hash("unused"),
+                NOW.plusMinutes(5));
+        mixedCase.replaceVerificationCodeWithToken(hasher.hash("case-token"), NOW);
+        when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc("user@example.com", "SIGNUP"))
+                .thenReturn(Optional.of(mixedCase));
+        assertThatThrownBy(() -> service.requireConsumableSignupProof("user@example.com", "case-token"))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
+        assertThat(mixedCase.getMemberUuid()).isNull();
+        when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc("User@Example.com", "SIGNUP"))
+                .thenReturn(Optional.of(mixedCase));
+        assertThat(service.requireConsumableSignupProof("User@Example.com", "case-token")).isSameAs(mixedCase);
         verify(repository, never()).findAll();
 
         assertThatThrownBy(() -> service.requireConsumableSignupProof("user@example.com", "other-token"))

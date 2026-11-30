@@ -110,10 +110,11 @@ public class AuthService {
         EmailChallenge proof = emailVerificationService.requireConsumableSignupProof(
                 email,
                 request.getVerificationToken());
-        if (members().existsByEmail(email)) {
+        String verifiedEmail = proof.getEmail();
+        if (members().existsByEmail(verifiedEmail)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
-        Member member = Member.createForSignup(email, nickname, request.getPreferredLanguage());
+        Member member = Member.createForSignup(verifiedEmail, nickname, request.getPreferredLanguage());
         member.markEmailVerified(proof.getConsumedAt());
         List<MemberTermsAgreement> agreements = agreementsFor(member.getMemberUuid(), request.getAgreements());
         try {

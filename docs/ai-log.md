@@ -176,3 +176,16 @@
 - 변경 파일: `EmailSignupLocalMysqlTest`, `docs/ai-log.md`. 닉네임 생성 구현과 문서의 기존 미커밋 변경은 유지했다.
 - `./gradlew localMysqlTest` 25건 통과, 실패 0, 건너뜀 0. `./gradlew localSmtpTest` 1건 통과, 실패 0, 건너뜀 0. GreenMail은 닉네임 없는 요청으로 발송, 수신, 확인 200, 가입 201을 통과했고 응답 닉네임과 DB 닉네임이 같다. 메일 계정은 비우고 STARTTLS는 껐다. 테스트 행은 지웠다. 회원·챌린지·한도 행은 0건이고 약관 시드는 4건이다.
 - `./gradlew test`는 이번 실행에 포함하지 않았다. 커밋, 푸시, PR 수정은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. `feature/6-emailLogIn`의 미커밋 변경은 그대로 두었다. 새 이슈와 브랜치는 만들지 않았다. 공유 Dev·Prod DB와 레포 Secret은 쓰지 않았다.
+- 확인과 가입은 앞뒤 공백을 뺀 요청 이메일이 챌린지에 저장된 발송 주소와 같을 때만 받는다. DB가 대소문자를 같게 보아도 다른 철자는 거절한다. 회원 중복 검사와 저장은 그 발송 주소를 쓴다. 이메일을 소문자로 바꾸거나 collation은 바꾸지 않았다.
+- 인증 제한 행은 발송에서만 만든다. 확인은 기존 행만 잠그고, 행이 없으면 `400`/`4008`이다. 잘못된 번호의 실패 횟수 저장과 발송·확인의 잠금 순서는 유지했다.
+- `confirmationRequested()`는 `verificationCode != null`이다. 필드가 없으면 발송이다. 빈 문자열과 공백은 확인의 6자리 검사에서 `400`/`4007`이고, 메일을 보내거나 새 챌린지를 만들지 않는다.
+- 로컬 재현은 README의 Windows Git Bash 절차, Swagger 순서는 `docs/email-signup-api-examples.md`다. 기본 `standalone`은 Swagger만 열리고 DB 연결은 없다.
+- 변경 파일: `EmailVerificationService`, `EmailVerificationRequestDto`, `EmailVerificationController`, `AuthService`, `AuthController`, `EmailVerificationServiceTest`, `AuthServiceSignupTest`, `EmailSignupLocalMysqlTest`, `README.md`, `docs/email-signup-api-examples.md`, `docs/ai-log.md`.
+- `./gradlew test` 42건 통과, 실패 0, 건너뜀 0. DB와 외부 SMTP를 쓰지 않는다.
+- `./gradlew localMysqlTest` 28건 통과, 실패 0, 건너뜀 0. 로컬 `member-mysql`이다. 발송 주소와 다른 철자는 확인 `4008`로 증표가 없고, 가입 `4004`로 회원과 증표 소비가 없다. 같은 주소 가입 `201`의 회원 이메일은 발송 주소와 같다. 발송 이력이 없는 확인은 제한 행과 챌린지를 만들지 않는다. 빈 번호와 공백은 `4007`이고 기존 증표로 가입된다. 테스트 행은 지웠다.
+- `./gradlew localSmtpTest` 1건 통과, 실패 0, 건너뜀 0. GreenMail이다. 메일 계정은 비우고 STARTTLS는 껐다.
+- 실제 HTTP는 `local` 프로필과 기존 `member-mailpit`(수신함 `127.0.0.1:8025`, 호스트 SMTP `1026`)다. 약관 `200`에서 필수 3건, 발송 `201`에 증표 없음, Mailpit 수신, 다른 철자 확인 `4008`, 같은 주소 확인 `200`, 빈 번호·공백 `4007`, 이력 없는 확인 `4008`과 행 없음, 다른 철자 가입 `4004`, 같은 주소 가입 `201`과 DB의 발송 주소·닉네임 일치를 확인했다. 검증 행은 지웠다. Dev SMTP 실발송과 Gateway는 하지 않았다.
