@@ -2,6 +2,8 @@
 
 ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산 계좌, 프로필 카드, 신고, 월간 멤버십, 관리자 계정을 다룬다.
 
+로컬에서 가입을 확인하려면 Git Bash에서 Docker Desktop을 켠 뒤 `bash scripts/run-signup-local.sh`를 실행한다. 준비물, 출력 주소, 종료와 재실행은 아래 실행 방법에 있다.
+
 `GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. 로그인, 소셜 가입, JWT는 아직 저장하지 않는다. 가입 후 자동 로그인과 메인(`/`) 이동은 이슈 #6의 인증 발급을 연결하는 후속 작업이다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Dev SMTP 값과 Config Client는 아직 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
 
 SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 로컬 검증용 임시값이다.
@@ -59,6 +61,52 @@ src/main/java/com/spark/user/
 각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
 ## 실행 방법
+
+Windows Git Bash에서 실행한다. ZIP으로 받아 풀었다면 `.git`이 없어도 된다. 폴더 경로에 공백이 있어도 된다.
+
+### 한 줄로 로컬 가입 테스트
+
+Git Bash에서 Docker Desktop을 켠 뒤 저장소 루트에서 한 줄만 실행한다.
+
+```bash
+bash scripts/run-signup-local.sh
+```
+
+준비되면 스크립트가 다음 주소를 출력한다.
+
+- Swagger URL: `http://127.0.0.1:18080/swagger-ui.html`
+- Mailpit 수신함 URL: `http://127.0.0.1:18025`
+
+Swagger에서 `GET /api/v1/terms`를 Execute 한다. Server response가 `200`이고 약관이 4건이면 앱과 테스트 DB가 준비된 것이다. 화면의 Example Value는 이번 호출 결과가 아니다. 필수 약관 ID를 고른 뒤의 발송, 메일 수신, 확인, 가입 순서는 [docs/email-signup-api-examples.md](docs/email-signup-api-examples.md)를 따른다.
+
+준비물:
+
+- Git Bash
+- 켜져 있는 Docker Desktop
+- Java 17 이상
+- 이 폴더의 Gradle Wrapper(`gradlew`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties`)
+- `docs/sql/member-schema.sql`, `docs/sql/email-verification-limit.sql`
+
+이 명령만 로컬 테스트용 MySQL과 Mailpit을 띄우고, 빈 테스트 DB에 SQL을 적용한 뒤 `local` 프로필로 회원 앱을 실행한다. 접속값은 이 스크립트가 만든 로컬 테스트 전용이다. Dev·Prod Secret은 읽지 않는다. 비밀번호는 출력하지 않고 `scripts/.local/`에만 둔다. 이 폴더는 커밋하지 않는다.
+
+스크립트가 쓰는 주소는 기존 `member-mysql`, Mailpit와 겹치지 않게 잡았다. 이미 그 포트를 쓰는 프로그램이 있으면 그 대상을 끄거나 지우지 않고 스크립트가 끝난다.
+
+- MySQL `127.0.0.1:13306`
+- SMTP `127.0.0.1:11025`
+- Mailpit 수신함 화면 `127.0.0.1:18025`
+- 회원 앱 `127.0.0.1:18080`
+
+백엔드 기본 URL은 `http://127.0.0.1:18080`이다. SMTP 포트 `11025`는 앱이 인증번호를 보내는 포트다. 수신함 화면 포트 `18025`는 브라우저로 메일을 보는 포트다. 둘은 다르다.
+
+종료는 그 터미널에서 Ctrl+C다. 앱만 멈추고, 스크립트가 만든 MySQL·Mailpit와 회원 데이터는 남는다. 컨테이너까지 멈추고 데이터는 남기려면 `docker stop user-signup-mysql user-signup-mailpit`를 실행한다. 스크립트는 볼륨을 지우지 않는다.
+
+재실행은 같은 명령이다. 테이블과 약관 시드 4건이 정상이면 SQL을 다시 넣지 않고, 이미 만든 회원은 유지된다. 약관 시드는 중복으로 쌓이지 않는다. 테이블이나 시드가 일부만 있으면 빠진 항목을 알리고, 데이터를 지우지 않은 채 종료한다.
+
+프론트도 ZIP으로 받아 함께 보려면 프론트는 별도 터미널에서 실행하고, API 기본 주소 또는 개발 프록시를 위에서 출력한 백엔드 기본 URL에 맞춘다. 프론트 저장소는 수정하지 않는다.
+
+### 수동 실행 (참고)
+
+아래는 스크립트 없이 직접 띄울 때의 참고다. 위 한 줄 명령과 컨테이너, 포트가 다르다. `.git`이 있는 저장소에서 수동 실행할 때 브랜치를 확인한다.
 
 Windows Git Bash 기준이다. 저장소 루트에서 가입 브랜치인지 먼저 확인한다.
 

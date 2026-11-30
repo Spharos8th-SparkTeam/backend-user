@@ -189,3 +189,25 @@
 - `./gradlew localMysqlTest` 28건 통과, 실패 0, 건너뜀 0. 로컬 `member-mysql`이다. 발송 주소와 다른 철자는 확인 `4008`로 증표가 없고, 가입 `4004`로 회원과 증표 소비가 없다. 같은 주소 가입 `201`의 회원 이메일은 발송 주소와 같다. 발송 이력이 없는 확인은 제한 행과 챌린지를 만들지 않는다. 빈 번호와 공백은 `4007`이고 기존 증표로 가입된다. 테스트 행은 지웠다.
 - `./gradlew localSmtpTest` 1건 통과, 실패 0, 건너뜀 0. GreenMail이다. 메일 계정은 비우고 STARTTLS는 껐다.
 - 실제 HTTP는 `local` 프로필과 기존 `member-mailpit`(수신함 `127.0.0.1:8025`, 호스트 SMTP `1026`)다. 약관 `200`에서 필수 3건, 발송 `201`에 증표 없음, Mailpit 수신, 다른 철자 확인 `4008`, 같은 주소 확인 `200`, 빈 번호·공백 `4007`, 이력 없는 확인 `4008`과 행 없음, 다른 철자 가입 `4004`, 같은 주소 가입 `201`과 DB의 발송 주소·닉네임 일치를 확인했다. 검증 행은 지웠다. Dev SMTP 실발송과 Gateway는 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. `feature/6-emailLogIn`의 미커밋 변경은 그대로 두었다. 새 이슈와 PR은 만들지 않았다. 공유 Dev·Prod DB와 레포 Secret은 쓰지 않았다.
+- 로컬 전용 `scripts/run-signup-local.sh`를 추가했다. Git Bash에서 `bash scripts/run-signup-local.sh`로 테스트 MySQL `127.0.0.1:13306`, Mailpit SMTP `11025`, 수신함 `18025`, 회원 앱 `127.0.0.1:18080`을 띄운다. 빈 테스트 DB에만 스키마와 한도 SQL을 적용하고, 정상이면 재사용한다. 비밀번호는 출력하지 않는다.
+- README와 `docs/email-signup-api-examples.md`에 한 줄 실행과 Swagger 순서를 연결했다. Example Value와 Execute 뒤 Server response를 구분하고, 첫 확인은 약관 `200`과 4건이다. Dockerfile, GitHub Actions, 기본 프로필, Dev·Prod 설정은 바꾸지 않았다.
+- `.git`이 없고 경로에 공백이 있는 복사본에서 새 테스트 DB로 실행했다. 약관 `200` 4건, 발송 `201`, Mailpit 수신, 확인 `200`, 닉네임 없는 가입 `201`이었다. 테스트 DB는 회원 1, 자격 증명 1, 동의 3, 소비된 증표 1, 약관 4였다. 앱을 끈 뒤 재실행하니 SQL을 다시 넣지 않았고 약관 4건과 회원 1건이 유지됐다.
+- 일부만 적용된 DB의 누락 안내 분기는 실제 DB로 실행하지 않았다. 기존 `member-mysql`과 `8080` 앱은 변경하지 않았다. 커밋, 푸시, PR 수정은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. `feature/6-emailLogIn`의 미커밋 변경은 그대로 두었다. Dev·Prod 설정과 배포는 바꾸지 않았다. 계정 비밀번호는 프로세스 환경변수로만 넘겼고 파일, 로그, Git에는 적지 않았다.
+- 로컬 실발송 앱은 `local` 프로필, 기존 `member-mysql`, `MAIL_SMTP_STARTTLS=true`, 포트 `18081`이다. 기동 후 `GET /api/v1/terms`는 `200`이고 필수 약관 3건이다. 사용자가 확인한 수신 주소로 SIGNUP 인증 메일 1통은 `201`이고 응답에 `verificationToken`은 없다. 앱 로그에 발송 실패는 없다.
+- 사용자는 그 메일을 받은 뒤 인증 확인 200과 가입 201을 Swagger에서 직접 확인했다. 로컬 MySQL의 최신 회원 1건은 `ACTIVE`이고 이메일 인증 시각이 있다. 닉네임은 12자 영문 소문자·숫자다. 비밀번호 해시는 BCrypt 형식 1건이고 6자리 원문이 아니다. 필수 약관 SERVICE, PRIVACY, PAYMENT 동의 3건이 그 회원에 연결됐다. SIGNUP 증표는 1회 소비되어 회원에 연결됐고 저장값은 해시이다. 이메일, 인증번호, 증표, 비밀번호 값은 기록하지 않았다. 회원은 3건에서 4건이 됐다.
+- 로컬 Mailpit 검증은 이전 기록 그대로다. 이번 결과는 로컬 앱의 실제 업체 발송이다. Dev 실발송과 Gateway는 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. 로그인 작업 트리의 미커밋 변경은 그대로 두었다. 새 가입 PR은 만들지 않았다. Dockerfile, GitHub Actions, 앱 기본 프로필, Dev·Prod 설정, 공유 DB, Secret은 바꾸지 않았다.
+- `scripts/run-signup-local.sh`는 로컬에만 있었고 원격 #5에는 없었다. 스크립트 본문은 수정하지 않고 이번 커밋에 포함한다. `.cursor/rules/member-service.mdc`에 로컬 검증 환경 유지 기준만 추가했다. 팀 공통 룰은 바꾸지 않았다.
+- README 첫 실행은 시작 명령, 출력되는 Swagger·Mailpit 주소, `GET /api/v1/terms` `200`과 약관 4건을 앞에 두었다. 요청 순서는 `docs/email-signup-api-examples.md`에 있고, 그 순서는 필수 약관 ID, 발송 `201`, 메일 수신, 확인 `200`과 `verificationToken`, 가입 `201`이다.
+- 이전 결과와 구분한다. 위 2026-11-30 기록의 ZIP 복사본 최초 실행·재실행과 로컬 실메일은 그 시점의 결과다. 이번 실행은 `bash -n scripts/run-signup-local.sh` 통과와 `git diff --check` 통과뿐이다. 시작 스크립트는 다시 실행하지 않았다.

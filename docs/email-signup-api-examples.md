@@ -22,15 +22,17 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 
 ## Swagger에서 가입하는 순서
 
-로컬 실행은 README의 Windows Git Bash 절차를 따른다. `local` 프로필과 Mailpit가 떠 있어야 한다. Swagger UI는 `http://127.0.0.1:8080/swagger-ui.html`이다.
+로컬에서 바로 보려면 README의 `bash scripts/run-signup-local.sh`를 실행한다. 준비되면 스크립트가 백엔드 기본 URL, Swagger URL, Mailpit 수신함 URL을 출력한다. 아래 화면은 그 주소로 연다. SMTP 포트는 앱이 인증번호를 보내는 포트이고, 수신함 화면 포트와 다르다.
 
-화면의 Example Value는 스키마로 만든 예시이고, Execute 뒤 Server response가 이번 호출의 결과다. 약관 ID와 증표는 Server response에서 복사한다. Example Value에 있는 값을 다음 단계에 넣지 않는다.
+수동으로 `local` 프로필을 띄운 경우의 기본 화면은 Swagger `http://127.0.0.1:8080/swagger-ui.html`, 수신함 `http://127.0.0.1:8025`다. 이때도 SMTP 포트와 수신함 화면 포트는 다르다.
+
+순서는 실제 필수 약관 ID, 발송 `201`, 메일 수신, 확인 `200`과 `verificationToken`, 가입 `201`이다. 화면의 Example Value는 스키마로 만든 예시이고, Execute 뒤 Server response가 이번 호출의 결과다. 약관 ID와 증표는 Server response에서 복사한다. Example Value에 있는 값을 다음 단계에 넣지 않는다.
 
 이메일 인증 요청에는 이름이 있는 예시 두 개가 있다. `발송`은 `email`과 `purpose: SIGNUP`만 있고, `확인`은 같은 주소에 `verificationCode`가 있다. 기본 예시는 `SIGNUP`이다. `PASSWORD_RESET` 예시를 실행하지 않는다.
 
-① `GET /api/v1/terms`를 열고 Execute 한다. Example Value가 아니라 Server response에서 `required`가 `true`인 필수 약관 3개의 `termsId`를 복사한다. 기대 상태는 `200`이다. 다음 단계에 가져갈 값은 그 3개의 `termsId`다.
+① `GET /api/v1/terms`를 열고 Execute 한다. Example Value가 아니라 Server response를 본다. 기대 상태는 `200`이고 약관은 4건이다. 그 응답에서 `required`가 `true`인 필수 약관 3개의 `termsId`를 복사한다. 다음 단계에 가져갈 값은 그 3개의 `termsId`다.
 
-② `POST /api/v1/email/verifications`에서 예시 `발송`을 고른다. `email`과 `purpose: SIGNUP`만 보내고 Execute 한다. `verificationCode`는 넣지 않는다. 기대 상태는 `201`이다. Server response에는 `expiresAt`이 있고 `verificationToken`은 없다. 이 응답을 가입 요청에 넣지 않는다. Mailpit `http://127.0.0.1:8025`에서 같은 주소로 온 6자리 번호를 확인한다. 다음 단계에 가져갈 값은 그 번호다.
+② `POST /api/v1/email/verifications`에서 예시 `발송`을 고른다. `email`과 `purpose: SIGNUP`만 보내고 Execute 한다. `verificationCode`는 넣지 않는다. 기대 상태는 `201`이다. Server response에는 `expiresAt`이 있고 `verificationToken`은 없다. 이 응답을 가입 요청에 넣지 않는다. 스크립트가 출력한 Mailpit 수신함 URL에서 같은 주소로 온 6자리 번호를 확인한다. 수동 실행의 수신함은 `http://127.0.0.1:8025`다. 다음 단계에 가져갈 값은 그 번호다.
 
 ③ 같은 URL에 예시 `확인`으로 같은 `email`, `SIGNUP`, Mailpit의 `verificationCode`를 다시 보낸다. 기대 상태는 `200`이다. Server response의 `verificationToken`만 복사한다. 발송 `201`에는 이 필드가 없다.
 
