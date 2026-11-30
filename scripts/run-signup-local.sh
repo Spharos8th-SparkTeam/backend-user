@@ -2,6 +2,7 @@
 # 로컬 가입 확인 전용이다. Dockerfile, GitHub Actions, 기본 프로필, Dev·Prod 설정에는 연결하지 않는다.
 
 set -eu
+set +x
 
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
     echo "이 스크립트는 source 하지 말고 bash로 실행하세요." >&2
@@ -11,11 +12,10 @@ fi
 LABEL_KEY="com.spark.user.signup-local"
 MYSQL_NAME="user-signup-mysql"
 MYSQL_VOLUME="user-signup-mysql-data"
-MAILPIT_NAME="user-signup-mailpit"
 MYSQL_PORT="13306"
-SMTP_PORT="11025"
-MAILPIT_UI_PORT="18025"
 APP_PORT="18080"
+GMAIL_SMTP_HOST="smtp.gmail.com"
+GMAIL_SMTP_PORT="587"
 
 SOURCE="${BASH_SOURCE[0]}"
 while [[ -L "$SOURCE" ]]; do
@@ -294,45 +294,38 @@ start_mysql() {
     fi
 }
 
-start_mailpit() {
-    if docker_cli container inspect "$MAILPIT_NAME" >/dev/null 2>&1; then
-        assert_label container "$MAILPIT_NAME" mailpit
-        assert_published "$MAILPIT_NAME" 1025 "127.0.0.1:${SMTP_PORT}"
-        assert_published "$MAILPIT_NAME" 8025 "127.0.0.1:${MAILPIT_UI_PORT}"
-        if container_running "$MAILPIT_NAME"; then
-            echo "테스트 Mailpit 컨테이너를 재사용합니다."
-            return
+read_gmail_account() {
+    local username="${MAIL_USERNAME:-}"
+    local password="${MAIL_PASSWORD:-}"
+    username="$(trim "$username")"
+    if [[ -z "$username" || -z "$password" ]]; then
+        if [[ ! -t 0 ]]; then
+            die "MAIL_USERNAME 또는 MAIL_PASSWORD 가 없습니다. Git Bash 터미널에서 이 명령을 실행해 입력하세요."
         fi
-        require_port_free "$SMTP_PORT" "테스트 SMTP"
-        require_port_free "$MAILPIT_UI_PORT" "Mailpit 수신함 화면"
-        echo "멈춰 있던 테스트 Mailpit 컨테이너를 시작합니다."
-        docker_cli start "$MAILPIT_NAME" >/dev/null
-        return
     fi
-    require_port_free "$SMTP_PORT" "테스트 SMTP"
-    require_port_free "$MAILPIT_UI_PORT" "Mailpit 수신함 화면"
-    echo "테스트 Mailpit 컨테이너를 만듭니다."
-    if ! docker_cli run -d \
-        --name "$MAILPIT_NAME" \
-        --label "${LABEL_KEY}=mailpit" \
-        -p "127.0.0.1:${SMTP_PORT}:1025" \
-        -p "127.0.0.1:${MAILPIT_UI_PORT}:8025" \
-        axllent/mailpit >/dev/null; then
-        die "테스트 Mailpit 컨테이너를 만들지 못했습니다. 다른 컨테이너는 변경하지 않았습니다."
+    if [[ -z "$username" ]]; then
+        read -r -p "발신 Gmail 주소: " username
+        username="$(trim "$username")"
     fi
-}
-
-wait_for_mailpit() {
-    local i
-    echo "Mailpit 수신함이 열릴 때까지 기다립니다."
-    for i in $(seq 1 30); do
-        if curl -fsS --max-time 2 "http://127.0.0.1:${MAILPIT_UI_PORT}/" >/dev/null 2>&1; then
-            echo "Mailpit를 확인했습니다. SMTP 포트는 ${SMTP_PORT} 이고 수신함 화면 포트는 ${MAILPIT_UI_PORT} 입니다."
-            return 0
-        fi
-        sleep 1
-    done
-    die "Mailpit 수신함에 접속하지 못했습니다. 컨테이너는 변경하지 않고 종료합니다."
+    if [[ ! "$username" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then
+        die "발신 Gmail 주소 형식이 아닙니다."
+    fi
+    if [[ -z "$password" ]]; then
+        read -r -s -p "Gmail 앱 비밀번호: " password
+        printf '\n'
+    fi
+    # 화면에 띄워진 공백은 앱 비밀번호가 아니다. 값은 이 프로세스 메모리에만 둔다.
+    password="${password//[[:space:]]/}"
+    if [[ -z "$password" ]]; then
+        die "Gmail 앱 비밀번호가 없습니다."
+    fi
+    export MAIL_USERNAME="$username"
+    export MAIL_PASSWORD="$password"
+    export MAIL_FROM="$username"
+    export MAIL_HOST="$GMAIL_SMTP_HOST"
+    export MAIL_PORT="$GMAIL_SMTP_PORT"
+    export MAIL_SMTP_STARTTLS="true"
+    echo "Gmail SMTP ${GMAIL_SMTP_HOST}:${GMAIL_SMTP_PORT}, STARTTLS를 사용합니다. 앱 비밀번호는 출력하지 않습니다."
 }
 
 start_app() {
@@ -348,12 +341,6 @@ start_app() {
     export SPRING_DATASOURCE_URL="$DB_URL"
     export SPRING_DATASOURCE_USERNAME="$DB_USERNAME"
     export SPRING_DATASOURCE_PASSWORD="$PASS"
-    export MAIL_HOST="127.0.0.1"
-    export MAIL_PORT="$SMTP_PORT"
-    export MAIL_USERNAME=""
-    export MAIL_PASSWORD=""
-    export MAIL_FROM="noreply@example.com"
-    export MAIL_SMTP_STARTTLS="false"
     export SERVER_PORT="$APP_PORT"
     export SPRING_PROFILES_ACTIVE="local"
     echo "회원 앱을 local 프로필로 시작합니다. 로그: scripts/.local/boot.log"
@@ -385,13 +372,12 @@ start_app() {
 회원 앱이 준비되었습니다.
 백엔드 기본 URL: http://127.0.0.1:${APP_PORT}
 Swagger URL: http://127.0.0.1:${APP_PORT}/swagger-ui.html
-Mailpit 수신함 URL: http://127.0.0.1:${MAILPIT_UI_PORT}
-SMTP 포트: ${SMTP_PORT} (앱이 인증번호를 보내는 포트)
-수신함 화면 포트: ${MAILPIT_UI_PORT} (브라우저로 메일을 보는 포트)
 
-첫 확인은 Swagger의 GET /api/v1/terms 입니다. Example Value가 아니라 Execute 뒤 Server response가 200이고 약관 4건이어야 합니다.
-이어서 docs/email-signup-api-examples.md 의 발송, 확인, 가입 순서를 따르면 됩니다.
-종료는 Ctrl+C 입니다. 앱만 멈추고 MySQL, Mailpit, 회원 데이터는 유지됩니다.
+Swagger 요청 순서는 1. 인증번호 발송, 2. 인증번호 확인, 3. 최종 가입 입니다. 자세한 순서는 docs/email-signup-api-examples.md 와 같습니다.
+인증번호는 발송 요청에 입력한 주소의 실제 이메일함에서 확인합니다. 2번 예시의 번호와 3번 예시의 증표만 그 값으로 바꿉니다.
+앱 준비 확인은 GET /api/v1/terms 가 200이고 약관 4건인지입니다. 약관 데이터가 다르면 그 응답의 필수 ID를 3번 예시에 넣습니다.
+프론트를 함께 띄우면 그 프론트의 API 주소 또는 개발 프록시를 위의 백엔드 기본 URL에 맞춥니다. 방법은 README의 실행 방법에 있습니다.
+종료는 Ctrl+C 입니다. 앱만 멈추고 MySQL과 회원 데이터는 유지됩니다.
 EOF
     tail -n 0 -f "$LOG_FILE" &
     TAIL_PID="$!"
@@ -428,9 +414,8 @@ require_file "gradle/wrapper/gradle-wrapper.properties"
 require_file "docs/sql/member-schema.sql"
 require_file "docs/sql/email-verification-limit.sql"
 
-start_mailpit
 start_mysql
 wait_for_mysql
 apply_schema_if_needed
-wait_for_mailpit
+read_gmail_account
 start_app

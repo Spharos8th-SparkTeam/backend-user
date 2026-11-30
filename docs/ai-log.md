@@ -211,3 +211,11 @@
 - `scripts/run-signup-local.sh`는 로컬에만 있었고 원격 #5에는 없었다. 스크립트 본문은 수정하지 않고 이번 커밋에 포함한다. `.cursor/rules/member-service.mdc`에 로컬 검증 환경 유지 기준만 추가했다. 팀 공통 룰은 바꾸지 않았다.
 - README 첫 실행은 시작 명령, 출력되는 Swagger·Mailpit 주소, `GET /api/v1/terms` `200`과 약관 4건을 앞에 두었다. 요청 순서는 `docs/email-signup-api-examples.md`에 있고, 그 순서는 필수 약관 ID, 발송 `201`, 메일 수신, 확인 `200`과 `verificationToken`, 가입 `201`이다.
 - 이전 결과와 구분한다. 위 2026-11-30 기록의 ZIP 복사본 최초 실행·재실행과 로컬 실메일은 그 시점의 결과다. 이번 실행은 `bash -n scripts/run-signup-local.sh` 통과와 `git diff --check` 통과뿐이다. 시작 스크립트는 다시 실행하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. 로그인 작업 트리는 수정하지 않았다. 새 가입 PR은 만들지 않았다. 가입 서비스의 약관 검증은 유지했다.
+- Swagger 요청 예시를 실제 순서에 맞췄다. `POST /api/v1/email/verifications`의 기본 예시는 `1. 인증번호 발송`이고 `email`, `purpose: SIGNUP`만 있다. `2. 인증번호 확인`은 같은 주소와 `SIGNUP`, 자리표시 인증번호다. `POST /api/v1/auth/signup`의 `3. 최종 가입`은 같은 예시 주소, 테스트 비밀번호, `preferredLanguage: ko`, 시드 필수 약관 SERVICE, PRIVACY, PAYMENT 3건이다. `verificationToken`만 확인 200 값으로 바꾼다. `PASSWORD_RESET` 요청 예시는 없다. 발송 201에는 증표가 없고 확인 200에만 있다. 429는 `timestamp`, `status`, `code`, `message`다.
+- 시작 명령은 Gmail SMTP `smtp.gmail.com:587`과 STARTTLS다. Mailpit은 띄우지 않는다. README와 `docs/email-signup-api-examples.md`를 같은 순서로 맞췄다. 실제 주소, 앱 비밀번호, 인증번호, 증표는 문서와 예시에 넣지 않았다.
+- 이전 결과와 구분한다. 위 기록의 로컬 실메일은 Gmail 실발송 201, 외부 수신, 확인 200, 가입 201이다. 이번 문서·예시 수정에서는 실메일을 다시 보내지 않았다.
+- 이번 검증은 `./gradlew test` 42건 통과, 실패 0, 건너뜀 0이다. `git diff --check`는 통과했다. `standalone` 프로필 포트 18082의 `/v3/api-docs`에서 요청 예시 3개와 필수 약관 3건이 보였고 Swagger UI는 200이었다. 확인 후 그 앱은 종료했다.

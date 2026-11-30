@@ -74,10 +74,10 @@ bash scripts/run-signup-local.sh
 
 준비되면 스크립트가 다음 주소를 출력한다.
 
+- 백엔드 기본 URL: `http://127.0.0.1:18080`
 - Swagger URL: `http://127.0.0.1:18080/swagger-ui.html`
-- Mailpit 수신함 URL: `http://127.0.0.1:18025`
 
-Swagger에서 `GET /api/v1/terms`를 Execute 한다. Server response가 `200`이고 약관이 4건이면 앱과 테스트 DB가 준비된 것이다. 화면의 Example Value는 이번 호출 결과가 아니다. 필수 약관 ID를 고른 뒤의 발송, 메일 수신, 확인, 가입 순서는 [docs/email-signup-api-examples.md](docs/email-signup-api-examples.md)를 따른다.
+Swagger 요청 순서는 `1. 인증번호 발송`, `2. 인증번호 확인`, `3. 최종 가입`이다. 같은 순서는 [docs/email-signup-api-examples.md](docs/email-signup-api-examples.md)에 있다. 기본 예시는 `1. 인증번호 발송`이고 `email`, `purpose: SIGNUP`만 보낸다. 인증번호는 그 주소의 실제 이메일함에서 확인하고, `2. 인증번호 확인`의 `verificationCode`만 받은 6자리로 바꾼다. `3. 최종 가입`은 같은 예시 주소, 테스트 비밀번호, `preferredLanguage: ko`, 시드 필수 약관 3건이 채워져 있다. `verificationToken`만 확인 200의 값으로 바꾼다. 앱이 준비됐는지는 `GET /api/v1/terms`가 `200`이고 약관이 4건인지로 본다. 약관 데이터가 다른 환경에서만 그 응답의 필수 `termsId`를 가입 예시에 넣는다. 실제 주소, 앱 비밀번호, 인증번호, 증표는 문서와 Swagger 예시에 적지 않는다.
 
 준비물:
 
@@ -87,22 +87,23 @@ Swagger에서 `GET /api/v1/terms`를 Execute 한다. Server response가 `200`이
 - 이 폴더의 Gradle Wrapper(`gradlew`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties`)
 - `docs/sql/member-schema.sql`, `docs/sql/email-verification-limit.sql`
 
-이 명령만 로컬 테스트용 MySQL과 Mailpit을 띄우고, 빈 테스트 DB에 SQL을 적용한 뒤 `local` 프로필로 회원 앱을 실행한다. 접속값은 이 스크립트가 만든 로컬 테스트 전용이다. Dev·Prod Secret은 읽지 않는다. 비밀번호는 출력하지 않고 `scripts/.local/`에만 둔다. 이 폴더는 커밋하지 않는다.
+이 명령은 로컬 테스트용 MySQL만 띄운다. Mailpit은 실행하지 않는다. 빈 테스트 DB에만 `docs/sql/member-schema.sql`과 `docs/sql/email-verification-limit.sql`을 적용하고, 테이블과 약관 시드가 정상이면 SQL을 다시 넣지 않는다. 그 다음 `local` 프로필로 회원 앱을 실행한다. 메일은 Gmail SMTP `smtp.gmail.com:587`과 `MAIL_SMTP_STARTTLS=true`로 보낸다. 발신 Gmail 주소와 앱 비밀번호는 `MAIL_USERNAME`, `MAIL_PASSWORD`가 있으면 그 값을 쓰고, 없으면 터미널에서 받는다. 앱 비밀번호 입력은 화면에 보이지 않는다. `MAIL_FROM`은 그 발신 주소다. 앱 비밀번호는 스크립트, Git, ZIP, 로그에 남기지 않는다. DB 접속값은 이 스크립트가 만든 로컬 테스트 전용이다. Dev·Prod Secret은 읽지 않는다. MySQL 비밀번호는 출력하지 않고 `scripts/.local/`에만 둔다. 이 폴더는 커밋하지 않는다.
 
-스크립트가 쓰는 주소는 기존 `member-mysql`, Mailpit와 겹치지 않게 잡았다. 이미 그 포트를 쓰는 프로그램이 있으면 그 대상을 끄거나 지우지 않고 스크립트가 끝난다.
+스크립트가 쓰는 주소는 기존 `member-mysql`과 겹치지 않게 잡았다. 이미 그 포트를 쓰는 프로그램이 있으면 그 대상을 끄거나 지우지 않고 스크립트가 끝난다.
 
 - MySQL `127.0.0.1:13306`
-- SMTP `127.0.0.1:11025`
-- Mailpit 수신함 화면 `127.0.0.1:18025`
 - 회원 앱 `127.0.0.1:18080`
 
-백엔드 기본 URL은 `http://127.0.0.1:18080`이다. SMTP 포트 `11025`는 앱이 인증번호를 보내는 포트다. 수신함 화면 포트 `18025`는 브라우저로 메일을 보는 포트다. 둘은 다르다.
+백엔드 기본 URL은 `http://127.0.0.1:18080`이다. 인증번호는 이 주소의 수신함 화면이 아니라, 발송 요청에 입력한 주소의 실제 이메일함에서 본다.
 
-종료는 그 터미널에서 Ctrl+C다. 앱만 멈추고, 스크립트가 만든 MySQL·Mailpit와 회원 데이터는 남는다. 컨테이너까지 멈추고 데이터는 남기려면 `docker stop user-signup-mysql user-signup-mailpit`를 실행한다. 스크립트는 볼륨을 지우지 않는다.
+종료는 그 터미널에서 Ctrl+C다. 앱만 멈추고, 스크립트가 만든 MySQL과 회원 데이터는 남는다. 컨테이너까지 멈추고 데이터는 남기려면 `docker stop user-signup-mysql`를 실행한다. 스크립트는 볼륨을 지우지 않는다.
 
 재실행은 같은 명령이다. 테이블과 약관 시드 4건이 정상이면 SQL을 다시 넣지 않고, 이미 만든 회원은 유지된다. 약관 시드는 중복으로 쌓이지 않는다. 테이블이나 시드가 일부만 있으면 빠진 항목을 알리고, 데이터를 지우지 않은 채 종료한다.
 
-프론트도 ZIP으로 받아 함께 보려면 프론트는 별도 터미널에서 실행하고, API 기본 주소 또는 개발 프록시를 위에서 출력한 백엔드 기본 URL에 맞춘다. 프론트 저장소는 수정하지 않는다.
+프론트도 ZIP으로 받아 함께 보려면 프론트는 별도 터미널에서 실행한다. 프론트 저장소는 수정하지 않고, 그 프론트가 호출하는 API 주소만 스크립트가 출력한 백엔드 기본 URL에 맞춘다.
+
+- API 주소를 환경변수로 받는 프론트는 그 값을 출력된 백엔드 기본 URL로 둔다. Next.js에서 브라우저에 노출하는 값은 `NEXT_PUBLIC_`으로 시작한다. 예: `NEXT_PUBLIC_API_URL=http://127.0.0.1:18080`. 이 값은 개발 서버를 다시 실행해야 반영된다.
+- 개발 서버 프록시를 쓰는 프론트는 프록시 대상을 같은 URL로 둔다. Next.js rewrite의 destination, Vite `server.proxy`의 target이 `http://127.0.0.1:18080`이어야 한다. 주소를 바꾼 뒤 프론트 개발 서버를 다시 실행한다.
 
 ### 수동 실행 (참고)
 
@@ -126,7 +127,7 @@ git status -sb
 - Swagger UI: `http://127.0.0.1:8080/swagger-ui.html`
 - OpenAPI: `http://127.0.0.1:8080/v3/api-docs`
 
-실제 가입은 로컬 MySQL과 Mailpit를 쓴 뒤 `local` 프로필로 실행한다. `local`은 `dev`와 같다. 공유 Dev·Prod DB와 저장소 Secret은 쓰지 않는다. 비밀번호는 셸 변수로만 두고, 명령과 이 문서에 실제 값을 넣지 않는다.
+실제 가입은 로컬 MySQL과 Gmail SMTP를 쓴 뒤 `local` 프로필로 실행한다. `local`은 `dev`와 같다. 공유 Dev·Prod DB와 저장소 Secret은 쓰지 않는다. 앱 비밀번호는 셸 변수로만 두고, 명령과 이 문서에 실제 값을 넣지 않는다.
 
 ```bash
 export DB_URL='jdbc:mysql://127.0.0.1:3306/member'
@@ -174,42 +175,29 @@ docker exec -i member-mysql mysql -uroot -p"$DB_PASSWORD" member < docs/sql/emai
 
 약관 시드를 확인한다. `terms_document`는 4건이고, `SERVICE`, `PRIVACY`, `PAYMENT`의 `required_flag`는 1, `MARKETING`은 0이다. 행이 없으면 `member-schema.sql`의 시드가 적용되지 않은 것이다. 공유 Dev·Prod에는 이 SQL을 실행하지 않는다.
 
-### Mailpit
-
-계정 없는 로컬 수신함이다. SMTP 포트는 1025, 수신함은 `http://127.0.0.1:8025`다.
-
-```bash
-docker ps -a --filter name=mailpit
-```
-
-목록에 있고 멈춰 있으면 그 이름으로 `docker start` 한다. `MAIL_PORT`는 컨테이너 1025에 연결된 호스트 포트다. 아래 예시는 호스트도 1025다. 없을 때만 만든다.
-
-```bash
-docker run -d --name mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
-```
-
 ### local 프로필
 
-`DB_PASSWORD`가 없으면 기동하지 않는다. `MAIL_USERNAME`을 비우면 인증 없는 Mailpit로 보낼 수 있고, 이때 `MAIL_SMTP_STARTTLS`는 `false`다. 계정을 쓰는 Dev SMTP는 `MAIL_SMTP_STARTTLS=true`가 필수이며, 그 값과 Config Client는 아직 없다.
+`DB_PASSWORD`가 없으면 기동하지 않는다. 수동 실행도 시작 명령과 같이 Gmail SMTP를 쓴다. `MAIL_USERNAME`은 발신 Gmail 주소, `MAIL_PASSWORD`는 그 계정의 앱 비밀번호, `MAIL_FROM`은 발신 주소와 같다. `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 앱 비밀번호는 아래 예시 자리에 직접 적지 않고, 실행 중인 셸에서만 넣는다. Dev SMTP 값과 Config Client는 아직 없다.
 
 ```bash
 export DB_URL='jdbc:mysql://127.0.0.1:3306/member'
 export DB_USERNAME='root'
 export DB_PASSWORD='로컬_비밀번호'
-export MAIL_HOST='127.0.0.1'
-export MAIL_PORT='1025'
-export MAIL_USERNAME=''
-export MAIL_FROM='noreply@example.com'
-export MAIL_SMTP_STARTTLS='false'
+export MAIL_HOST='smtp.gmail.com'
+export MAIL_PORT='587'
+export MAIL_USERNAME='발신_Gmail_주소'
+export MAIL_PASSWORD='앱_비밀번호'
+export MAIL_FROM="$MAIL_USERNAME"
+export MAIL_SMTP_STARTTLS='true'
 export SERVER_PORT='8080'
 ./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
-Swagger에서 약관 조회, 발송, 확인, 가입 순서는 `docs/email-signup-api-examples.md`를 따른다. 포트를 바꾸려면 `SERVER_PORT`를 지정한다.
+Swagger에서 약관 조회, 발송, 확인, 가입 순서는 `docs/email-signup-api-examples.md`를 따른다. 인증번호는 발송 요청에 입력한 주소의 실제 이메일함에서 확인한다. 포트를 바꾸려면 `SERVER_PORT`를 지정한다.
 
 ## 환경변수
 
-로컬 DB 프로필은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정을 사용하는 Dev SMTP는 `MAIL_SMTP_STARTTLS=true`가 필수다. 값이 없거나 `true`가 아니면 애플리케이션이 기동하지 않는다. 계정이 없는 로컬 Mailpit는 `MAIL_HOST=127.0.0.1`, `MAIL_PORT=1025`, `MAIL_SMTP_STARTTLS=false`로 보낸다. 수신함은 `http://127.0.0.1:8025`다. 예시는 `.env.example`에 있다. Dev 환경의 실제 SMTP 값과 Config Client 연결은 아직 없다.
+로컬 DB 프로필은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정을 사용하는 SMTP는 `MAIL_SMTP_STARTTLS=true`가 필수다. 값이 없거나 `true`가 아니면 애플리케이션이 기동하지 않는다. 시작 명령은 `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_SMTP_STARTTLS=true`를 쓰고, `MAIL_FROM`은 `MAIL_USERNAME`과 같은 발신 주소다. 인증번호는 발송 요청에 입력한 주소의 실제 이메일함에서 확인한다. 예시는 `.env.example`에 있다. Dev 환경의 실제 SMTP 값과 Config Client 연결은 아직 없다.
 
 배포 워크플로는 Dev DB Secret `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`와 Prod DB Secret `DB_URL_PROD`, `DB_USERNAME_PROD`, `DB_PASSWORD_PROD`를 컨테이너에 넘긴다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 사용한다.
 

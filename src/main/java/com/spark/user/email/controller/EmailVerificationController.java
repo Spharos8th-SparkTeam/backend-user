@@ -81,14 +81,17 @@ public class EmailVerificationController {
                             schema = @Schema(implementation = EmailVerificationRequestDto.class),
                             examples = {
                                     @ExampleObject(
-                                            name = "발송",
-                                            summary = "인증번호 발송",
-                                            description = "verificationCode 없이 보낸다. 성공은 201이고 증표는 없다.",
+                                            name = "1. 인증번호 발송",
+                                            summary = "1. 인증번호 발송",
+                                            description = "기본 예시. email과 purpose SIGNUP만 보낸다. "
+                                                    + "verificationCode는 넣지 않는다. 성공은 201이고 증표는 없다.",
                                             value = "{\"email\":\"user@example.com\",\"purpose\":\"SIGNUP\"}"),
                                     @ExampleObject(
-                                            name = "확인",
-                                            summary = "인증번호 확인",
-                                            description = "같은 주소와 SIGNUP, 6자리 번호를 보낸다. "
+                                            name = "2. 인증번호 확인",
+                                            summary = "2. 인증번호 확인",
+                                            description = "같은 email과 SIGNUP을 유지한다. "
+                                                    + "verificationCode의 123456은 자리표시자다. "
+                                                    + "발송한 주소의 실제 이메일함에서 받은 6자리로 바꾼다. "
                                                     + "성공은 200이고 증표가 있다.",
                                             value = "{\"email\":\"user@example.com\",\"purpose\":\"SIGNUP\","
                                                     + "\"verificationCode\":\"123456\"}")
