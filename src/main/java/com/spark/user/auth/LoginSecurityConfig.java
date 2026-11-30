@@ -1,7 +1,7 @@
 package com.spark.user.auth;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
@@ -17,17 +17,20 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 @Configuration
 public class LoginSecurityConfig {
 
+    // 검증 설정이 없어도 보호 경로는 이 체인에 남긴다. 빠지면 아래 permitAll로 컨트롤러까지 열린다.
     @Bean
     @Order(1)
-    @Conditional(LoginJwtVerificationCondition.class)
-    SecurityFilterChain loginJwtChain(HttpSecurity http, JwtDecoder loginJwtDecoder) throws Exception {
+    SecurityFilterChain loginJwtChain(HttpSecurity http, ObjectProvider<JwtDecoder> loginJwtDecoder) throws Exception {
         LoginAuthenticationEntryPoint entryPoint = new LoginAuthenticationEntryPoint();
         http.securityMatcher(protectedApi());
         stateless(http);
         http.authorizeHttpRequests(auth -> auth.anyRequest().authenticated());
-        http.oauth2ResourceServer(oauth -> oauth
-                .authenticationEntryPoint(entryPoint)
-                .jwt(jwt -> jwt.decoder(loginJwtDecoder)));
+        JwtDecoder decoder = loginJwtDecoder.getIfAvailable();
+        if (decoder != null) {
+            http.oauth2ResourceServer(oauth -> oauth
+                    .authenticationEntryPoint(entryPoint)
+                    .jwt(jwt -> jwt.decoder(decoder)));
+        }
         http.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(entryPoint));
         return http.build();
     }

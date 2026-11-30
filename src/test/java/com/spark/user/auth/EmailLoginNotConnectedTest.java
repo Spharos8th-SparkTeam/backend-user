@@ -5,6 +5,7 @@ import com.spark.user.member.entity.Member;
 import com.spark.user.member.entity.MemberCredential;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.user.service.UserService;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,13 +14,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,6 +46,9 @@ class EmailLoginNotConnectedTest {
 
     @MockitoBean
     private MemberCredentialRepository credentialRepository;
+
+    @MockitoSpyBean
+    private UserService userService;
 
     @BeforeEach
     void storeMatchingCredential() {
@@ -79,6 +87,7 @@ class EmailLoginNotConnectedTest {
                                 """))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(4103));
+        verify(userService, never()).getUser(any());
     }
 
     @Test
@@ -95,5 +104,10 @@ class EmailLoginNotConnectedTest {
                         .contentType("application/json")
                         .content("{}"))
                 .andExpect(status().isBadRequest());
+        assertThatThrownBy(() -> mockMvc.perform(get("/api/v1/terms")).andReturn())
+                .isInstanceOf(ServletException.class)
+                .cause()
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("약관 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
     }
 }
