@@ -1,6 +1,7 @@
 package com.spark.user.auth;
 
 import com.jayway.jsonpath.JsonPath;
+import com.spark.user.auth.service.SignupNicknameGenerator;
 import com.spark.user.common.crypto.OneWayHasher;
 import com.spark.user.email.EmailSender;
 import com.spark.user.email.EmailVerificationLimitProperties;
@@ -40,11 +41,14 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -92,6 +96,9 @@ class EmailSignupLocalMysqlTest {
     @MockitoSpyBean
     private MemberTermsAgreementRepository agreementRepository;
 
+    @MockitoSpyBean
+    private SignupNicknameGenerator nicknameGenerator;
+
     private final AtomicReference<String> sentCode = new AtomicReference<>();
     private final List<String> emails = new ArrayList<>();
 
@@ -110,7 +117,7 @@ class EmailSignupLocalMysqlTest {
             deleteEmail(email);
         }
         emails.clear();
-        reset(agreementRepository);
+        reset(agreementRepository, nicknameGenerator);
     }
 
     @Test
@@ -138,7 +145,7 @@ class EmailSignupLocalMysqlTest {
 
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname(), REQUIRED_AGREEMENTS)))
+                        .content(signupJson(email, REQUIRED_AGREEMENTS)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(4004));
 
@@ -148,15 +155,14 @@ class EmailSignupLocalMysqlTest {
     @Test
     void signupStoresMemberCredentialAndAgreements() throws Exception {
         String email = email();
-        String nickname = nickname();
         String token = sendAndConfirm(email);
 
         String body = mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname, REQUIRED_AGREEMENTS, token)))
+                        .content(signupJson(email, REQUIRED_AGREEMENTS, token)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value(email))
-                .andExpect(jsonPath("$.nickname").value(nickname))
+                .andExpect(jsonPath("$.nickname").isNotEmpty())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.preferredLanguage").value("ko"))
                 .andExpect(jsonPath("$.password").doesNotExist())
@@ -172,6 +178,13 @@ class EmailSignupLocalMysqlTest {
                 "SELECT member_uuid FROM member WHERE email = ?",
                 String.class,
                 email);
+        String nickname = JsonPath.read(body, "$.nickname");
+        String storedNickname = jdbcTemplate.queryForObject(
+                "SELECT nickname FROM member WHERE email = ?",
+                String.class,
+                email);
+        assertThat(storedNickname).isEqualTo(nickname);
+        assertThat(nickname).hasSizeBetween(1, 30);
         assertThat(body).contains(userId);
         String passwordHash = jdbcTemplate.queryForObject(
                 "SELECT password_hash FROM member_credential WHERE member_uuid = ?",
@@ -201,7 +214,7 @@ class EmailSignupLocalMysqlTest {
 
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname(), agreements, token)))
+                        .content(signupJson(email, agreements, token)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.code").value(4001));
@@ -214,7 +227,7 @@ class EmailSignupLocalMysqlTest {
         String unverified = email();
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(unverified, nickname(), REQUIRED_AGREEMENTS)))
+                        .content(signupJson(unverified, REQUIRED_AGREEMENTS)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(4004));
         assertThat(memberCount(unverified)).isZero();
@@ -230,7 +243,7 @@ class EmailSignupLocalMysqlTest {
         emailChallengeRepository.saveAndFlush(expired);
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(expiredEmail, nickname(), REQUIRED_AGREEMENTS, expiredToken)))
+                        .content(signupJson(expiredEmail, REQUIRED_AGREEMENTS, expiredToken)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(4005));
         assertThat(memberCount(expiredEmail)).isZero();
@@ -247,18 +260,17 @@ class EmailSignupLocalMysqlTest {
         emailChallengeRepository.saveAndFlush(used);
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(usedEmail, nickname(), REQUIRED_AGREEMENTS, usedToken)))
+                        .content(signupJson(usedEmail, REQUIRED_AGREEMENTS, usedToken)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(4006));
         assertThat(memberCount(usedEmail)).isZero();
 
         String reusedEmail = email();
-        String reusedNickname = nickname();
         String reusedToken = sendAndConfirm(reusedEmail);
-        signup(reusedEmail, reusedNickname, reusedToken);
+        signup(reusedEmail, reusedToken);
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(reusedEmail, nickname(), REQUIRED_AGREEMENTS, reusedToken)))
+                        .content(signupJson(reusedEmail, REQUIRED_AGREEMENTS, reusedToken)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(4006));
         assertThat(memberCount(reusedEmail)).isEqualTo(1L);
@@ -295,26 +307,72 @@ class EmailSignupLocalMysqlTest {
     }
 
     @Test
-    void rejectsDuplicateEmailAndNickname() throws Exception {
+    void rejectsDuplicateEmailAndRetriesNicknameCollision() throws Exception {
         String email = email();
-        String nickname = nickname();
-        signup(email, nickname, sendAndConfirm(email));
+        signup(email, sendAndConfirm(email));
 
+        clearInvocations(nicknameGenerator);
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname(), REQUIRED_AGREEMENTS, sendAndConfirm(email))))
+                        .content(signupJson(email, REQUIRED_AGREEMENTS, sendAndConfirm(email))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.code").value(4009));
+        verify(nicknameGenerator, times(1)).next();
         assertThat(memberCount(email)).isEqualTo(1L);
+        assertThat(consumedProofCount(email)).isEqualTo(1L);
 
+        String occupiedEmail = email();
+        String occupiedNickname = "collisionnick";
+        jdbcTemplate.update(
+                """
+                INSERT INTO member (member_uuid, email, nickname, preferred_language, status)
+                VALUES (?, ?, ?, 'ko', 'ACTIVE')
+                """,
+                UUID.randomUUID().toString(),
+                occupiedEmail,
+                occupiedNickname);
         String otherEmail = email();
-        mockMvc.perform(post("/api/v1/auth/signup")
+        doReturn(occupiedNickname, "freenick1234").when(nicknameGenerator).next();
+        clearInvocations(nicknameGenerator);
+
+        String body = mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(otherEmail, nickname, REQUIRED_AGREEMENTS, sendAndConfirm(otherEmail))))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(4010));
-        assertThat(memberCount(otherEmail)).isZero();
+                        .content(signupJson(otherEmail, REQUIRED_AGREEMENTS, sendAndConfirm(otherEmail))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nickname").value("freenick1234"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        verify(nicknameGenerator, times(2)).next();
+        String storedNickname = jdbcTemplate.queryForObject(
+                "SELECT nickname FROM member WHERE email = ?",
+                String.class,
+                otherEmail);
+        assertThat(storedNickname).isEqualTo(JsonPath.read(body, "$.nickname"));
+        assertThat(memberCount(otherEmail)).isEqualTo(1L);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT nickname FROM member WHERE email = ?",
+                String.class,
+                occupiedEmail)).isEqualTo(occupiedNickname);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM member WHERE nickname = ?",
+                Long.class,
+                occupiedNickname)).isEqualTo(1L);
+        assertThat(consumedProofCount(otherEmail)).isEqualTo(1L);
+        String linkedMember = jdbcTemplate.queryForObject(
+                """
+                SELECT member_uuid
+                FROM email_challenge
+                WHERE email = ? AND member_uuid IS NOT NULL
+                """,
+                String.class,
+                otherEmail);
+        String savedMember = jdbcTemplate.queryForObject(
+                "SELECT member_uuid FROM member WHERE email = ?",
+                String.class,
+                otherEmail);
+        assertThat(linkedMember).isEqualTo(savedMember);
     }
 
     @Test
@@ -327,7 +385,7 @@ class EmailSignupLocalMysqlTest {
 
         assertThatThrownBy(() -> mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname(), REQUIRED_AGREEMENTS, token))))
+                        .content(signupJson(email, REQUIRED_AGREEMENTS, token))))
                 .hasRootCauseInstanceOf(IllegalStateException.class);
 
         assertThat(memberCount(email)).isZero();
@@ -341,7 +399,7 @@ class EmailSignupLocalMysqlTest {
         assertThat(oneWayHasher.matches(token, storedHash)).isTrue();
 
         reset(agreementRepository);
-        signup(email, nickname(), token);
+        signup(email, token);
         assertThat(memberCount(email)).isEqualTo(1L);
         String userId = jdbcTemplate.queryForObject(
                 "SELECT member_uuid FROM member WHERE email = ?",
@@ -379,13 +437,13 @@ class EmailSignupLocalMysqlTest {
 
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname(), REQUIRED_AGREEMENTS, sentCode.get())))
+                        .content(signupJson(email, REQUIRED_AGREEMENTS, sentCode.get())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(4004));
         assertThat(memberCount(email)).isZero();
 
         String token = confirmCode(email);
-        signup(email, nickname(), token);
+        signup(email, token);
         assertThat(memberCount(email)).isEqualTo(1L);
     }
 
@@ -398,14 +456,14 @@ class EmailSignupLocalMysqlTest {
 
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname(), REQUIRED_AGREEMENTS, otherToken)))
+                        .content(signupJson(email, REQUIRED_AGREEMENTS, otherToken)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(4004));
         assertThat(memberCount(email)).isZero();
         assertThat(memberCount(otherEmail)).isZero();
 
-        signup(email, nickname(), token);
-        signup(otherEmail, nickname(), otherToken);
+        signup(email, token);
+        signup(otherEmail, otherToken);
         assertThat(memberCount(email)).isEqualTo(1L);
         assertThat(memberCount(otherEmail)).isEqualTo(1L);
     }
@@ -418,12 +476,12 @@ class EmailSignupLocalMysqlTest {
 
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname(), REQUIRED_AGREEMENTS, previousToken)))
+                        .content(signupJson(email, REQUIRED_AGREEMENTS, previousToken)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(4004));
         assertThat(memberCount(email)).isZero();
 
-        signup(email, nickname(), latestToken);
+        signup(email, latestToken);
         assertThat(memberCount(email)).isEqualTo(1L);
     }
 
@@ -431,12 +489,11 @@ class EmailSignupLocalMysqlTest {
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void onlyOneConcurrentSignupConsumesProof() throws Exception {
         String email = email();
-        String nickname = nickname();
         String token = sendAndConfirm(email);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<MvcResult> first = pool.submit(() -> postSignup(email, nickname, token));
-            Future<MvcResult> second = pool.submit(() -> postSignup(email, nickname, token));
+            Future<MvcResult> first = pool.submit(() -> postSignup(email, token));
+            Future<MvcResult> second = pool.submit(() -> postSignup(email, token));
             MvcResult firstResult = first.get(20, TimeUnit.SECONDS);
             MvcResult secondResult = second.get(20, TimeUnit.SECONDS);
             List<Integer> statuses = List.of(
@@ -523,7 +580,6 @@ class EmailSignupLocalMysqlTest {
     @Test
     void locksAttemptsThenAllowsSignupAfterRelease() throws Exception {
         String email = email();
-        String nickname = nickname();
         sendCode(email);
         for (int attempt = 1; attempt <= 4; attempt++) {
             confirmWrong(email, 400, 4007);
@@ -558,7 +614,7 @@ class EmailSignupLocalMysqlTest {
                 email);
         String token = confirmCode(email);
         assertThat(failureCount(email)).isZero();
-        signup(email, nickname, token);
+        signup(email, token);
         assertThat(memberCount(email)).isEqualTo(1L);
     }
 
@@ -566,7 +622,6 @@ class EmailSignupLocalMysqlTest {
     @Test
     void expiredCodeAtLockReleaseRequiresNewCodeBeforeSignup() throws Exception {
         String email = email();
-        String nickname = nickname();
         sendCode(email);
         String originalCode = sentCode.get();
         LocalDateTime expiresAt = latestExpiresAt(email);
@@ -616,7 +671,7 @@ class EmailSignupLocalMysqlTest {
 
         sendCode(email);
         String token = confirmCode(email);
-        signup(email, nickname, token);
+        signup(email, token);
         assertThat(memberCount(email)).isEqualTo(1L);
     }
 
@@ -677,7 +732,7 @@ class EmailSignupLocalMysqlTest {
         String asciiPassword = "a".repeat(73);
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(asciiEmail, nickname(), REQUIRED_AGREEMENTS, "unused-token", asciiPassword)))
+                        .content(signupJson(asciiEmail, REQUIRED_AGREEMENTS, "unused-token", asciiPassword)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.code").value(4011))
@@ -691,9 +746,7 @@ class EmailSignupLocalMysqlTest {
         assertThat(multibytePassword.getBytes(StandardCharsets.UTF_8)).hasSizeGreaterThan(72);
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(
-                                multibyteEmail,
-                                nickname(),
+                        .content(signupJson(multibyteEmail,
                                 REQUIRED_AGREEMENTS,
                                 "unused-token",
                                 multibytePassword)))
@@ -706,18 +759,67 @@ class EmailSignupLocalMysqlTest {
     }
 
     @Test
+    void rejectsSignupPasswordPolicyWithoutSavingMember() throws Exception {
+        List<String> passwords = List.of(
+                "Abcdef12!",
+                "Abcdefghij1234567890A",
+                "abcdefghij",
+                "Abcdef123@",
+                "Abcdef123 ",
+                "Abcdef12가");
+        for (String password : passwords) {
+            String email = email();
+            mockMvc.perform(post("/api/v1/auth/signup")
+                            .contentType("application/json")
+                            .content(signupJson(email, REQUIRED_AGREEMENTS, "unused-token", password)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400))
+                    .andExpect(jsonPath("$.code").value(4013))
+                    .andExpect(content().string(not(containsString(password))));
+            assertThat(memberCount(email)).isZero();
+            assertThat(credentialCount(email)).isZero();
+        }
+
+        String shortEmail = email();
+        String token = sendAndConfirm(shortEmail);
+        String shortPassword = "Abcdef123!";
+        String body = mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType("application/json")
+                        .content(signupJson(shortEmail, REQUIRED_AGREEMENTS, token, shortPassword)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nickname").isNotEmpty())
+                .andExpect(content().string(not(containsString(shortPassword))))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String userId = jdbcTemplate.queryForObject(
+                "SELECT member_uuid FROM member WHERE email = ?",
+                String.class,
+                shortEmail);
+        String passwordHash = jdbcTemplate.queryForObject(
+                "SELECT password_hash FROM member_credential WHERE member_uuid = ?",
+                String.class,
+                userId);
+        assertThat(oneWayHasher.matches(shortPassword, passwordHash)).isTrue();
+        String nickname = JsonPath.read(body, "$.nickname");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT nickname FROM member WHERE email = ?",
+                String.class,
+                shortEmail)).isEqualTo(nickname);
+    }
+
+    @Test
     void rejectsNullAgreementElementWithoutSavingMember() throws Exception {
         String email = email();
         String body = """
                 {
                   "email": "%s",
                   "verificationToken": "unused-token",
-                  "nickname": "%s",
                   "password": "Password123!",
                   "preferredLanguage": "ko",
                   "agreements": [null]
                 }
-                """.formatted(email, nickname());
+                """.formatted(email);
 
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
@@ -761,17 +863,17 @@ class EmailSignupLocalMysqlTest {
         return code.intValue();
     }
 
-    private MvcResult postSignup(String email, String nickname, String verificationToken) throws Exception {
+    private MvcResult postSignup(String email, String verificationToken) throws Exception {
         return mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname, REQUIRED_AGREEMENTS, verificationToken)))
+                        .content(signupJson(email, REQUIRED_AGREEMENTS, verificationToken)))
                 .andReturn();
     }
 
-    private void signup(String email, String nickname, String verificationToken) throws Exception {
+    private void signup(String email, String verificationToken) throws Exception {
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname, REQUIRED_AGREEMENTS, verificationToken)))
+                        .content(signupJson(email, REQUIRED_AGREEMENTS, verificationToken)))
                 .andExpect(status().isCreated());
     }
 
@@ -857,21 +959,16 @@ class EmailSignupLocalMysqlTest {
                 email);
     }
 
-    private static String signupJson(String email, String nickname, String agreements) {
-        return signupJson(email, nickname, agreements, null);
+    private static String signupJson(String email, String agreements) {
+        return signupJson(email, agreements, null);
+    }
+
+    private static String signupJson(String email, String agreements, String verificationToken) {
+        return signupJson(email, agreements, verificationToken, "Password123!");
     }
 
     private static String signupJson(
             String email,
-            String nickname,
-            String agreements,
-            String verificationToken) {
-        return signupJson(email, nickname, agreements, verificationToken, "Password123!");
-    }
-
-    private static String signupJson(
-            String email,
-            String nickname,
             String agreements,
             String verificationToken,
             String password) {
@@ -881,12 +978,11 @@ class EmailSignupLocalMysqlTest {
         return """
                 {
                   "email": "%s",%s
-                  "nickname": "%s",
                   "password": "%s",
                   "preferredLanguage": "ko",
                   "agreements": %s
                 }
-                """.formatted(email, tokenJson, nickname, password, agreements);
+                """.formatted(email, tokenJson, password, agreements);
     }
 
     private static String confirmJson(String email, String code) {
@@ -899,10 +995,6 @@ class EmailSignupLocalMysqlTest {
         String email = "signup-it-" + UUID.randomUUID() + "@example.com";
         emails.add(email);
         return email;
-    }
-
-    private static String nickname() {
-        return "n" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
     private long memberCount(String email) {
@@ -942,6 +1034,12 @@ class EmailSignupLocalMysqlTest {
 
     private long challengeCount(String email) {
         return count("SELECT COUNT(*) FROM email_challenge WHERE email = ?", email);
+    }
+
+    private long consumedProofCount(String email) {
+        return count(
+                "SELECT COUNT(*) FROM email_challenge WHERE email = ? AND member_uuid IS NOT NULL",
+                email);
     }
 
     private long limitCount(String email) {

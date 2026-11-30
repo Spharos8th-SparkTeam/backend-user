@@ -25,7 +25,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -35,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @Slf4j
 @Service
@@ -42,12 +45,22 @@ public class AuthService {
 
     private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
 
+    private static final int SIGNUP_PASSWORD_MIN_LENGTH = 10;
+
+    private static final int SIGNUP_PASSWORD_MAX_LENGTH = 20;
+
+    private static final String SIGNUP_PASSWORD_SPECIALS = "!~-*^";
+
+    static final int MAX_NICKNAME_ATTEMPTS = 5;
+
     private final ObjectProvider<MemberRepository> memberRepository;
     private final ObjectProvider<MemberCredentialRepository> memberCredentialRepository;
     private final ObjectProvider<MemberTermsAgreementRepository> memberTermsAgreementRepository;
     private final EmailVerificationService emailVerificationService;
     private final TermsService termsService;
     private final OneWayHasher oneWayHasher;
+    private final SignupNicknameGenerator nicknameGenerator;
+    private final ObjectProvider<PlatformTransactionManager> transactionManager;
 
     public AuthService(
             ObjectProvider<MemberRepository> memberRepository,
@@ -55,20 +68,44 @@ public class AuthService {
             ObjectProvider<MemberTermsAgreementRepository> memberTermsAgreementRepository,
             EmailVerificationService emailVerificationService,
             TermsService termsService,
-            OneWayHasher oneWayHasher) {
+            OneWayHasher oneWayHasher,
+            SignupNicknameGenerator nicknameGenerator,
+            ObjectProvider<PlatformTransactionManager> transactionManager) {
         this.memberRepository = memberRepository;
         this.memberCredentialRepository = memberCredentialRepository;
         this.memberTermsAgreementRepository = memberTermsAgreementRepository;
         this.emailVerificationService = emailVerificationService;
         this.termsService = termsService;
         this.oneWayHasher = oneWayHasher;
+        this.nicknameGenerator = nicknameGenerator;
+        this.transactionManager = transactionManager;
     }
 
-    @Transactional
     public UserResponseDto signup(AuthSignupRequestDto request) {
         rejectPasswordOverBcryptLimit(request.getPassword());
+        rejectSignupPassword(request.getPassword());
         String email = request.getEmail().trim();
-        String nickname = request.getNickname().trim();
+        String passwordHash = oneWayHasher.hash(request.getPassword());
+        for (int attempt = 1; attempt <= MAX_NICKNAME_ATTEMPTS; attempt++) {
+            String nickname = nicknameGenerator.next();
+            if (!acceptableNickname(nickname)) {
+                continue;
+            }
+            try {
+                return inNewTransaction(() -> register(request, email, nickname, passwordHash));
+            } catch (NicknameCollisionException exception) {
+                // 실패한 저장은 그 트랜잭션을 롤백 대상으로 표시한 뒤 끝난다.
+            }
+        }
+        log.error("회원가입 닉네임 생성에 실패했습니다. attempts={}", MAX_NICKNAME_ATTEMPTS);
+        throw new IllegalStateException("닉네임을 생성하지 못했습니다.");
+    }
+
+    private UserResponseDto register(
+            AuthSignupRequestDto request,
+            String email,
+            String nickname,
+            String passwordHash) {
         // 증표 잠금과 member_uuid 연결은 이 가입 트랜잭션 안에서 끝난다.
         EmailChallenge proof = emailVerificationService.requireConsumableSignupProof(
                 email,
@@ -76,26 +113,36 @@ public class AuthService {
         if (members().existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
-        if (members().existsByNickname(nickname)) {
-            throw new BusinessException(ErrorCode.DUPLICATE_NICKNAME);
-        }
         Member member = Member.createForSignup(email, nickname, request.getPreferredLanguage());
         member.markEmailVerified(proof.getConsumedAt());
         List<MemberTermsAgreement> agreements = agreementsFor(member.getMemberUuid(), request.getAgreements());
         try {
             members().saveAndFlush(member);
-            credentials().saveAndFlush(MemberCredential.create(
-                    member.getMemberUuid(),
-                    oneWayHasher.hash(request.getPassword())));
+            credentials().saveAndFlush(MemberCredential.create(member.getMemberUuid(), passwordHash));
             for (MemberTermsAgreement agreement : agreements) {
                 agreementRepository().saveAndFlush(agreement);
             }
             emailVerificationService.consumeSignupProof(proof, member.getMemberUuid());
         } catch (DataIntegrityViolationException exception) {
+            // 닉네임 UNIQUE 실패는 이 트랜잭션을 롤백 대상으로 표시한다. 재시도는 호출부의 새 트랜잭션에서 한다.
             throw mapDuplicate(exception);
         }
         log.info("회원가입 완료. memberUuid={}", member.getMemberUuid());
         return toResponse(member);
+    }
+
+    private UserResponseDto inNewTransaction(Supplier<UserResponseDto> action) {
+        PlatformTransactionManager manager = transactionManager.getIfAvailable();
+        if (manager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(manager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> action.get());
+    }
+
+    private static boolean acceptableNickname(String nickname) {
+        return nickname != null && !nickname.isBlank() && nickname.length() <= SignupNicknameGenerator.MAX_LENGTH;
     }
 
     // TODO: 로그인 구현
@@ -142,6 +189,46 @@ public class AuthService {
     private static void rejectPasswordOverBcryptLimit(String password) {
         if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_PASSWORD_BYTES) {
             throw new BusinessException(ErrorCode.PASSWORD_TOO_LONG);
+        }
+    }
+
+    private static void rejectSignupPassword(String password) {
+        if (password.length() < SIGNUP_PASSWORD_MIN_LENGTH || password.length() > SIGNUP_PASSWORD_MAX_LENGTH) {
+            throw new BusinessException(ErrorCode.INVALID_SIGNUP_PASSWORD);
+        }
+        boolean digit = false;
+        boolean upper = false;
+        boolean lower = false;
+        boolean special = false;
+        for (int index = 0; index < password.length(); index++) {
+            char character = password.charAt(index);
+            if (character >= '0' && character <= '9') {
+                digit = true;
+            } else if (character >= 'A' && character <= 'Z') {
+                upper = true;
+            } else if (character >= 'a' && character <= 'z') {
+                lower = true;
+            } else if (SIGNUP_PASSWORD_SPECIALS.indexOf(character) >= 0) {
+                special = true;
+            } else {
+                throw new BusinessException(ErrorCode.INVALID_SIGNUP_PASSWORD);
+            }
+        }
+        int kinds = 0;
+        if (digit) {
+            kinds++;
+        }
+        if (upper) {
+            kinds++;
+        }
+        if (lower) {
+            kinds++;
+        }
+        if (special) {
+            kinds++;
+        }
+        if (kinds < 3) {
+            throw new BusinessException(ErrorCode.INVALID_SIGNUP_PASSWORD);
         }
     }
 
@@ -192,7 +279,7 @@ public class AuthService {
             return new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
         if (message != null && message.contains("uk_member_nickname")) {
-            return new BusinessException(ErrorCode.DUPLICATE_NICKNAME);
+            return new NicknameCollisionException();
         }
         return exception;
     }
@@ -223,6 +310,9 @@ public class AuthService {
             throw new IllegalStateException("비밀번호 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
         }
         return repository;
+    }
+
+    private static final class NicknameCollisionException extends RuntimeException {
     }
 
     private MemberTermsAgreementRepository agreementRepository() {

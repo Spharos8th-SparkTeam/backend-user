@@ -17,6 +17,8 @@ public enum ErrorCode {
     VERIFICATION_NOT_FOUND(400, 4008, "이메일 인증 정보를 찾을 수 없습니다."),
     PASSWORD_TOO_LONG(400, 4011, "비밀번호는 72바이트를 넘을 수 없습니다."),
     EMAIL_PURPOSE_NOT_SUPPORTED(400, 4012, "현재 이메일 인증은 회원가입만 지원합니다."),
+    INVALID_SIGNUP_PASSWORD(400, 4013,
+            "비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(! ~ - * ^) 중 3종류 이상이어야 합니다."),
     // FIXME: 409 코드 대역이 정해지기 전의 임시 번호 (#4)
     DUPLICATE_EMAIL(409, 4009, "이미 가입된 이메일입니다."),
     DUPLICATE_NICKNAME(409, 4010, "이미 사용 중인 닉네임입니다."),

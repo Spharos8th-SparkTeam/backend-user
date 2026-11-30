@@ -155,3 +155,24 @@
 - `./gradlew test` 30건 통과, 실패 0, 건너뜀 0. DB와 외부 SMTP를 쓰지 않는다. 계정이 있고 STARTTLS를 생략하거나 `false`, `yes`이면 설정이 실패한다. 계정과 `STARTTLS=true`이면 AUTH와 STARTTLS 필수 설정이 적용된다.
 - `./gradlew localSmtpTest` 1건 통과, 실패 0, 건너뜀 0. 로컬 GreenMail 검증이다. `member-mysql`과 인증 없는 수신함에서 발송, 수신, 확인 200, 가입 201을 통과했다. 계정은 비우고 STARTTLS는 껐다.
 - Dev 인증·TLS 실발송은 하지 않았다. Dev SMTP 호스트, 계정, Config Client 연결은 아직 없다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, 기존 브랜치 `feature/4-emailSignUp`. `feature/6-emailLogIn`에 미커밋 변경이 있어 그 작업 트리는 그대로 두고 별도 worktree에서 진행했다. 새 이슈와 브랜치는 만들지 않았다.
+- `POST /api/v1/auth/signup` 요청에서 `nickname`을 뺐다. 서버가 12자의 영문 소문자·숫자 닉네임을 만들어 저장하고, 응답과 DB에 같은 값을 남긴다. 길이 상한 30과 `uk_member_nickname`은 유지한다. 충돌하면 그 트랜잭션을 롤백한 뒤 새 트랜잭션에서 최대 5번 다른 후보를 저장한다. 중복 이메일은 기존 `409`/`4009`이고 닉네임 재시도를 하지 않는다.
+- 신규 이메일 가입 비밀번호는 10~20자, 숫자·영문 대문자·영문 소문자·특수문자(`! ~ - * ^`) 중 3종류 이상이다. 맞지 않으면 해시 전에 `400`/`4013`이다. UTF-8 72바이트 초과는 해시 전에 `400`/`4011`이다. 로그인, 비밀번호 변경, 재설정에는 적용하지 않았다.
+- 발송 `201`에는 `verificationToken`이 없고, 확인 `200`의 값을 가입 요청에 넣는다. 가입 후 자동 로그인과 메인(`/`) 이동은 이슈 #6 인증 발급의 후속이다. 약관 HTML 게시는 미루고 `contentUrl`과 필수 약관 검증은 유지했다.
+- 변경 파일: `AuthSignupRequestDto`, `AuthService`, `SignupNicknameGenerator`, `AuthController`, `ErrorCode`, `SwaggerConfig`, `AuthServiceSignupTest`, `RequestDtoBindingTest`, `EmailSignupLocalMysqlTest`, `EmailSignupSmtpTest`, `docs/api-specification-fixed.csv`, `docs/email-signup-api-examples.md`, `README.md`, `docs/ai-log.md`.
+- `./gradlew test` 38건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. 닉네임 생성·충돌 재시도·중복 이메일, 비밀번호 길이 경계·종류 부족·허용되지 않은 문자·정상 입력, 72바이트, 증표·약관 거절을 포함한다.
+- `./gradlew localMysqlTest`와 `./gradlew localSmtpTest`는 실행하지 않았다. Docker 데몬이 꺼져 있고 3306이 닫혀 있으며 `DB_PASSWORD`와 `.env`가 없다. 닉네임 충돌의 실제 MySQL 유니크 제약과 SMTP 수신 가입은 이번 실행으로 확인하지 못했다.
+- 커밋, 푸시, PR 수정은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. `feature/6-emailLogIn`의 미커밋 변경은 그대로 두었다. 새 이슈와 브랜치는 만들지 않았다. 공유 Dev·Prod DB와 레포 Secret은 쓰지 않았다.
+- 로컬 Docker가 동작했다. 꺼져 있던 `mysql-server`는 시작하지 않고, 로컬 전용 컨테이너 `member-mysql`(MySQL 8.0, `127.0.0.1:3306`)를 새로 만들었다. 비밀번호는 프로세스 환경변수로만 넘겼고 파일에는 적지 않았다.
+- `docs/sql/member-schema.sql` 다음 `docs/sql/email-verification-limit.sql`을 이 컨테이너에만 적용했다. `member` 테이블 11개, `terms_document` 4건, `email_verification_limit` 1개, `uk_member_nickname` 1개를 확인했다.
+- 기존 `rejectsDuplicateEmailAndRetriesNicknameCollision`은 닉네임 후보를 고정해 충돌을 만들지만, 중복 이메일의 재시도 횟수와 증표 소비 횟수는 보지 않았다. 그 검증만 보강했다. 중복 이메일은 `409`/`4009`이고 `next()`가 한 번이며 소비된 증표는 1건이다. 첫 닉네임이 기존 회원과 같으면 `uk_member_nickname`으로 그 저장이 롤백되고, 다음 후보로 가입 `201`이 된다. 신규 회원은 1건, 응답 닉네임과 DB 닉네임이 같고, 점유한 닉네임 행은 1건이며, 가입 증표의 `member_uuid` 연결은 저장된 회원과 같은 1건이다.
+- 변경 파일: `EmailSignupLocalMysqlTest`, `docs/ai-log.md`. 닉네임 생성 구현과 문서의 기존 미커밋 변경은 유지했다.
+- `./gradlew localMysqlTest` 25건 통과, 실패 0, 건너뜀 0. `./gradlew localSmtpTest` 1건 통과, 실패 0, 건너뜀 0. GreenMail은 닉네임 없는 요청으로 발송, 수신, 확인 200, 가입 201을 통과했고 응답 닉네임과 DB 닉네임이 같다. 메일 계정은 비우고 STARTTLS는 껐다. 테스트 행은 지웠다. 회원·챌린지·한도 행은 0건이고 약관 시드는 4건이다.
+- `./gradlew test`는 이번 실행에 포함하지 않았다. 커밋, 푸시, PR 수정은 하지 않았다.

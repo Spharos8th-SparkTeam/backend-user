@@ -100,7 +100,6 @@ class EmailSignupSmtpTest {
     @Test
     void signupUsesCodeReceivedFromLocalSmtp() throws Exception {
         String email = email();
-        String nickname = nickname();
 
         mockMvc.perform(post("/api/v1/email/verifications")
                         .contentType("application/json")
@@ -133,15 +132,24 @@ class EmailSignupSmtpTest {
                 .getContentAsString();
         String token = JsonPath.read(confirmBody, "$.verificationToken");
 
-        mockMvc.perform(post("/api/v1/auth/signup")
+        String body = mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
-                        .content(signupJson(email, nickname, token)))
+                        .content(signupJson(email, token)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.nickname").isNotEmpty())
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(content().string(not(containsString(token))))
-                .andExpect(content().string(not(containsString(code))));
+                .andExpect(content().string(not(containsString(code))))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
 
+        String nickname = JsonPath.read(body, "$.nickname");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT nickname FROM member WHERE email = ?",
+                String.class,
+                email)).isEqualTo(nickname);
         assertThat(memberCount(email)).isEqualTo(1L);
     }
 
@@ -151,27 +159,22 @@ class EmailSignupSmtpTest {
         return matcher.group(1);
     }
 
-    private static String signupJson(String email, String nickname, String verificationToken) {
+    private static String signupJson(String email, String verificationToken) {
         return """
                 {
                   "email": "%s",
                   "verificationToken": "%s",
-                  "nickname": "%s",
                   "password": "Password123!",
                   "preferredLanguage": "ko",
                   "agreements": %s
                 }
-                """.formatted(email, verificationToken, nickname, REQUIRED_AGREEMENTS);
+                """.formatted(email, verificationToken, REQUIRED_AGREEMENTS);
     }
 
     private String email() {
         String email = "signup-smtp-" + UUID.randomUUID() + "@example.com";
         emails.add(email);
         return email;
-    }
-
-    private static String nickname() {
-        return "n" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
     private long memberCount(String email) {
