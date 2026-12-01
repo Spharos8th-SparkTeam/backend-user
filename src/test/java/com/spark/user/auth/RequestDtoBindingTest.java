@@ -1,6 +1,8 @@
 package com.spark.user.auth;
 
 import com.spark.user.address.dto.request.AddressCreateRequestDto;
+import com.spark.user.address.dto.response.AddressResponseDto;
+import com.spark.user.address.service.AddressService;
 import com.spark.user.auth.dto.request.AuthPasswordUpdateRequestDto;
 import com.spark.user.auth.service.AuthService;
 import com.spark.user.user.dto.response.UserResponseDto;
@@ -16,6 +18,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,6 +41,9 @@ class RequestDtoBindingTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private AddressService addressService;
 
     @Test
     void nullAgreementElementIsRejectedBeforeSignup() throws Exception {
@@ -84,7 +90,22 @@ class RequestDtoBindingTest {
 
     @Test
     void addressJsonBindsExistingFieldsAndRejectsMissingRequiredValue() throws Exception {
-        String userId = UUID.randomUUID().toString();
+        UUID userId = UUID.randomUUID();
+        when(addressService.createAddress(eq(userId), any(AddressCreateRequestDto.class)))
+                .thenAnswer(invocation -> {
+                    AddressCreateRequestDto request = invocation.getArgument(1);
+                    return AddressResponseDto.builder()
+                            .addressId(UUID.randomUUID())
+                            .userId(userId)
+                            .recipientName(request.getRecipientName())
+                            .phoneNumber(request.getPhoneNumber())
+                            .addressLine(request.getAddressLine())
+                            .addressDetail(request.getAddressDetail())
+                            .postcode(request.getPostcode())
+                            .defaultAddress(request.getDefaultAddress())
+                            .build();
+                });
+
         mockMvc.perform(post("/api/v1/users/" + userId + "/address")
                         .contentType("application/json")
                         .content("""
@@ -117,6 +138,7 @@ class RequestDtoBindingTest {
                                 }
                                 """))
                 .andExpect(status().isBadRequest());
+        verify(addressService).createAddress(eq(userId), any(AddressCreateRequestDto.class));
     }
 
     @Test
