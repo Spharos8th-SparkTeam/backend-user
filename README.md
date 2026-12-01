@@ -2,7 +2,7 @@
 
 ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산 계좌, 프로필 카드, 신고, 월간 멤버십, 관리자 계정을 다룬다.
 
-로컬에서 가입을 확인하려면 Git Bash에서 Docker Desktop을 켠 뒤 `bash scripts/run-signup-local.sh`를 실행한다. 준비물, 출력 주소, 종료와 재실행은 아래 실행 방법에 있다.
+로컬에서 가입을 확인하려면 Git Bash에서 Docker Desktop을 켠 뒤 `bash scripts/run-signup-local.sh`를 실행한다. 같은 Swagger에서 가입한 뒤 로그인과 본인 조회까지 보려면 `bash scripts/run-login-local.sh`를 실행한다. 이미 가입한 계정만 확인할 때는 `bash scripts/run-login-local.sh --login-only`로 메일 설정 없이 실행한다. 준비물, 출력 주소, 종료와 재실행은 아래 실행 방법에 있다.
 
 `GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. 공유 명세 확정은 팀 합의 전이다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 RS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 키, 발급자, 대상, 유효 시간은 외부 설정 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. 개인키는 회원 서비스에만 둔다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 이 브랜치의 1차 연동은 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. `PATCH`·`DELETE /api/v1/users/{userId}`, 배송지, 정산 계좌도 로그인이 필요하고 경로의 회원 UUID가 토큰과 같아야 한다. 수정·탈퇴·배송지·정산 계좌는 아직 저장하거나 삭제하지 않는다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. `GET /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`과 `POST /api/v1/auth/login`뿐이다. 소셜 가입·로그인, 비밀번호 변경·재설정은 열지 않는다. 비밀번호 재설정의 공개 범위는 재설정 증표와 함께 구현할 때 정한다. 소셜 가입과 소셜 로그인은 아직 저장하지 않는다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Dev SMTP 값과 Config Client는 아직 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
 
@@ -88,6 +88,7 @@ bash scripts/run-signup-local.sh
 - Java 17 이상
 - 시연용 Gmail 발신 주소와 Google 앱 비밀번호
 - 이 폴더의 Gradle Wrapper(`gradlew`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties`)
+- `scripts/local-runtime-common.sh`
 - `docs/sql/member-schema.sql`, `docs/sql/email-verification-limit.sql`
 
 이 명령은 로컬 테스트용 MySQL만 띄운다. Mailpit은 실행하지 않는다. 빈 테스트 DB에만 `docs/sql/member-schema.sql`과 `docs/sql/email-verification-limit.sql`을 적용하고, 테이블과 약관 시드가 정상이면 SQL을 다시 넣지 않는다. 그 다음 `local` 프로필로 회원 앱을 실행한다. 메일은 Gmail SMTP `smtp.gmail.com:587`과 `MAIL_SMTP_STARTTLS=true`로 보낸다. 발신 Gmail 주소와 앱 비밀번호는 `MAIL_USERNAME`, `MAIL_PASSWORD`가 있으면 그 값을 쓰고, 없으면 터미널에서 받는다. 앱 비밀번호 입력은 화면에 보이지 않는다. `MAIL_FROM`은 그 발신 주소다. 앱 비밀번호는 스크립트, Git, ZIP, 로그에 남기지 않는다. DB 접속값은 이 스크립트가 만든 로컬 테스트 전용이다. Dev·Prod Secret은 읽지 않는다. MySQL 비밀번호는 출력하지 않고 `scripts/.local/`에만 둔다. 이 폴더는 커밋하지 않는다.
@@ -107,6 +108,34 @@ bash scripts/run-signup-local.sh
 
 - API 주소를 환경변수로 받는 프론트는 그 값을 출력된 백엔드 기본 URL로 둔다. Next.js에서 브라우저에 노출하는 값은 `NEXT_PUBLIC_`으로 시작한다. 예: `NEXT_PUBLIC_API_URL=http://127.0.0.1:18080`. 이 값은 개발 서버를 다시 실행해야 반영된다.
 - 개발 서버 프록시를 쓰는 프론트는 프록시 대상을 같은 URL로 둔다. Next.js rewrite의 destination, Vite `server.proxy`의 target이 `http://127.0.0.1:18080`이어야 한다. 주소를 바꾼 뒤 프론트 개발 서버를 다시 실행한다.
+
+### 한 줄로 로컬 로그인 테스트
+
+Docker Desktop을 켠 Git Bash에서 저장소 루트를 연다. `.git`이 없어도 되고, 경로에 공백이 있어도 된다. 테스트 MySQL 준비는 가입 명령과 같은 `scripts/local-runtime-common.sh`를 쓴다.
+
+```bash
+bash scripts/run-login-local.sh
+```
+
+이미 이 테스트 DB에 가입한 계정으로 로그인만 확인할 때는 메일 설정을 묻지 않는다.
+
+```bash
+bash scripts/run-login-local.sh --login-only
+```
+
+준비되면 백엔드 `http://127.0.0.1:18080`, Swagger `http://127.0.0.1:18080/swagger-ui.html`을 출력한다. MySQL은 `127.0.0.1:13306`이다. 앱과 DB는 로컬 주소로만 연다. 그 포트가 이미 쓰이면 스크립트가 주소와 끄는 방법을 보여주고, 그 프로그램과 데이터는 지우지 않는다.
+
+이 명령은 로그인 모드에서만 테스트용 RS256 키를 만든다. 개인키는 PKCS#8 PEM(`BEGIN PRIVATE KEY`), 공개키는 X.509 PEM(`BEGIN PUBLIC KEY`)이다. `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`(`http://127.0.0.1:18080`), `JWT_AUDIENCE`(`respark-local`), `JWT_ACCESS_TOKEN_TTL`(`PT30M`)은 그 실행의 앱 프로세스에만 넘긴다. 키와 Gmail 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다. OpenSSL이 없으면 앱을 시작하기 전에 설치 방법을 안내한다. 재시작하면 키가 바뀌므로 이전 로컬 토큰은 쓸 수 없다.
+
+Swagger에서 확인하는 순서는 아래다. 자세한 헤더 구분은 `docs/email-login-access.md`에 있다.
+
+1. 테스트 계정이 없으면 위의 가입 명령으로 만들고, 있으면 그 계정을 쓴다. 가입 `201`은 계정 생성이다. 로그인 토큰은 주지 않는다.
+2. `POST /api/v1/auth/login`이 `200`인지 본다.
+3. Server response의 `Authorization` 헤더와 본문 `userId`를 확인한다.
+4. Swagger Authorize에는 `Bearer`를 뺀 토큰 문자열만 넣는다. 그 `userId`로 `GET /api/v1/users/{userId}`를 실행하면 `200`이다.
+5. 토큰 없이 조회하면 `401`이다. 유효한 토큰으로 다른 회원 UUID를 조회하면 `403`이다.
+
+curl과 프론트의 `Authorization` 헤더에는 `Bearer`를 한 번만 붙인다. 자동 로그인, 갱신, 로그아웃은 이번 범위가 아니다. 종료는 Ctrl+C다. 앱만 멈추고 MySQL과 회원 데이터는 남는다.
 
 ### 수동 실행 (참고)
 
@@ -202,7 +231,7 @@ Swagger에서 약관 조회, 발송, 확인, 가입 순서는 `docs/email-signup
 
 ## 환경변수
 
-로컬 DB 프로필은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정을 사용하는 SMTP는 `MAIL_SMTP_STARTTLS=true`가 필수다. 값이 없거나 `true`가 아니면 애플리케이션이 기동하지 않는다. 시작 명령은 `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_SMTP_STARTTLS=true`를 쓰고, `MAIL_FROM`은 `MAIL_USERNAME`과 같은 발신 주소다. 인증번호는 발송 요청에 입력한 주소의 실제 이메일함에서 확인한다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 예시는 `.env.example`에 있다. Dev 환경의 실제 SMTP 값, JWT 키, Config Client 연결은 아직 없다.
+로컬 DB 프로필은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정을 사용하는 SMTP는 `MAIL_SMTP_STARTTLS=true`가 필수다. 값이 없거나 `true`가 아니면 애플리케이션이 기동하지 않는다. 시작 명령은 `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_SMTP_STARTTLS=true`를 쓰고, `MAIL_FROM`은 `MAIL_USERNAME`과 같은 발신 주소다. 인증번호는 발송 요청에 입력한 주소의 실제 이메일함에서 확인한다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 예시는 `.env.example`에 있다. 로컬 한 줄 명령은 이 값을 그 실행의 앱 프로세스에만 만든다. Dev 환경의 실제 SMTP 값, JWT 키, Config Client 연결은 아직 없다.
 
 배포 워크플로는 Dev DB Secret `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`와 Prod DB Secret `DB_URL_PROD`, `DB_USERNAME_PROD`, `DB_PASSWORD_PROD`를 컨테이너에 넘긴다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 사용한다.
 

@@ -3,7 +3,9 @@ package com.spark.user.account.controller;
 import com.spark.user.account.dto.request.AccountCreateRequestDto;
 import com.spark.user.account.dto.response.AccountResponseDto;
 import com.spark.user.account.service.AccountService;
+import com.spark.user.common.config.SwaggerConfig;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/users/{userId}/account")
 @RequiredArgsConstructor
 @Tag(name = "정산 계좌", description = "회원 정산 계좌")
+@SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class AccountController {
 
     private final AccountService accountService;

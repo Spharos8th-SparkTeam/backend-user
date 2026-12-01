@@ -3,7 +3,9 @@ package com.spark.user.address.controller;
 import com.spark.user.address.dto.request.AddressCreateRequestDto;
 import com.spark.user.address.dto.response.AddressResponseDto;
 import com.spark.user.address.service.AddressService;
+import com.spark.user.common.config.SwaggerConfig;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/users/{userId}/address")
 @RequiredArgsConstructor
 @Tag(name = "배송지", description = "회원 배송지")
+@SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class AddressController {
 
     private final AddressService addressService;

@@ -287,3 +287,11 @@
 - 이슈 #6, 브랜치 eature/6-emailLogIn. origin/develop(PR #5 머지 500893d)을 merge했다. 가입 worktree는 수정하지 않았다. rebase, cherry-pick, 강제 푸시는 하지 않았다. 가입 후 자동 로그인은 추가하지 않았다.
 - 충돌 해결: AuthService, ErrorCode, AuthServiceSignupTest, README.md, docs/ai-log.md. 가입의 닉네임 생성·비밀번호 규칙·이메일 주소 일치·STARTTLS와 로그인의 RS256·Bearer·본인 권한·JWT 미설정 401을 함께 유지했다.
 - ./gradlew test 61건 통과, 실패 0, 건너뜀 0. ./gradlew localMysqlTest 36건과 ./gradlew localSmtpTest 1건은 DB_PASSWORD 없음과 Docker 데몬 미기동으로 전부 건너뛰었다.
+
+## 2026-12-01
+
+- 이슈 #6, 브랜치 feature/6-emailLogIn. origin/develop는 PR #5 머지 500893d를 포함한다. 시작 시 작업 트리는 푸시된 0acfbb2와 같았고 그 이후 변경은 없었다. 새 이슈는 만들지 않았다. Dockerfile, GitHub Actions, Dev·Prod 설정, 공유 DB는 바꾸지 않았다.
+- `scripts/run-login-local.sh`를 추가했다. 테스트 MySQL 준비, SQL 재실행 검사, Gmail 입력은 `scripts/local-runtime-common.sh`로 모았고 가입 명령도 그 파일을 쓴다. 로그인 모드에서만 RS256 키를 만들어 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`을 그 실행의 앱 프로세스에만 넘긴다. `--login-only`는 메일 없이 기존 계정으로 로그인만 확인한다. 키와 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다.
+- Swagger에 HTTP Bearer `bearerAuth`를 넣었다. Authorize에는 토큰 문자열만 넣는다. 가입 201은 계정 생성이고 토큰은 로그인 200에서 받는다.
+- `bash -n`과 `git diff --check`는 통과했다. `./gradlew test` 61건 통과, 실패 0, 건너뜀 0. `./gradlew localMysqlTest` 36건 통과, 실패 0, 건너뜀 0. 대상은 로컬 테스트 MySQL `127.0.0.1:13306`이고 기존 회원 2건과 약관 4건은 유지됐다.
+- `.git`이 없고 경로에 공백이 있는 복사본에서 `bash scripts/run-login-local.sh --login-only`를 실행했다. 앱 `127.0.0.1:18080`, MySQL `127.0.0.1:13306`만 열렸다. 기존 로컬 회원으로 로그인 200과 Bearer, 본인 조회 200, 토큰 없음 401/4103, 타인 UUID 403/4300을 확인했다. 계정, 인증번호, 토큰 값은 기록하지 않았다. Gmail 실발송은 하지 않았다. 포트 사용 중 분기는 실행하지 않았다.

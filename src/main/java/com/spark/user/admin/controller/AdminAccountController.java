@@ -2,7 +2,9 @@ package com.spark.user.admin.controller;
 
 import com.spark.user.admin.dto.response.AdminAccountResponseDto;
 import com.spark.user.admin.service.AdminAccountService;
+import com.spark.user.common.config.SwaggerConfig;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,6 +18,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
 @Tag(name = "관리자", description = "관리자 계정")
+@SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class AdminAccountController {
 
     private final AdminAccountService adminAccountService;

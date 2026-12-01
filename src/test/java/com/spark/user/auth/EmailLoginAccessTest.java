@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.Mockito.lenient;
@@ -304,6 +305,8 @@ class EmailLoginAccessTest {
     void openApiDoesNotPublishTestKeyOrDeliveryHeader() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
+                .andExpect(content().string(containsString("bearerAuth")))
+                .andExpect(content().string(matchesPattern("(?s).*\"scheme\"\\s*:\\s*\"bearer\".*")))
                 .andExpect(content().string(not(containsString("BEGIN PRIVATE KEY"))))
                 .andExpect(content().string(not(containsString("X-Test-Access-Token"))));
 

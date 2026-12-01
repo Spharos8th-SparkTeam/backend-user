@@ -1,9 +1,11 @@
 package com.spark.user.user.controller;
 
+import com.spark.user.common.config.SwaggerConfig;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
 import com.spark.user.user.dto.response.UserResponseDto;
 import com.spark.user.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor
 @Tag(name = "회원", description = "회원 프로필")
+@SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class UserController {
 
     private final UserService userService;
@@ -30,8 +33,11 @@ public class UserController {
     @GetMapping("/{userId}")
     @Operation(
             summary = "회원 조회",
-            description = "로그인 응답의 Authorization 값을 그대로 보내면 검증한다. "
-                    + "토큰의 회원 UUID와 경로 userId가 같을 때만 저장된 프로필을 반환한다. userId는 회원 UUID다.")
+            description = "로그인 200의 userId와 Authorization을 쓴다. "
+                    + "Swagger Authorize에는 Bearer를 뺀 토큰 문자열만 넣는다. "
+                    + "curl과 프론트는 Authorization에 Bearer를 한 번 붙인다. "
+                    + "토큰의 회원 UUID와 경로 userId가 같을 때만 저장된 프로필을 반환한다. userId는 회원 UUID다. "
+                    + "토큰이 없으면 401이고, 다른 회원이면 403이다.")
     public UserResponseDto getUser(@PathVariable UUID userId) {
         return userService.getUser(userId);
     }

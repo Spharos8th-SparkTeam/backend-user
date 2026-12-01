@@ -2,6 +2,32 @@
 
 공유 명세의 로그인 200 본문은 공통 프로필이다. 토큰 전달 방식은 명세에 없다. 이 브랜치의 1차 연동은 응답 헤더 `Authorization: Bearer <accessToken>`이다. 쿠키는 쓰지 않는다. Dev/Prod 키 기본값은 두지 않는다.
 
+가입 `201`은 계정 생성이다. 로그인 토큰은 그 응답에 없다. 토큰은 별도 `POST /api/v1/auth/login` `200`의 `Authorization` 헤더로 받는다. 자동 로그인, 갱신, 로그아웃은 이번 범위 밖이다.
+
+## 로컬 Swagger
+
+Git Bash에서 Docker Desktop을 켠 뒤 저장소 루트에서 실행한다. `.git`이 없어도 되고, 경로에 공백이 있어도 된다.
+
+```bash
+bash scripts/run-login-local.sh
+```
+
+이미 가입한 계정만 확인할 때는 메일 설정 없이 실행한다.
+
+```bash
+bash scripts/run-login-local.sh --login-only
+```
+
+앱이 준비되면 백엔드 `http://127.0.0.1:18080`, Swagger `http://127.0.0.1:18080/swagger-ui.html`을 출력한다. 테스트 MySQL은 가입 명령과 같은 `127.0.0.1:13306`이다. 로그인 모드에서만 테스트용 RS256 키를 만든다. 개인키 `JWT_PRIVATE_KEY`는 PKCS#8 PEM(`BEGIN PRIVATE KEY`), 공개키 `JWT_PUBLIC_KEY`는 X.509 PEM(`BEGIN PUBLIC KEY`)이다. `JWT_ISSUER`는 `http://127.0.0.1:18080`, `JWT_AUDIENCE`는 `respark-local`, `JWT_ACCESS_TOKEN_TTL`은 `PT30M`이며 그 실행의 앱 프로세스에만 넘긴다. 키와 Gmail 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다. OpenSSL이 없으면 시작 전에 설치 방법을 안내한다. 재시작하면 이전 로컬 토큰은 쓸 수 없다.
+
+1. 테스트 계정이 없으면 `bash scripts/run-signup-local.sh`로 만들고, 있으면 그 계정을 쓴다. 가입 `201`은 계정 생성이다.
+2. `POST /api/v1/auth/login`에서 `200`을 확인한다.
+3. 실제 Server response의 `Authorization` 헤더와 본문 `userId`를 확인한다.
+4. Swagger Authorize에는 토큰 문자열만 넣는다. 로그인에서 받은 `userId`로 `GET /api/v1/users/{userId}`를 실행하면 `200`이다.
+5. 토큰 없이 조회하면 `401`이다. 유효한 토큰으로 다른 회원 UUID를 조회하면 `403`이다.
+
+Swagger Authorize에는 `Bearer`를 붙이지 않는다. Swagger가 헤더에 `Bearer`를 한 번 붙인다. 프론트와 curl의 `Authorization`에는 `Bearer`를 한 번만 붙인다.
+
 ## 프론트
 
 `POST /api/v1/auth/login`
@@ -73,6 +99,6 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 
 ## 가입 후 재사용
 
-가입 트랜잭션이 성공한 뒤 `AuthService.signup`이 프로필을 반환하기 전에 `LoginAccessToken.issue`를 호출한다. 응답에 실을 때는 `AuthController.login`과 같이 `deliver`로 `Authorization: Bearer <accessToken>`을 붙인다. 가입 후 자동 로그인, 로그아웃, 재발급은 연결하지 않았다.
+현재 가입 `201`은 계정만 만든다. `AuthService.signup`은 토큰을 발급하지 않는다. 자동 로그인을 붙일 때는 저장이 끝난 뒤 `LoginAccessToken.issue`를 호출하고, `AuthController.login`과 같이 `deliver`로 `Authorization: Bearer <accessToken>`을 붙이면 된다. 자동 로그인, 로그아웃, 재발급은 연결하지 않았다.
 
 DB에 없는 본인 UUID의 응답 번호는 정하지 않았다. 404 코드 대역이 없어 지금은 번호 없는 서버 오류다.
