@@ -137,6 +137,74 @@ Swagger에서 확인하는 순서는 아래다. 자세한 헤더 구분은 `docs
 
 curl과 프론트의 `Authorization` 헤더에는 `Bearer`를 한 번만 붙인다. 자동 로그인, 갱신, 로그아웃은 이번 범위가 아니다. 종료는 Ctrl+C다. 앱만 멈추고 MySQL과 회원 데이터는 남는다.
 
+### 팀원 수동 테스트 (PR #7 로그인)
+
+이 절은 `feature/6-emailLogIn`(PR #7)만으로 따라 하는 절차다. 프로필 저장·배송지 저장은 이 PR 범위가 아니다. 프론트 `/login`의 실제 JWT 연동과 Gateway 로컬 오버라이드 통과는 아래 **PR #7 단독과 구분**에 적어 두었다.
+
+#### 공통 준비
+
+| 항목 | 값 |
+|---|---|
+| 브랜치 | `feature/6-emailLogIn` |
+| 기존 계정만 | `bash scripts/run-login-local.sh --login-only` |
+| 신규 가입 포함 | `bash scripts/run-login-local.sh` (Gmail 입력) |
+| Docker | Desktop 켠 뒤 스크립트가 `user-signup-mysql` 준비 |
+| 앱 | `http://127.0.0.1:18080` |
+| Swagger | `http://127.0.0.1:18080/swagger-ui.html` |
+| Workbench 호스트·포트·스키마 | `127.0.0.1` / `13306` / `member` |
+
+팀 수동 기동의 `member-mysql`(`127.0.0.1:3306`)과 다르다. 한 줄 스크립트는 `13306`이다. 비밀번호는 Workbench에 직접 넣고 문서·채팅에 적지 않는다.
+
+#### A. 기존 계정으로 로그인만 (`--login-only`)
+
+1. Git Bash에서 저장소 루트를 연다. Docker Desktop을 켠다.
+2. `bash scripts/run-login-local.sh --login-only`를 실행한다. 메일 설정을 묻지 않는다.
+3. 터미널에 앱·Swagger 주소가 나오면 브라우저로 Swagger를 연다.
+4. 태그 **인증** → `POST /api/v1/auth/login` → **Try it out**.
+5. Request body 예시를 로컬에 이미 있는 계정으로 바꾼다. 자리표시자 예:
+
+```json
+{
+  "email": "existing.user@example.com",
+  "password": "ExamplePass1!"
+}
+```
+
+6. **Execute**. 기대: HTTP `200`.
+7. 응답 **본문**의 `userId`(회원 UUID)를 복사한다.
+8. 같은 응답 블록의 **Response headers**에서 `authorization: Bearer ...`를 찾는다. 본문에는 토큰이 없다.
+9. 화면 상단 **Authorize** → Value에 `Bearer`를 **뺀** JWT 문자열만 넣고 **Authorize** → **Close**.
+10. 태그 **회원** → `GET /api/v1/users/{userId}` → **Try it out**. Path의 `userId`에 로그인 본문의 UUID를 넣는다. JWT와 UUID를 바꾸어 넣으면 `401`이 난다.
+11. **Execute**. 기대: `200`, `status`는 `ACTIVE`.
+12. Authorize를 비우거나 토큰 없이 같은 GET을 다시 실행한다. 기대: `401`.
+13. 유효 토큰을 넣은 채 Path `userId`만 다른 UUID로 바꾼다. 기대: `403`.
+14. Workbench에서 `member` 스키마 → 테이블 `member` → `member_uuid`가 로그인 `userId`인 행을 연다. 이메일·닉네임·상태가 응답과 같은지 본다. 비밀번호·토큰은 보지 않는다.
+
+#### B. 새 계정으로 처음부터 (SMTP)
+
+1. Git Bash에서 `bash scripts/run-login-local.sh`를 실행한다( `--login-only` 없음).
+2. 터미널의 `발신 Gmail 주소`와 `Gmail 앱 비밀번호`에 시연용 발신 계정만 직접 입력한다. 앱 비밀번호는 화면에 안 보인다. 문서에 적지 않는다.
+3. 앱이 뜨면 프론트가 있으면 `USER_API_URL=http://127.0.0.1:18080`로 프론트를 띄운 뒤 `/signup`에서 수신 이메일로 인증번호 요청·확인 → 가입을 진행한다. 기대: 가입 `201`.
+4. 프론트가 없으면 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송 → 확인 → 가입 순서를 따른다. 세 요청의 `email`은 같은 수신 주소다.
+5. Workbench `member.member`에서 새 `member_uuid` 행이 생겼는지 확인한다.
+6. 이어서 **A**의 4~13과 같이 로그인 `200` → Authorize → 본인 GET `200` → 미인증 `401` → 타인 `403`을 확인한다.
+
+#### PR #7 단독과 구분
+
+| 확인 | 이 PR 단독 | 비고 |
+|---|---|---|
+| Swagger 로그인·본인 GET·401·403 | 재현 가능 | 위 A/B |
+| 프론트 `/login` → `POST /api/v1/auth/login` | 이 PR만으로 보장하지 않음 | 프론트는 로컬 `TEST_ACCOUNT` 목업일 수 있음 |
+| Gateway 로컬 오버라이드(`Path=/api/v1/**` → `18080`) | 팀 기본 Gateway와 다름 | 통합 검증용. 팀 기본 라우트 통과로 기록하지 않음 |
+
+#### 실제 통과 기록
+
+| 구분 | 상태 |
+|---|---|
+| PR 단독 (`7ddef9c`) | 로그인 200, Bearer, 본인 GET 200, 미인증 401, 타인 403 확인 |
+| 로컬 통합본 | Gateway 오버라이드 경유 로그인·본인 GET은 통합 worktree에서 확인. PR 단독 범위와 구분 |
+| 아직 미검증 | 재시작 후 이전 토큰 거절, 포트 사용 중 안내 분기, 갱신·로그아웃 |
+
 ### 수동 실행 (참고)
 
 아래는 스크립트 없이 직접 띄울 때의 참고다. 위 한 줄 명령과 컨테이너, 포트가 다르다. `.git`이 있는 저장소에서 수동 실행할 때 브랜치를 확인한다.
