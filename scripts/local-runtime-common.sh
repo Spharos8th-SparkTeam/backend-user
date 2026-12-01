@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # 가입·로그인 로컬 실행이 함께 쓰는 테스트 MySQL 준비다. 직접 실행하지 않는다.
+# Windows Git Bash, macOS 터미널, Linux bash에서 같은 명령으로 실행한다.
+# cygpath, MSYS 경로 변환, taskkill은 Windows에서만 쓴다.
 # Dockerfile, GitHub Actions, 기본 프로필, Dev·Prod 설정에는 연결하지 않는다.
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
@@ -16,6 +18,7 @@ GMAIL_SMTP_HOST="smtp.gmail.com"
 GMAIL_SMTP_PORT="587"
 
 local_runtime_init() {
+    detect_runtime_os
     local source="${BASH_SOURCE[0]}"
     local dir
     while [[ -L "$source" ]]; do
@@ -36,6 +39,41 @@ local_runtime_init() {
     STOPPING="0"
     PASS=""
     KEY_TEMP_FILES=()
+    COLLECTED_PIDS=""
+}
+
+# Git Bash는 OSTYPE이 cygwin이고 uname은 MINGW다. macOS 기본 bash 3.2에서도 같은 분기를 쓴다.
+detect_runtime_os() {
+    local name="${OSTYPE:-unknown}"
+    case "$name" in
+        cygwin*|msys*)
+            RUNTIME_OS="windows"
+            return
+            ;;
+        darwin*)
+            RUNTIME_OS="macos"
+            return
+            ;;
+        linux*)
+            RUNTIME_OS="linux"
+            return
+            ;;
+    esac
+    name="$(uname -s 2>/dev/null || printf '%s' unknown)"
+    case "$name" in
+        MINGW*|MSYS*|CYGWIN*)
+            RUNTIME_OS="windows"
+            ;;
+        Darwin)
+            RUNTIME_OS="macos"
+            ;;
+        Linux)
+            RUNTIME_OS="linux"
+            ;;
+        *)
+            RUNTIME_OS="unknown"
+            ;;
+    esac
 }
 
 die() {
@@ -43,8 +81,165 @@ die() {
     exit 1
 }
 
+# 실패 상태를 if로 돌려준다. macOS 기본 bash 3.2는 함수 안의 실패를 if 밖에서도 스크립트 종료로 본다.
 docker_cli() {
-    MSYS_NO_PATHCONV=1 command docker "$@"
+    if [[ "$RUNTIME_OS" == "windows" ]]; then
+        if MSYS_NO_PATHCONV=1 command docker "$@"; then
+            return 0
+        fi
+        return 1
+    fi
+    if command docker "$@"; then
+        return 0
+    fi
+    return 1
+}
+
+# Windows Docker Desktop은 C:/ 경로가 필요하다. macOS와 Linux는 그 환경의 경로를 그대로 쓴다.
+host_path_for_docker() {
+    local path="$1"
+    local converted=""
+    if [[ "$RUNTIME_OS" == "windows" ]]; then
+        if ! command -v cygpath >/dev/null 2>&1; then
+            die "Windows에서는 Git Bash의 cygpath가 필요합니다. Git Bash에서 실행하세요."
+        fi
+        converted="$(cygpath -m "$path")" || die "Windows 경로로 바꾸지 못했습니다."
+        printf '%s\n' "$converted"
+        return 0
+    fi
+    printf '%s\n' "$path"
+}
+
+# macOS mktemp는 템플릿이 없으면 실패할 수 있다. Windows Git Bash의 mktemp 동작은 유지한다.
+make_temp_file() {
+    local file=""
+    if [[ "$RUNTIME_OS" == "windows" ]]; then
+        file="$(mktemp)" || die "임시 파일을 만들지 못했습니다."
+    else
+        file="$(mktemp "${TMPDIR:-/tmp}/spark-user-local.XXXXXX")" || die "임시 파일을 만들지 못했습니다."
+    fi
+    if [[ ! -f "$file" ]]; then
+        die "임시 파일을 만들지 못했습니다."
+    fi
+    printf '%s\n' "$file"
+}
+
+list_child_pids() {
+    local pid="$1"
+    local lines=""
+    if command -v pgrep >/dev/null 2>&1; then
+        lines="$(pgrep -P "$pid" 2>/dev/null || true)"
+    elif command -v ps >/dev/null 2>&1 && command -v awk >/dev/null 2>&1; then
+        # ps -ef의 PID, PPID 열은 Linux, macOS, Git Bash에서 같다. GNU -eo와 BSD -ax는 빼 둔다.
+        lines="$(ps -ef | awk -v parent="$pid" 'NR > 1 && $3 == parent { print $2 }' || true)"
+    fi
+    if [[ -n "$lines" ]]; then
+        printf '%s\n' "$lines"
+    fi
+}
+
+collect_descendants() {
+    local pid="$1"
+    local child=""
+    local children=""
+    if [[ ! "$pid" =~ ^[0-9]+$ ]]; then
+        return 0
+    fi
+    case " ${COLLECTED_PIDS} " in
+        *" ${pid} "*)
+            return 0
+            ;;
+    esac
+    COLLECTED_PIDS="${COLLECTED_PIDS} ${pid}"
+    printf '%s\n' "$pid"
+    children="$(list_child_pids "$pid")"
+    for child in $children; do
+        collect_descendants "$child"
+    done
+}
+
+signal_pids() {
+    local pids="$1"
+    local sig="$2"
+    local one=""
+    for one in $pids; do
+        if [[ "$one" == "$$" || "$one" == "0" || "$one" == "1" ]]; then
+            continue
+        fi
+        if [[ "$one" =~ ^[0-9]+$ ]]; then
+            kill "-${sig}" "$one" >/dev/null 2>&1 || true
+        fi
+    done
+}
+
+# Git Bash의 $! 는 Windows PID가 아니다. taskkill은 /proc/<pid>/winpid 가 필요하다.
+windows_pid() {
+    local pid="$1"
+    local win=""
+    if [[ -r "/proc/${pid}/winpid" ]]; then
+        win="$(tr -d '\r\n' < "/proc/${pid}/winpid" 2>/dev/null || true)"
+    fi
+    if [[ ! "$win" =~ ^[0-9]+$ || "$win" == "0" ]]; then
+        win="$(ps -l -p "$pid" 2>/dev/null | awk 'NR > 1 { print $4; exit }' || true)"
+    fi
+    if [[ "$win" =~ ^[0-9]+$ && "$win" != "0" ]]; then
+        printf '%s\n' "$win"
+        return 0
+    fi
+    return 1
+}
+
+# Gradle이 띄운 JVM까지 끝내야 회원 앱 포트가 빠진다. MySQL 컨테이너는 자식이 아니라 건드리지 않는다.
+stop_app_process() {
+    local pid="$1"
+    local snapshot=""
+    local one=""
+    local win=""
+    local i=0
+    if [[ -z "$pid" || "$pid" == "$$" || "$pid" == "0" || "$pid" == "1" ]]; then
+        return 0
+    fi
+    if [[ "$RUNTIME_OS" == "windows" ]]; then
+        if ! command -v taskkill >/dev/null 2>&1; then
+            echo "Windows에서는 앱 종료에 taskkill이 필요합니다. Git Bash에서 실행하세요." >&2
+            return 0
+        fi
+        COLLECTED_PIDS=""
+        snapshot="$(collect_descendants "$pid")"
+        for one in $snapshot; do
+            if [[ ! "$one" =~ ^[0-9]+$ || "$one" == "$$" ]]; then
+                continue
+            fi
+            win="$(windows_pid "$one" || true)"
+            if [[ "$win" =~ ^[0-9]+$ ]]; then
+                taskkill //F //T //PID "$win" >/dev/null 2>&1 || true
+            fi
+        done
+        wait "$pid" >/dev/null 2>&1 || true
+        return 0
+    fi
+    COLLECTED_PIDS=""
+    snapshot="$(collect_descendants "$pid")"
+    signal_pids "$snapshot" TERM
+    while [[ "$i" -lt 8 ]]; do
+        if ! port_listening "$APP_PORT"; then
+            break
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+    if port_listening "$APP_PORT"; then
+        signal_pids "$snapshot" KILL
+        i=0
+        while [[ "$i" -lt 5 ]]; do
+            if ! port_listening "$APP_PORT"; then
+                break
+            fi
+            sleep 1
+            i=$((i + 1))
+        done
+    fi
+    wait "$pid" >/dev/null 2>&1 || true
 }
 
 wipe_local_secrets() {
@@ -108,7 +303,7 @@ scrub_boot_log() {
     if ! grep -q -E -e "-----BEGIN [A-Z ]*KEY-----" "$LOG_FILE"; then
         return
     fi
-    tmp="$(mktemp)"
+    tmp="$(make_temp_file)"
     redact_pem_stream < "$LOG_FILE" > "$tmp" || true
     cat "$tmp" > "$LOG_FILE"
     rm -f "$tmp"
@@ -163,12 +358,7 @@ on_exit() {
         kill "$TAIL_PID" >/dev/null 2>&1 || true
     fi
     if [[ -n "$APP_PID" ]]; then
-        if command -v taskkill >/dev/null 2>&1; then
-            taskkill //F //T //PID "$APP_PID" >/dev/null 2>&1 || true
-        else
-            kill "$APP_PID" >/dev/null 2>&1 || true
-        fi
-        wait "$APP_PID" >/dev/null 2>&1 || true
+        stop_app_process "$APP_PID"
     fi
     if [[ -n "${LOG_FILTER_PID:-}" ]]; then
         kill "$LOG_FILTER_PID" >/dev/null 2>&1 || true
@@ -194,16 +384,55 @@ require_file() {
     fi
 }
 
+port_check_hint() {
+    local port="$1"
+    case "$RUNTIME_OS" in
+        windows)
+            printf '%s\n' "netstat -ano | grep ':${port}'"
+            ;;
+        macos)
+            printf '%s\n' "lsof -nP -iTCP:${port} -sTCP:LISTEN"
+            ;;
+        *)
+            printf '%s\n' "ss -ltn | grep ':${port}'"
+            ;;
+    esac
+}
+
 port_listening() {
     local port="$1"
-    netstat -ano | tr -d '\r' | grep -E "[:.]${port}[[:space:]].*(LISTENING|수신 대기)" >/dev/null 2>&1
+    case "$RUNTIME_OS" in
+        windows)
+            if netstat -ano | tr -d '\r' | grep -E "[:.]${port}[[:space:]].*(LISTENING|수신 대기)" >/dev/null 2>&1; then
+                return 0
+            fi
+            ;;
+        macos)
+            if lsof -nP -iTCP:"${port}" -sTCP:LISTEN >/dev/null 2>&1; then
+                return 0
+            fi
+            ;;
+        linux)
+            if command -v ss >/dev/null 2>&1; then
+                if ss -ltn | grep -E ":${port}([^0-9]|$)" >/dev/null 2>&1; then
+                    return 0
+                fi
+            elif lsof -nP -iTCP:"${port}" -sTCP:LISTEN >/dev/null 2>&1; then
+                return 0
+            fi
+            ;;
+    esac
+    return 1
 }
 
 container_running() {
     local name="$1"
     local running
     running="$(docker_cli inspect -f '{{.State.Running}}' "$name" 2>/dev/null | tr -d '\r' || true)"
-    [[ "$running" == "true" ]]
+    if [[ "$running" == "true" ]]; then
+        return 0
+    fi
+    return 1
 }
 
 assert_label() {
@@ -239,8 +468,8 @@ require_port_free() {
     if port_listening "$port"; then
         echo "127.0.0.1:${port} (${purpose}) 이 이미 사용 중입니다." >&2
         echo "이 스크립트는 그 프로그램을 종료하지 않고, 컨테이너와 데이터도 지우지 않습니다." >&2
-        echo "그 주소의 프로그램을 직접 끈 뒤 같은 명령을 다시 실행하세요. 이 검증용 앱이면 해당 Git Bash에서 Ctrl+C 입니다." >&2
-        echo "확인: netstat -ano | grep ':${port}'" >&2
+        echo "그 주소의 프로그램을 직접 끈 뒤 같은 명령을 다시 실행하세요. 이 검증용 앱이면 그 터미널에서 Ctrl+C 입니다." >&2
+        echo "확인: $(port_check_hint "$port")" >&2
         exit 1
     fi
 }
@@ -291,16 +520,17 @@ trim() {
 }
 
 wait_for_mysql() {
-    local i
+    local i=0
     echo "MySQL이 접속을 받을 때까지 기다립니다."
-    for i in $(seq 1 60); do
+    while [[ "$i" -lt 60 ]]; do
+        i=$((i + 1))
         if write_client_cnf >/dev/null 2>&1 && mysql_query "SELECT 1" >/dev/null 2>&1; then
             echo "MySQL 접속을 확인했습니다. 호스트 포트는 ${MYSQL_PORT} 입니다."
             return 0
         fi
         sleep 3
     done
-    die "테스트 MySQL에 접속하지 못했습니다. 컨테이너와 볼륨은 그대로 두고 종료합니다. Docker Desktop을 확인한 뒤 같은 명령을 다시 실행하세요."
+    die "테스트 MySQL에 접속하지 못했습니다. 컨테이너와 볼륨은 그대로 두고 종료합니다. Docker를 확인한 뒤 같은 명령을 다시 실행하세요. Windows와 macOS는 Docker Desktop, Linux는 Docker 데몬입니다."
 }
 
 table_exists() {
@@ -308,7 +538,22 @@ table_exists() {
     local table="$2"
     local found
     found="$(trim "$(mysql_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${schema}' AND table_name='${table}' AND table_type='BASE TABLE'")")"
-    [[ "$found" == "1" ]]
+    if [[ "$found" == "1" ]]; then
+        return 0
+    fi
+    return 1
+}
+
+# BSD sed는 \+를 한 번 이상으로 보지 않는다. 약관 시드 비교용으로 공백만 한 칸으로 맞춘다.
+collapse_spaces() {
+    local line=""
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line//$'\t'/ }"
+        while [[ "$line" == *"  "* ]]; do
+            line="${line//  / }"
+        done
+        printf '%s\n' "$line"
+    done
 }
 
 apply_schema_if_needed() {
@@ -348,7 +593,7 @@ apply_schema_if_needed() {
         missing="${missing}- member_query.profile_card"$'\n'
     fi
     if table_exists member terms_document; then
-        actual="$(mysql_query "SELECT terms_code, required_flag FROM member.terms_document ORDER BY terms_code, terms_uuid" | tr -d '\r' | sed 's/[[:space:]]\+/ /g')"
+        actual="$(mysql_query "SELECT terms_code, required_flag FROM member.terms_document ORDER BY terms_code, terms_uuid" | tr -d '\r' | collapse_spaces)"
         expected=$'MARKETING 0\nPAYMENT 1\nPRIVACY 1\nSERVICE 1'
         if [[ "$actual" != "$expected" ]]; then
             seed_problem="현재 약관 시드:"$'\n'"${actual:-없음}"$'\n'"기대: SERVICE 1, PRIVACY 1, PAYMENT 1, MARKETING 0. 총 4건."
@@ -401,7 +646,7 @@ start_mysql() {
         fi
         return
     fi
-    host_path="$(cygpath -m "$PASSWORD_FILE")"
+    host_path="$(host_path_for_docker "$PASSWORD_FILE")"
     echo "테스트 MySQL 컨테이너를 만듭니다."
     if ! docker_cli run -d \
         --name "$MYSQL_NAME" \
@@ -424,7 +669,7 @@ read_gmail_account() {
     username="$(trim "$username")"
     if [[ -z "$username" || -z "$password" ]]; then
         if [[ ! -t 0 ]]; then
-            die "MAIL_USERNAME 또는 MAIL_PASSWORD 가 없습니다. Git Bash 터미널에서 이 명령을 실행해 입력하세요."
+            die "MAIL_USERNAME 또는 MAIL_PASSWORD 가 없습니다. 터미널에서 이 명령을 실행해 입력하세요."
         fi
     fi
     if [[ -z "$username" ]]; then
@@ -481,14 +726,16 @@ EOF
 }
 
 start_local_app() {
-    local i ready="0"
+    local i=0
+    local ready="0"
     require_port_free "$APP_PORT" "회원 앱"
     mkdir -p "$LOCAL_DIR"
     : > "$LOG_FILE"
     cd "$ROOT"
     echo "회원 앱을 local 프로필로 시작합니다. 로그: scripts/.local/boot.log"
     launch_local_app
-    for i in $(seq 1 120); do
+    while [[ "$i" -lt 120 ]]; do
+        i=$((i + 1))
         if ! kill -0 "$APP_PID" >/dev/null 2>&1; then
             echo "회원 앱이 준비되기 전에 종료되었습니다. 마지막 로그:" >&2
             finish_failed_app_log
@@ -519,13 +766,48 @@ start_local_app() {
 
 require_local_tools() {
     local java_line java_major
-    if ! command -v cygpath >/dev/null 2>&1; then
-        die "이 스크립트는 Windows Git Bash에서 실행합니다. PowerShell이나 WSL이 아니라 Git Bash를 여세요."
-    fi
+    case "$RUNTIME_OS" in
+        windows)
+            if ! command -v cygpath >/dev/null 2>&1; then
+                die "Windows에서는 Git Bash의 cygpath가 필요합니다. Git Bash에서 실행하세요."
+            fi
+            if ! command -v netstat >/dev/null 2>&1; then
+                die "netstat이 없습니다. Git Bash에서 실행하세요."
+            fi
+            if ! command -v taskkill >/dev/null 2>&1; then
+                die "taskkill이 없습니다. Git Bash에서 실행하세요."
+            fi
+            ;;
+        macos)
+            if ! command -v lsof >/dev/null 2>&1; then
+                die "lsof가 없습니다. macOS 기본 명령이 PATH에 있는지 확인하세요."
+            fi
+            if ! command -v pgrep >/dev/null 2>&1 && ! command -v ps >/dev/null 2>&1; then
+                die "프로세스 종료에 pgrep 또는 ps가 필요합니다."
+            fi
+            ;;
+        linux)
+            if ! command -v ss >/dev/null 2>&1 && ! command -v lsof >/dev/null 2>&1; then
+                die "포트 확인에 ss 또는 lsof가 필요합니다. 예: sudo apt install iproute2"
+            fi
+            if ! command -v pgrep >/dev/null 2>&1 && ! command -v ps >/dev/null 2>&1; then
+                die "프로세스 종료에 pgrep 또는 ps가 필요합니다."
+            fi
+            ;;
+        *)
+            die "Windows Git Bash, macOS 터미널, Linux bash에서 실행하세요."
+            ;;
+    esac
     if ! command -v docker >/dev/null 2>&1; then
-        die "Docker가 설치되어 있지 않습니다. Docker Desktop을 설치한 뒤 다시 실행하세요."
+        if [[ "$RUNTIME_OS" == "linux" ]]; then
+            die "Docker가 없습니다. Docker 엔진을 설치한 뒤 다시 실행하세요."
+        fi
+        die "Docker가 없습니다. Docker Desktop을 설치한 뒤 다시 실행하세요."
     fi
     if ! docker_cli info >/dev/null 2>&1; then
+        if [[ "$RUNTIME_OS" == "linux" ]]; then
+            die "Docker 데몬이 꺼져 있거나 아직 준비되지 않았습니다. Docker를 켠 뒤 다시 실행하세요."
+        fi
         die "Docker Desktop이 꺼져 있거나 아직 준비되지 않았습니다. Docker Desktop을 켠 뒤 다시 실행하세요."
     fi
     if ! command -v java >/dev/null 2>&1; then
@@ -541,7 +823,17 @@ require_local_tools() {
         die "Java 버전을 확인하지 못했습니다. Java 17 이상을 설치하고 PATH에 넣은 뒤 다시 실행하세요."
     fi
     if ! command -v curl >/dev/null 2>&1; then
-        die "curl이 없습니다. Git Bash에 포함된 curl을 PATH에서 사용할 수 있게 한 뒤 다시 실행하세요."
+        case "$RUNTIME_OS" in
+            windows)
+                die "curl이 없습니다. Git Bash에 포함된 curl을 PATH에서 사용할 수 있게 한 뒤 다시 실행하세요."
+                ;;
+            macos)
+                die "curl이 없습니다. macOS 기본 curl이 PATH에 있는지 확인하세요."
+                ;;
+            *)
+                die "curl이 없습니다. curl 패키지를 설치한 뒤 다시 실행하세요."
+                ;;
+        esac
     fi
     require_file "gradlew"
     require_file "gradle/wrapper/gradle-wrapper.jar"

@@ -27,14 +27,31 @@ source "${SCRIPT_DIR}/local-runtime-common.sh"
 LOGIN_ONLY="0"
 
 print_openssl_install_help() {
-    cat <<'EOF' >&2
-OpenSSL이 없거나 RSA 키를 만드는 genpkey를 사용할 수 없습니다. 앱과 MySQL은 시작하지 않습니다.
-Git Bash에서 다음으로 확인하세요.
-  openssl version
+    echo "OpenSSL이 없거나 RSA 키를 만드는 genpkey를 사용할 수 없습니다. 앱과 MySQL은 시작하지 않습니다." >&2
+    echo "확인: openssl version" >&2
+    case "${RUNTIME_OS:-unknown}" in
+        windows)
+            cat <<'EOF' >&2
 Git for Windows를 다시 설치하면 Git Bash의 openssl이 포함되는 경우가 많습니다. 설치 뒤 Git Bash를 다시 여세요.
 없으면 Win64 OpenSSL Light를 설치한 뒤 Git Bash를 다시 여세요.
   https://slproweb.com/products/Win32OpenSSL.html
 EOF
+            ;;
+        macos)
+            cat <<'EOF' >&2
+macOS에 openssl 명령이 없으면 Xcode Command Line Tools를 설치하세요.
+  xcode-select --install
+기본 LibreSSL에 genpkey가 없으면 Homebrew OpenSSL 3을 PATH에 넣으세요.
+  brew install openssl@3
+EOF
+            ;;
+        linux)
+            echo "Linux에서는 openssl 패키지를 설치한 뒤 다시 실행하세요. 예: sudo apt install openssl" >&2
+            ;;
+        *)
+            echo "Windows Git Bash, macOS 터미널, Linux bash에서 openssl genpkey를 사용할 수 있어야 합니다." >&2
+            ;;
+    esac
 }
 
 require_openssl() {
@@ -53,7 +70,7 @@ pem_for_env() {
 generate_login_keys() {
     local err private_encoded public_encoded
     umask 077
-    err="$(mktemp)"
+    err="$(make_temp_file)"
     KEY_TEMP_FILES+=("$err")
     if ! JWT_PRIVATE_PEM="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>"$err")"; then
         echo "테스트용 RSA 개인키를 만들지 못했습니다. 앱은 시작하지 않습니다." >&2
@@ -96,6 +113,14 @@ generate_login_keys() {
     echo "이 실행용 RS256 키를 만들었습니다. 키는 출력하거나 파일로 남기지 않습니다. 재시작하면 이전 로컬 토큰은 쓸 수 없습니다."
 }
 
+# MSYS 경로 변환은 Windows에서 env가 JVM을 띄울 때만 끈다. 키는 이 자식 프로세스에만 넘긴다.
+exec_logged_app() {
+    if [[ "${RUNTIME_OS:-}" == "windows" ]]; then
+        exec env MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$@"
+    fi
+    exec env "$@"
+}
+
 launch_local_app() {
     local private_key public_key
     local mail_host="" mail_port="" mail_username="" mail_password="" mail_from="" mail_starttls=""
@@ -110,9 +135,7 @@ launch_local_app() {
         mail_starttls="${MAIL_SMTP_STARTTLS:-}"
     fi
     # 발급자, 대상, TTL, 키는 이 자식 프로세스에만 넘긴다. 화면과 로그에는 남기지 않는다.
-    log_command env \
-        MSYS_NO_PATHCONV=1 \
-        MSYS2_ARG_CONV_EXCL='*' \
+    log_command exec_logged_app \
         DB_URL="jdbc:mysql://127.0.0.1:${MYSQL_PORT}/member" \
         DB_USERNAME="root" \
         DB_PASSWORD="$PASS" \
