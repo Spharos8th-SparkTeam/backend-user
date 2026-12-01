@@ -12,7 +12,7 @@ alwaysApply: false
 ## 우선순위
 
 - `.cursor/rules/`의 팀 룰이 이 파일보다 우선한다. 충돌하면 팀 룰을 따른다.
-- 테이블과 컬럼은 `docs/ReSpark.sql`의 `member`, `backoffice`, `moderation`, `membership`, `member_query`만 기준으로 한다. 설계 추출본은 `docs/sql/member-schema.sql`이다. 앱이 적용하는 DDL은 `src/main/resources/db/migration`의 버전 SQL이고, JDBC URL의 스키마만 바꾼다. `member_query`는 이 앱이 만들지 않는다. 스키마에 없는 테이블·컬럼을 추가하지 않는다.
+- 테이블과 컬럼은 `docs/ReSpark.sql`의 `member`, `backoffice`, `moderation`, `membership`, `member_query`만 기준으로 한다. 설계 추출본은 `docs/sql/member-schema.sql`이고 `USE member`가 있으므로 실행하지 않는다. 빈 회원 스키마에 최초 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 그 파일은 `USE`와 `CREATE DATABASE`가 없고, 실행 전에 선택한 스키마만 바꾼다. Dev·Prod `user`와 테이블이 있는 스키마에는 실행하지 않는다. `member_query`는 이 앱이 만들지 않는다. 스키마에 없는 테이블·컬럼을 추가하지 않는다. `email_verification_limit`는 `docs/ReSpark.sql`에 없고 가입 코드가 쓰므로 초기 SQL에만 둔다.
 - 패키지 구조는 `backend-structure`가 우선한다. 예외 응답 필드는 `com.spark.user.common.error.ErrorResponseDto`의 `timestamp`, `status`, `code`, `message`를 기준으로 한다.
 
 ## 범위
@@ -103,12 +103,12 @@ PR 작성 시 아래 조건에 따라 검증을 수행하고, `.github/PULL_REQU
 
 ## 로컬 실행
 
-- 기본 실행은 IDE Run 또는 저장소 루트의 Gradle `bootRun`이다. 프로필은 `local`이고, `dev`와 같이 개발자가 지정한 회원 DB에 연결한다.
+- 기본 실행은 기존 MySQL에 연결하는 IDE Run 또는 저장소 루트의 Gradle `bootRun`이다. Mac과 Windows 모두 같다. 프로필은 `local`이고, `dev`와 같이 개발자가 지정한 회원 DB에 연결한다.
 - DB가 없는 테스트만 `standalone` 프로필을 명시한다. 일반 실행을 `standalone`으로 두지 않는다.
-- 스키마 변경은 버전 마이그레이션으로 관리한다. Flyway가 먼저 적용하고 Hibernate는 `ddl-auto: validate`로 검사한다. 빈 DB와 이미 테이블이 있는 DB의 절차를 나누고, 자동 baseline으로 기존 데이터를 덮어쓰지 않는다.
-- 커스텀 시작 스크립트를 일반 실행 절차로 안내하지 않는다.
-- 새 회원 기능이 테이블, 시드, 환경변수, API를 바꾸면 버전 마이그레이션과 README만 필요한 만큼 갱신한다.
-- 인증 메일은 Gmail SMTP `smtp.gmail.com:587`과 STARTTLS다. 앱 비밀번호와 JWT는 실행 설정에 두고 Git, 로그, 예제 값에 남기지 않는다. JWT 개인키는 회원 서비스에만 둔다.
+- 스키마는 앱이 만들지 않는다. 빈 스키마에 `docs/sql/member-init.sql`을 한 번 적용하고, Hibernate는 `ddl-auto: validate`로 검사한다. 테이블이 있는 스키마와 Dev·Prod `user` 스키마에는 그 SQL을 실행하지 않는다.
+- 커스텀 시작 스크립트와 별도 Docker MySQL을 일반 실행 절차로 두지 않는다.
+- 새 회원 기능이 테이블, 시드, 환경변수, API를 바꾸면 초기 SQL과 README만 필요한 만큼 갱신한다.
+- 인증 메일은 Gmail SMTP `smtp.gmail.com:587`과 STARTTLS다. 앱 비밀번호와 JWT는 IDE 실행 설정에 두고 Git, 로그, 예제 값에 남기지 않는다. JWT 개인키는 회원 서비스에만 둔다.
 - 검증 결과는 자동 테스트, 로컬 실메일, Docker 모의, Mac 실기동, 공유 Dev·Prod를 구분해 기록한다.
 
 ## 로그 등록

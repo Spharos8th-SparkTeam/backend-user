@@ -24,8 +24,6 @@ dependencies {
     implementation "org.springframework.security:spring-security-crypto"
     implementation "org.springframework.boot:spring-boot-starter-mail"
     runtimeOnly "com.mysql:mysql-connector-j"
-    implementation "org.springframework.boot:spring-boot-starter-flyway"
-    runtimeOnly "org.flywaydb:flyway-mysql"
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0"
 
     compileOnly "org.projectlombok:lombok"
@@ -47,7 +45,7 @@ tasks.named("test") {
 
 tasks.register("localMysqlTest", Test) {
     group = "verification"
-    description = "Checks terms lookup and email signup against local MySQL"
+    description = "Checks terms lookup and email signup against local MySQL. The schema must already have docs/sql/member-init.sql applied"
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform {

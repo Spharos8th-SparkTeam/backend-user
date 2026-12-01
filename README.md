@@ -15,7 +15,7 @@ SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 
 - 공개 이메일 인증은 `SIGNUP`만 처리한다. `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`는 `400`/`4012`로 거절하고 메일을 보내지 않는다.
 - 신규 이메일 가입 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(`! ~ - * ^`) 중 3종류 이상이어야 한다. 규칙에 맞지 않으면 해시하기 전에 `400`/`4013`로 거절한다. UTF-8 기준 72바이트를 넘으면 해시하기 전에 `400`/`4011`로 거절한다. 로그인, 비밀번호 변경, 재설정에는 이 규칙을 적용하지 않는다.
 
-제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 빈 회원 DB에는 Flyway `V3`가 만든다. 테이블이 이미 있는 DB와 공유 Dev·Prod에는 상태를 확인하기 전에 적용하지 않는다.
+제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 빈 회원 스키마에는 `docs/sql/member-init.sql`이 만든다. 테이블이 있는 스키마와 공유 Dev·Prod `user`에는 그 SQL을 적용하지 않는다. 로그인 코드는 PR #7이 머지되기 전이라 이 브랜치에 넣지 않는다. 로그인 확인은 그 PR 이후다.
 
 ## 주요 기능
 
@@ -29,10 +29,11 @@ SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 
 
 - Java 17
 - Spring Boot 4.0.10
-- Flyway 11.14.1
 - MySQL 8.0
+- Spring Data JPA, Hibernate `ddl-auto: validate`
 - springdoc-openapi 3.2.0
 - Gradle 9
+- 로컬 실행: IntelliJ Run 또는 Gradle `bootRun`, 기존 MySQL, MySQL Workbench
 
 ## 서비스 구성
 
@@ -62,11 +63,11 @@ src/main/java/com/spark/user/
 
 각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
-스키마 변경 파일은 `src/main/resources/db/migration`에 둔다.
+빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
 
 ## 실행 방법
 
-Mac은 터미널 또는 IntelliJ, Windows는 PowerShell 또는 IntelliJ에서 저장소 루트를 연다. JDK 17이 `java -version`에 보여야 한다. Gradle Wrapper(`gradlew`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties`)가 있으면 별도 Gradle 설치는 필요 없다.
+Mac은 터미널 또는 IntelliJ, Windows는 PowerShell 또는 IntelliJ에서 저장소 루트를 연다. JDK 17이 `java -version`에 보여야 한다. Gradle Wrapper(`gradlew`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties`)가 있으면 별도 Gradle 설치는 필요 없다. 일반 실행은 이미 쓰던 MySQL과 Workbench 접속을 전제로 한다. 커스텀 시작 스크립트와 별도 Docker MySQL은 쓰지 않는다.
 
 준비물:
 
@@ -82,9 +83,9 @@ Mac은 터미널 또는 IntelliJ, Windows는 PowerShell 또는 IntelliJ에서 �
 
 앱 비밀번호는 [Google 계정에서 2단계 인증을 켠 뒤 앱 비밀번호를 생성한다](https://support.google.com/accounts/answer/185833?hl=ko). 실제 비밀번호, 앱 비밀번호, JWT는 저장소와 이 문서에 적지 않는다. 이름과 자리표시는 `.env.example`에 있다.
 
-### 1. 빈 회원 DB
+### 1. 빈 회원 스키마
 
-Workbench에서 평소 접속을 연다. 로컬에서 처음 한 번은 빈 데이터베이스만 만든다. 앱은 이 데이터베이스를 만들지 않는다.
+Workbench에서 평소 접속을 연다. 새 접속은 만들지 않는다. 로컬에서 처음 한 번은 빈 데이터베이스만 만든다. 앱은 이 데이터베이스를 만들지 않는다. 테이블이 있는 스키마에는 아래 `CREATE DATABASE`와 초기 SQL을 실행하지 않는다.
 
 ```sql
 CREATE DATABASE member
@@ -92,31 +93,29 @@ CREATE DATABASE member
   DEFAULT COLLATE utf8mb4_0900_ai_ci;
 ```
 
-접속에 이미 다른 이름을 쓰고 있으면 그 이름을 만들고, 아래 `DB_URL`의 데이터베이스 이름과 같게 한다. Dev·Prod 데이터베이스 이름은 `user`다. `USE member`, `CREATE DATABASE`, `member_query`가 들어 있는 `docs/sql/member-schema.sql`은 설계 추출본이라 실행하지 않는다.
+이미 쓰는 빈 스키마 이름이 있으면 그 이름을 쓰고, `DB_URL`의 데이터베이스 이름과 같게 한다. 로컬 예시 이름은 `member`다. Dev·Prod 데이터베이스 이름은 `user`다. 공유 Dev·Prod에는 이 단계와 다음 초기 SQL을 적용하지 않는다.
 
-`member_query.profile_card`는 현재 회원 앱이 읽지 않는다. Flyway는 만들지 않는다. 나중에 그 스키마가 필요하면 DBA가 `member_query`를 따로 만들고, 앱 DB 사용자에게 그 스키마 권한을 준다. 앱 사용자는 대상 스키마에 `SELECT`, `INSERT`, `UPDATE`, `DELETE`와 마이그레이션용 `CREATE`, `ALTER`, `INDEX`가 필요하다.
+`USE member`, `CREATE DATABASE`, `member_query`가 들어 있는 `docs/sql/member-schema.sql`은 설계 추출본이라 실행하지 않는다. `member_query.profile_card`는 현재 회원 앱이 읽지 않는다. 나중에 그 스키마가 필요하면 DBA가 `member_query`를 따로 만들고, 앱 DB 사용자에게 그 스키마 권한을 준다.
 
-### 2. 이미 테이블이 있는 DB
+### 2. 초기 SQL 한 번
 
-빈 데이터베이스가 아니면 앱을 켜기 전에 Workbench에서 대상 스키마를 선택하고 아래를 실행한다.
+Workbench에서 1번의 빈 스키마를 선택한 뒤 `docs/sql/member-init.sql` 전체를 실행한다. 파일에는 `USE`가 없다. 선택한 스키마에 회원, 자격 증명, 약관, 약관 동의, 이메일 인증, 인증 제한 테이블과 약관 4건을 만든다. 스키마를 선택하지 않았거나 베이스 테이블이 하나라도 있으면 실행은 중단된다. 같은 파일은 다시 실행하지 않는다.
 
-```sql
-SELECT TABLE_NAME
-FROM information_schema.TABLES
-WHERE TABLE_SCHEMA = DATABASE()
-  AND TABLE_TYPE = 'BASE TABLE'
-ORDER BY TABLE_NAME;
+mysql 클라이언트를 쓸 때는 데이터베이스 인자로 그 스키마를 지정한다.
+
+```bash
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member < docs/sql/member-init.sql
 ```
 
-`flyway_schema_history`가 없으면 다음 조회는 실패한다. 그 실패는 이력 테이블이 아직 없다는 뜻이다.
+Windows PowerShell에서는 저장소 루트에서 `source`로 실행한다. `-p`는 SQL을 넣기 전에 비밀번호를 묻는다. `mysql`이 경로에 없으면 기존 MySQL 설치의 `mysql.exe`를 쓴다.
 
-```sql
-SELECT installed_rank, version, description, success
-FROM flyway_schema_history
-ORDER BY installed_rank;
+```powershell
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source docs/sql/member-init.sql"
 ```
 
-이력이 없고 테이블이 있으면 앱은 기동을 멈춘다. `baseline-on-migrate`는 꺼져 있다. 기존 행을 지우거나 자동 baseline으로 건너뛰지 않는다. 컬럼이 `V1`~`V3`와 같은지 비교한 뒤에만, 그 스키마에 한해 baseline 버전을 사람이 정한다. 일부만 같으면 baseline으로 넘기지 않는다. 공유 Dev·Prod `user` 스키마는 상태를 보고 확인을 받은 뒤에만 이 절차를 진행한다.
+`DB_USERNAME`과 `member`는 실제 계정과 빈 스키마 이름으로 바꾼다. PowerShell에서 `<`는 리다이렉션이라 스키마 이름 앞에 붙이지 않는다.
+
+앱 계정은 대상 스키마에 `SELECT`, `INSERT`, `UPDATE`, `DELETE`가 필요하다. 초기 SQL을 실행하는 계정은 그 빈 스키마에 `CREATE`가 필요하다. Hibernate는 `ddl-auto: validate`만 하므로 앱 기동은 테이블을 만들거나 고치지 않는다.
 
 ### 3. IDE에서 한 번 설정
 
@@ -144,7 +143,7 @@ JWT_AUDIENCE=respark
 JWT_ACCESS_TOKEN_TTL=PT30M
 ```
 
-`DB_URL`의 호스트, 포트, 데이터베이스 이름은 Workbench 접속과 같다. 비밀번호 기본값은 없다. Run을 누른다. 같은 값은 다음 실행에 다시 묻지 않는다.
+`DB_URL`의 호스트, 포트, 데이터베이스 이름은 Workbench에서 초기 SQL을 적용한 스키마와 같다. 비밀번호 기본값은 없다. Run을 누른다. 같은 값은 다음 실행에 다시 묻지 않는다.
 
 ### 4. Gradle bootRun
 
@@ -186,15 +185,15 @@ $env:MAIL_SMTP_STARTTLS = "true"
 
 로그에서 `Tomcat started on port` 뒤의 포트를 본다. 기본값은 `8080`이다. 그 포트의 Swagger는 `http://127.0.0.1:<port>/swagger-ui.html` 이다.
 
-`GET /api/v1/terms`가 `200`이고 약관 4건이면 Flyway와 DB 연결을 확인한 것이다. 이어서 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송, 확인, 최종 가입을 진행한다. 세 요청의 `email`은 메일을 받을 같은 주소다. 인증번호는 그 주소의 실제 이메일함에서 확인하고, 가입에는 확인 `200`의 `verificationToken`을 넣는다.
+`GET /api/v1/terms`가 `200`이고 약관 4건이면 초기 SQL과 DB 연결을 확인한 것이다. 이어서 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송, 확인, 최종 가입을 진행한다. 세 요청의 `email`은 메일을 받을 같은 주소다. 인증번호는 그 주소의 실제 이메일함에서 확인하고, 가입에는 확인 `200`의 `verificationToken`을 넣는다. PR #7이 열려 있는 동안 로그인 요청은 이 브랜치의 확인 항목이 아니다.
 
 저장 결과는 새 접속을 만들지 않고, Workbench의 기존 접속에서 `DB_URL`의 스키마를 연다. `member` 테이블의 `member_uuid`를 본다. 비밀번호와 토큰 원문은 보지 않는다.
 
-앱을 멈추면 프로세스는 종료되고 DB의 회원과 `flyway_schema_history`는 남는다. 다시 Run하면 적용된 버전은 다시 실행하지 않는다.
+앱을 멈추면 프로세스는 종료되고 DB의 회원과 약관은 남는다. 다시 Run해도 초기 SQL은 다시 실행되지 않는다.
 
 프론트가 API 주소를 환경변수로 받으면 그 값을 로그에 나온 백엔드 주소로 둔다. Next.js에서 브라우저에 노출하는 값은 `NEXT_PUBLIC_`으로 시작한다. 예: `NEXT_PUBLIC_API_URL=http://127.0.0.1:8080`. 주소를 바꾼 뒤 프론트 개발 서버를 다시 실행한다.
 
-DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew test`는 그 프로필의 테스트를 실행하고, 개발자가 지정한 회원 DB에는 연결하지 않는다.
+DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew test`는 그 프로필의 테스트를 실행하고, 개발자가 지정한 회원 DB에는 연결하지 않는다. `localMysqlTest`는 초기 SQL이 이미 적용된 로컬 스키마가 있을 때만 실행한다.
 
 ## 환경변수
 
@@ -224,10 +223,10 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 예:
 
 ## 배포
 
-가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. 이 저장소의 `Deploy-Dev` job은 아직 주석이다. 공유 Dev의 `user` 스키마를 확인하기 전에는 켜지 않는다. 주석 안의 `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, Gmail SMTP, JWT를 `user-service` 컨테이너에 넣는다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
+가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. 이 저장소의 `Deploy-Dev` job은 아직 주석이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하거나 이 job을 켜지 않는다. 주석 안의 `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, Gmail SMTP, JWT를 `user-service` 컨테이너에 넣는다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
 
-`Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스, JPA `validate`, Flyway를 켠다. Swagger는 끈다. Prod Eureka 환경변수는 넣지 않는다.
+`Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. Prod Eureka 환경변수는 넣지 않는다.
 
-Flyway는 배포 잡이 SQL을 따로 실행하는 위치가 아니라, 앱 컨테이너가 기동할 때 JDBC URL의 스키마에서 실행한다. `develop` 또는 `main`에 이 변경을 머지하면 해당 환경의 `user` 데이터베이스에 버전이 적용된다. 대상 스키마의 현재 테이블과 `flyway_schema_history`를 확인하기 전에는 머지하지 않는다.
+`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 공유 Dev·Prod `user` 스키마에는 초기 SQL을 적용하지 않는다.
 
 이미지는 `user-service`다. 이 저장소에는 Config Server 클라이언트가 없고, 위 Secret을 `docker run -e`로 전달한다.

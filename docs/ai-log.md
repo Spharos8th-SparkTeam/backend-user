@@ -230,3 +230,10 @@
 - 첫 기동에서 V1~V3 적용, 약관 200 4건, Swagger `http://127.0.0.1:8080/swagger-ui.html` 200. 재시작 로그는 `Schema member_run_check is up to date`이고 이력 3건, 회원 0건이 유지됐다.
 - 같은 이미지 `user-service:local-run`의 dev 프로필은 이미 적용된 스키마에서 이력이 늘지 않았고 약관 200, Swagger 200이었다. prod 프로필은 빈 `member_run_prod`에 V1~V3를 적용하고 약관 200, Swagger와 api-docs는 404였다. 확인 후 그 컨테이너와 임시 네트워크는 제거했다. `user-signup-mysql`은 유지했다.
 - 실메일 발송, 인증 확인, 가입, 로그인 Bearer는 아직이다. 로그인은 develop에 없고 #7 변경은 이 브랜치에 넣지 않았다. Mac 실기동과 공유 Dev·Prod 배포는 하지 않았다.
+
+## 2026-12-01
+
+- 집 PC `C:\Users\study\member_repo`. origin은 `Spharos8th-SparkTeam/backend-user`. `feature/4-emailSignUp`은 작업 트리가 깨끗해서 그 자리에서 `feature/12-localRunFlyway`를 원격 추적 브랜치로 받았다. 기준 SHA는 `0ee18eaa35d8465cce4307ec23f39197fdcfb033`이고 원격 후속 커밋은 없었다. 옛 4번 미커밋 변경과 로컬 #13 분기 커밋은 없었다. reset, clean, 브랜치 삭제는 하지 않았다.
+- Flyway 의존성과 dev, prod, standalone의 자동 적용을 제거했다. `ddl-auto: validate`는 유지했다. 빈 스키마용 초기 SQL은 `docs/sql/member-init.sql`이고 `USE`가 없다. `Deploy-Dev`는 주석인 채로 두었다. Dev/Prod `docker run`의 DB, SMTP, JWT 주입은 유지했다. 공유 DB SQL과 배포는 하지 않았다. PR #7은 열려 있어 로그인 코드는 가져오지 않았다.
+- 집 PC의 MySQL84는 원래 중지여서 확인하려고 켰다. `root`와 Workbench에 기억된 `market`은 비밀번호 없이 거부됐다. 앱 환경변수 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`와 `.env`는 없었다. 데이터 디렉터리의 사용자 스키마는 `firstdb`뿐이고 `department`, `professor`, `student`가 있어 초기 SQL을 적용하지 않았다. 빈 회원 스키마는 없었다. bootRun, 약관 200, Swagger는 실행하지 않았다. MySQL84는 켠 상태로 두었다.
+- Gmail 실발송, 전체 테스트, 글로벌 예외 처리는 하지 않았다.

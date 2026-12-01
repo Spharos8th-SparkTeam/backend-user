@@ -2,7 +2,7 @@
 
 이메일 가입 요청·응답은 이 문서와 `docs/api-specification-fixed.csv`의 회원가입 행을 맞춘다. 다른 API 행은 바꾸지 않았다.
 
-약관 HTML 게시는 후속이다. `docs/sql/member-schema.sql`은 유지한다. DB에는 약관 메타데이터와 HTML 주소(`content_url`)를 저장하고 `GET /api/v1/terms`는 `contentUrl`을 반환한다. 가입은 필수 약관 동의를 검사한다. 만 14세 항목과 안전결제 약관의 차이는 프론트 확인 사항이다.
+약관 HTML 게시는 후속이다. `docs/sql/member-schema.sql`은 설계 추출본으로 유지하고 실행하지 않는다. 빈 스키마에 한 번 실행하는 파일은 `docs/sql/member-init.sql`이다. DB에는 약관 메타데이터와 HTML 주소(`content_url`)를 저장하고 `GET /api/v1/terms`는 `contentUrl`을 반환한다. 가입은 필수 약관 동의를 검사한다. 만 14세 항목과 안전결제 약관의 차이는 프론트 확인 사항이다.
 
 시각은 예시 값이다. 증표 원문은 SIGNUP 확인 성공 응답으로만 전달하고, DB와 로그에는 해시만 남긴다.
 
@@ -22,11 +22,11 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 
 ## Swagger에서 가입하는 순서
 
-[README의 로컬 실행](../README.md#실행-방법)대로 빈 회원 DB와 `local` 프로필로 앱을 띄운다. Swagger 주소는 앱 로그의 포트다. 기본 포트면 `http://127.0.0.1:8080/swagger-ui.html`이다. 인증 메일은 Gmail SMTP `smtp.gmail.com:587`로 발송 요청에 입력한 주소의 실제 이메일함에 도착한다. 발신 주소와 앱 비밀번호는 IDE 실행 설정 또는 셸 환경변수에만 두고, 이 문서와 Swagger 예시에 적지 않는다.
+[README의 로컬 실행](../README.md#실행-방법)대로 빈 회원 스키마에 `docs/sql/member-init.sql`을 한 번 적용하고 `local` 프로필로 앱을 띄운다. Swagger 주소는 앱 로그의 포트다. 기본 포트면 `http://127.0.0.1:8080/swagger-ui.html`이다. 인증 메일은 Gmail SMTP `smtp.gmail.com:587`로 발송 요청에 입력한 주소의 실제 이메일함에 도착한다. 발신 주소와 앱 비밀번호는 IDE 실행 설정 또는 셸 환경변수에만 두고, 이 문서와 Swagger 예시에 적지 않는다.
 
 요청 순서는 `1. 인증번호 발송`, `2. 인증번호 확인`, `3. 최종 가입`이다. 이메일 인증의 기본 예시는 `1. 인증번호 발송`이다. 두 예시 모두 `email`은 `user@example.com`, `purpose`는 `SIGNUP`이다. `user@example.com`은 예시 값이다. 발송·확인·최종 가입 세 요청의 `email`을 모두 인증 메일을 받을 동일한 주소로 바꾼다.
 
-앱이 떠 있는지는 `GET /api/v1/terms`로 본다. 기대 상태는 `200`이고, `docs/sql/member-schema.sql` 시드면 약관 4건이다. 가입 예시의 필수 약관 3개는 그 시드의 SERVICE, PRIVACY, PAYMENT다. 약관 데이터가 다른 환경에서만, Server response에서 `required`가 `true`인 `termsId`로 가입 예시의 `agreements`를 바꾼다. 가입 서비스의 필수 약관 검증은 그대로다.
+앱이 떠 있는지는 `GET /api/v1/terms`로 본다. 기대 상태는 `200`이고, `docs/sql/member-init.sql` 시드면 약관 4건이다. 가입 예시의 필수 약관 3개는 그 시드의 SERVICE, PRIVACY, PAYMENT다. 약관 데이터가 다른 환경에서만, Server response에서 `required`가 `true`인 `termsId`로 가입 예시의 `agreements`를 바꾼다. 가입 서비스의 필수 약관 검증은 그대로다.
 
 1. `POST /api/v1/email/verifications`에서 예시 `1. 인증번호 발송`을 고른다. `email`과 `purpose: SIGNUP`만 보내고 Execute 한다. `verificationCode`는 넣지 않는다. 기대 상태는 `201`이다. Server response에는 `expiresAt`이 있고 `verificationToken`은 없다. 이 응답을 가입 요청에 넣지 않는다. 6자리 번호는 이 요청의 `email`로 적은 실제 이메일함에서 확인한다.
 
@@ -126,7 +126,7 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 
 `nickname`은 서버가 저장한 값이다. 요청에 닉네임을 넣지 않는다. 비밀번호와 증표는 응답에 없다. 요청의 `email`, 테스트 비밀번호 `Password123!`, `preferredLanguage`는 발송·확인 예시와 같이 둔다. `verificationToken`의 `example-verification-token`만 확인 200에서 받은 값으로 바꾼다. 실제 증표는 이 문서에 적지 않는다.
 
-`agreements` 3건은 `docs/sql/member-schema.sql` 시드의 필수 약관이다. `a1000001-0000-4000-8000-000000000001`은 SERVICE, `a1000001-0000-4000-8000-000000000002`는 PRIVACY, `a1000001-0000-4000-8000-000000000003`은 PAYMENT이고 `agreed`는 `true`다. 마케팅 약관(`a1000001-0000-4000-8000-000000000004`)은 선택이다. 약관 데이터가 다른 환경에서는 `GET /api/v1/terms` Server response에서 `required`가 `true`인 `termsId`를 넣는다. 가입 서비스는 그 환경의 필수 약관이 빠지거나 `agreed`가 `true`가 아니면 저장하지 않는다.
+`agreements` 3건은 `docs/sql/member-init.sql` 시드의 필수 약관이다. `a1000001-0000-4000-8000-000000000001`은 SERVICE, `a1000001-0000-4000-8000-000000000002`는 PRIVACY, `a1000001-0000-4000-8000-000000000003`은 PAYMENT이고 `agreed`는 `true`다. 마케팅 약관(`a1000001-0000-4000-8000-000000000004`)은 선택이다. 약관 데이터가 다른 환경에서는 `GET /api/v1/terms` Server response에서 `required`가 `true`인 `termsId`를 넣는다. 가입 서비스는 그 환경의 필수 약관이 빠지거나 `agreed`가 `true`가 아니면 저장하지 않는다.
 
 ## 실패
 
