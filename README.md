@@ -108,6 +108,75 @@ bash scripts/run-signup-local.sh
 - API 주소를 환경변수로 받는 프론트는 그 값을 출력된 백엔드 기본 URL로 둔다. Next.js에서 브라우저에 노출하는 값은 `NEXT_PUBLIC_`으로 시작한다. 예: `NEXT_PUBLIC_API_URL=http://127.0.0.1:18080`. 이 값은 개발 서버를 다시 실행해야 반영된다.
 - 개발 서버 프록시를 쓰는 프론트는 프록시 대상을 같은 URL로 둔다. Next.js rewrite의 destination, Vite `server.proxy`의 target이 `http://127.0.0.1:18080`이어야 한다. 주소를 바꾼 뒤 프론트 개발 서버를 다시 실행한다.
 
+### 팀원 수동 테스트 (PR #11 배송지 등록·조회)
+
+이 절은 `feature/9-shippingAddress`(PR #11) HEAD만으로 따라 하는 절차다. 현재 PR에는 JWT 본인 확인(`CurrentMember.requireOwnUser`)이 **없다**. 등록·목록만 확인한다. 배송지 수정·삭제와 회원 탈퇴는 이번 수동 테스트 완료 범위에서 **제외**한다.
+
+#### 공통 준비
+
+| 항목 | 값 |
+|---|---|
+| 브랜치 | `feature/9-shippingAddress` |
+| 시작 명령 | `bash scripts/run-signup-local.sh` |
+| Docker | Desktop 켠 뒤 스크립트가 `user-signup-mysql` 준비 |
+| 앱 | `http://127.0.0.1:18080` |
+| Swagger | `http://127.0.0.1:18080/swagger-ui.html` |
+| Workbench 호스트·포트·스키마 | `127.0.0.1` / `13306` / `member` |
+
+팀 수동 기동의 `member-mysql`(`3306`)과 구분해 `13306`을 쓴다. 이 브랜치에는 `run-login-local.sh`가 없다.
+
+#### 현재 PR에서 실행 가능 (등록·목록)
+
+기존 테스트 회원이 있으면 그 `member_uuid`를 `userId`로 쓴다. 없으면 [Swagger 가입 가이드](docs/email-signup-api-examples.md)로 가입 `201` 후 응답 `userId`를 쓴다.
+
+경로:
+
+- `POST /api/v1/users/{userId}/address`
+- `GET /api/v1/users/{userId}/address`
+
+복붙용 가짜 주소 JSON:
+
+```json
+{
+  "recipientName": "Hong Gildong",
+  "phoneNumber": "010-1234-5678",
+  "addressLine": "Seoul Jung-gu Example-ro 1",
+  "addressDetail": "101-1001",
+  "postcode": "04524",
+  "defaultAddress": true
+}
+```
+
+클릭 순서:
+
+1. Git Bash에서 `bash scripts/run-signup-local.sh`를 실행한다. 신규 가입이 필요하면 터미널에 발신 Gmail·앱 비밀번호를 직접 입력한다.
+2. Swagger → 태그 **배송지** → `POST /api/v1/users/{userId}/address` → **Try it out**.
+3. Path `userId`에 회원 UUID를 넣고, Request body에 위 JSON을 붙인다.
+4. **Execute**. 기대: HTTP `201`. 응답에 `addressId`, `defaultAddress: true`가 있다.
+5. 같은 태그에서 `GET /api/v1/users/{userId}/address` → **Try it out** → 같은 `userId` → **Execute**. 기대: `200`, 배열에 방금 등록한 주소가 보인다.
+6. MySQL Workbench: Host `127.0.0.1`, Port `13306`, Schema `member`.
+7. 테이블 `shipping_address`에서 `member_uuid`가 그 UUID인 행을 연다. `recipient_name`, `address_line`, `postcode`가 응답과 같고, 기본 배송지면 `is_default`가 `1`인지 확인한다. 회원당 기본 배송지는 하나다.
+
+#### #7 머지·동기화 뒤에 실행 (JWT 본인 확인)
+
+현재 PR HEAD의 `AddressService.getAddresses` / `createAddress`에는 `requireOwnUser`가 없다. 로컬 통합본에만 `#7` 인가와 배송지 저장이 함께 있다. **이 PR로 인가 코드를 옮기지 않는다.**
+
+`#7`이 반영된 뒤에만 아래를 한다.
+
+1. 로그인 스크립트가 있는 트리에서 `bash scripts/run-login-local.sh --login-only`로 띄운다.
+2. 로그인 `200` → Authorize(토큰 문자열만) → Path는 로그인 `userId`.
+3. 본인 `POST` `201` → 본인 `GET` `200` → Workbench에서 같은 `member_uuid` 배송지·`is_default` 확인.
+4. Authorize 없이 `POST`/`GET`. 기대: `401`. 기존 배송지·기본값 불변.
+5. 다른 회원 UUID로 `POST`/`GET`. 기대: `403`. 그 회원의 배송지·기본값 불변.
+
+#### 실제 통과 기록
+
+| 구분 | 상태 |
+|---|---|
+| PR 단독 (`9337b15`) | 등록·목록·기본 배송지 1개는 단위·`localMysqlTest`로 확인. Swagger 수동은 팀원이 위 순서로 재현 |
+| 로컬 통합본 | JWT 본인 POST/GET·401·403은 통합 worktree에서 확인. 현재 PR HEAD에는 인가 없음 |
+| 아직 미검증 | 이 PR HEAD만으로의 미인증·타인 거절. 배송지 수정·삭제는 범위 밖 |
+
 ### 수동 실행 (참고)
 
 아래는 스크립트 없이 직접 띄울 때의 참고다. 위 한 줄 명령과 컨테이너, 포트가 다르다. `.git`이 있는 저장소에서 수동 실행할 때 브랜치를 확인한다.
