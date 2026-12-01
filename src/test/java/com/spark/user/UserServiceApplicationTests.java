@@ -22,6 +22,7 @@ class UserServiceApplicationTests {
                 .body(String.class);
 
         assertThat(body).contains(
+                "verificationToken",
                 "/api/v1/email/verifications",
                 "/api/v1/auth/signup",
                 "/api/v1/auth/login",

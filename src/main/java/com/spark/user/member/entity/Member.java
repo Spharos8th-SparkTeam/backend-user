@@ -56,4 +56,18 @@ public class Member extends BaseEntity {
 
     @Column(name = "withdrawn_at")
     private LocalDateTime withdrawnAt;
+
+    public static Member createForSignup(String email, String nickname, String preferredLanguage) {
+        Member member = new Member();
+        member.memberUuid = UUID.randomUUID();
+        member.email = email;
+        member.nickname = nickname;
+        member.preferredLanguage = preferredLanguage;
+        member.status = "ACTIVE";
+        return member;
+    }
+
+    public void markEmailVerified(LocalDateTime verifiedAt) {
+        this.emailVerifiedAt = verifiedAt;
+    }
 }

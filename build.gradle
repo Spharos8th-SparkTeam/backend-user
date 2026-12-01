@@ -21,6 +21,8 @@ dependencies {
     implementation "org.springframework.boot:spring-boot-starter-web"
     implementation "org.springframework.boot:spring-boot-starter-validation"
     implementation "org.springframework.boot:spring-boot-starter-data-jpa"
+    implementation "org.springframework.security:spring-security-crypto"
+    implementation "org.springframework.boot:spring-boot-starter-mail"
     runtimeOnly "com.mysql:mysql-connector-j"
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0"
 
@@ -28,11 +30,37 @@ dependencies {
     annotationProcessor "org.projectlombok:lombok"
 
     testImplementation "org.springframework.boot:spring-boot-starter-test"
+    testImplementation "org.springframework.boot:spring-boot-starter-webmvc-test"
+    testImplementation "com.icegreen:greenmail:2.1.3"
     testCompileOnly "org.projectlombok:lombok"
     testAnnotationProcessor "org.projectlombok:lombok"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
 
 tasks.named("test") {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        excludeTags "local-mysql", "local-smtp"
+    }
+}
+
+tasks.register("localMysqlTest", Test) {
+    group = "verification"
+    description = "Checks terms lookup and email signup against local MySQL"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags "local-mysql"
+    }
+    shouldRunAfter(tasks.named("test"))
+}
+
+tasks.register("localSmtpTest", Test) {
+    group = "verification"
+    description = "Sends a signup code through local SMTP, then confirms and signs up"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags "local-smtp"
+    }
+    shouldRunAfter(tasks.named("localMysqlTest"))
 }

@@ -71,3 +71,151 @@
 - `member-service.mdc` glob을 메인 Java, 테스트 Java, 리소스 yml로 좁혔다. 없는 `docs/backend-config` 참조를 빼고, 스키마 추출본은 `docs/sql/member-schema.sql`, 예외 필드는 `ErrorResponseDto`의 `timestamp`, `status`, `code`, `message`로 맞췄다.
 - `BaseEntity`에 `created_at`, `updated_at`만 두고 `Member`가 상속한다. 시각은 MySQL DEFAULT와 ON UPDATE가 채우므로 `@EnableJpaAuditing`은 넣지 않았다. `created_at`만 있는 테이블은 상속 대상이 아니다.
 - `./gradlew test` 통과. `standalone`은 DB 없이 기동하고, `local`은 MySQL 8.0.46에서 JPA validate가 통과했다. 확인용 앱은 종료했다. 커밋과 푸시는 하지 않았다.
+
+## 2026-11-29
+
+- 이슈 [#4](https://github.com/Spharos8th-SparkTeam/backend-user/issues/4), 브랜치 `feature/4-emailSignUp`. `GET /api/v1/terms`는 시행 중인 약관을 조회한다. `POST /api/v1/auth/signup`은 필수 약관 동의 후 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장하고 이메일·닉네임 중복을 거절한다.
+- 가입 요청과 인증 확인 응답에는 증표 필드가 없다. 필드를 추가하지 않고, 같은 이메일의 최신 `SIGNUP` 챌린지가 확인되었고 만료 전이며 아직 회원에 연결되지 않았을 때만 가입을 허용한다. 이 서버 측 연결을 유지할지, 확인 응답의 일회용 증표를 가입 요청에 받을지는 결정이 필요하다.
+- 메일 호스트, 포트, 발신 주소, 인증 정보가 없다. 설정이 없으면 발송은 실패하고 챌린지는 롤백된다. 인증번호 유효 시간은 명세에 없어 임시 10분이다. 409 코드 대역이 없어 중복 이메일 4009, 중복 닉네임 4010을 임시로 썼다.
+- `./gradlew test` 11건 통과. DB는 사용하지 않는다. `./gradlew localMysqlTest` 8건은 로컬 `member-mysql`에서 약관 4건, 가입 저장, 필수 약관 누락, 미인증·만료·사용됨, 중복, 동의 저장 실패 롤백, 발송 실패 롤백을 통과했다. 테스트 행은 지웠다. 커밋과 푸시는 하지 않았다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`을 유지했다. 새 이슈와 브랜치는 만들지 않았다. 프로토타입 `https://spark-market-two.vercel.app/signup`을 열었다.
+- 화면은 약관 동의(필수: 서비스 이용약관, 개인정보, 만 14세 / 선택: 마케팅), 인증번호 발송·확인, 확인 전 같은 버튼으로 다시 발송, 확인 후 이메일을 바꾸면 인증이 풀림, 완료 후 홈 `/`과 자동 닉네임 로그인이다. 재발송 전용 버튼과 대기 시간은 없었다. 데모 인증번호는 4자리다.
+- CSV·Swagger·코드는 `POST /api/v1/email/verifications`(발송 201, 확인 200), `POST /api/v1/auth/signup`(201), `GET /api/v1/terms`다. 가입 본문은 이메일, 닉네임, 비밀번호, 언어, 약관 동의이고 인증 증표가 없다. 서버 약관은 SERVICE, PRIVACY, PAYMENT가 필수이고 MARKETING이 선택이다. 인증번호는 6자리만 받는다.
+- 최종 가입은 그 이메일의 최신 `SIGNUP` 챌린지가 확인되었고, 만료 전이며, 아직 회원에 연결되지 않았으면 허용한다. 요청자가 증표를 가졌는지는 보지 않는다. 공개 DTO와 SQL은 바꾸지 않았다.
+- 확인 성공 시 일회용 `verificationToken`을 반환하고 가입 요청에 실어 보내는 안은 응답에 정리했다. `email_challenge`의 `code_hash`를 확인 시점에 토큰 해시로 바꾸고, `member_uuid` 연결은 가입 트랜잭션 안에서만 하면 컬럼 추가 없이 가능하다. 가입이 롤백되면 `member_uuid`는 비어 같은 토큰으로 다시 시도할 수 있다.
+- 변경 파일: `EmailSignupLocalMysqlTest`, `EmailVerificationService`(주석), `docs/ai-log.md`.
+- 기존 테스트: `./gradlew test` 11건 통과. DB를 쓰지 않는다. `localMysqlTest`의 기존 8건 필터는 통과했고, 약관 조회·가입 저장·동의 저장 실패 롤백 3건을 다시 실행해 3건 통과를 확인했다. 발송·확인은 `EmailSender`를 테스트 더블로 바꿔 실제 SMTP 없이 검증된다. 별도 테스트 구현 클래스는 없다.
+- 새 회귀 `rejectsConfirmedEmailWhenSignupRequestHasNoProof`: 확인된 이메일로 증표 없이 가입하면 400/4004를 기대한다. 결과는 201이라 실패했다. 회원 행은 테스트 종료 시 지운다.
+- 프론트 합의: 확인 응답과 가입 요청의 `verificationToken`, CSV·Swagger 반영, 증표 없음의 내부 코드(현재 후보는 4004), `code_hash` 재사용과 전용 컬럼 중 선택. 함께 볼 차이: 닉네임 자동 생성, 만 14세와 안전결제 약관, 인증번호 자릿수, 비밀번호 규칙, 가입 화면의 언어, 가입 후 홈 이동.
+- 남은 작업: 실제 SMTP 미검증, 인증번호 유효 시간 임시 10분, 409 내부 코드 대역(4009·4010). 커밋·푸시·PR은 하지 않았다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`. 기존 미커밋 변경은 유지했다. `POST /api/v1/email/verifications`의 SIGNUP 확인 성공 200만 일회용 `verificationToken`을 반환한다. 발송 201에는 없다.
+- `POST /api/v1/auth/signup`은 증표를 받아 그 이메일의 최신 `SIGNUP` 챌린지만 본다. 이메일, 용도, 만료, 미사용, 증표 일치를 확인하고, 증표가 없으면 400/4004로 거절하며 회원을 저장하지 않는다. 다른 이메일 증표, 재발송 뒤 이전 증표, 확인 전 인증번호도 4004다.
+- SQL은 바꾸지 않았다. `email_challenge.code_hash`는 확인 전 인증번호 해시, SIGNUP 확인 후 증표 해시다. 증표 원문은 DB와 로그에 남기지 않는다. 증표 소비는 `member_uuid` 연결이고 가입 저장과 같은 트랜잭션이다. 최신 행을 잠가 동시 가입은 하나만 성공한다. 가입이 롤백되면 연결도 롤백되어 만료 전 같은 증표로 다시 시도할 수 있다.
+- 약관은 `docs/sql/member-schema.sql` 그대로다. `GET /api/v1/terms`는 `contentUrl`을 반환한다. 만 14세 항목과 안전결제 약관 차이는 프론트 확인 사항이다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 두었다. `docs/api-specification-fixed.csv`는 수정하지 않았고 확정 표시도 하지 않았다.
+- 발송 횟수와 인증번호 실패 횟수 제한은 없다. 발송 제한은 같은 이메일·용도의 최근 `email_challenge` 건수를 저장 전에 세면 컬럼 추가 없이 가능하다. 횟수, 간격, 429 코드는 정해지지 않았다. 확인 실패 횟수는 남길 컬럼이 없고, 이 서비스에 Redis도 없어 현재 구조만으로는 막을 수 없다.
+- 변경 파일: `EmailVerificationService`, `EmailVerificationController`, `EmailVerificationResponseDto`, `EmailChallenge`, `EmailChallengeRepository`, `AuthService`, `AuthController`, `AuthSignupRequestDto`, `SwaggerConfig`, `EmailVerificationServiceTest`, `AuthServiceSignupTest`, `EmailSignupLocalMysqlTest`, `UserServiceApplicationTests`, `README.md`, `docs/email-signup-api-examples.md`, `docs/ai-log.md`.
+- `./gradlew test` 13건 통과. DB는 사용하지 않는다. `./gradlew localMysqlTest` 13건은 로컬 `member-mysql`에서 통과했다. 정상 가입, 증표 없음, 다른 이메일 증표, 만료, 재사용, 재발송 뒤 이전 증표, 동시 가입, 저장 롤백 후 재시도, 약관 `contentUrl`을 확인했다. 발송·확인은 `EmailSender` 테스트 더블이다. 테스트 행은 지웠다.
+- 따로 남은 확인: 실제 SMTP 미검증, 인증번호 유효 시간 임시 10분, 409 내부 코드 대역(4009·4010). 커밋·푸시·PR은 하지 않았다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`. 기존 미커밋 변경은 유지했다. 새 이슈와 브랜치는 만들지 않았다. `verificationToken` 발급·검증·소비, 가입 트랜잭션, 약관 `contentUrl`은 그대로다.
+- 팀 공통 설정과 이 레포에는 요청 제한 필터, Bucket4j, Resilience4j, Redis 클라이언트가 없다. Redis는 기술 스택 목록에만 있다. `email_challenge`에는 실패 횟수 컬럼이 없어, 건수만 읽고 따로 저장하면 동시 요청이 한도를 넘기고 재발송이 실패 횟수를 지운다.
+- SIGNUP만 `email_verification_limit` 행을 `INSERT IGNORE`한 뒤 `FOR UPDATE`로 잠그고, 그 다음 발송 건수를 센다. 확인 거절은 `BusinessException`에서 커밋해 실패 횟수가 남는다. 발송 실패는 챌린지와 그때 만든 한도 행을 롤백한다. 재발송은 횟수를 지우지 않는다. 잠금 시각이 지나거나 확인이 성공하면 횟수를 비운다.
+- 임시값이다. 재발송 간격 60초, 시간당 5회, 실패 5회, 잠금 15분. README에 임시값이라고 적었다. `429`는 `9000` 재발송 간격, `9001` 시간당 발송, `9002` 인증 시도. 5번째 실패부터 9002이고, 잠금 중에는 올바른 번호도 거절한다. 409 임시 코드 4009·4010은 바꾸지 않았다.
+- SQL은 `docs/sql/email-verification-limit.sql`이다. `docs/ReSpark.sql`과 공유 CSV는 수정하지 않았다. 새 로컬 DB는 `docs/sql/member-schema.sql` 다음, 이미 스키마가 있는 로컬 DB는 이 파일만 적용한다. 로컬 `member-mysql`에만 적용했다. 공유 Dev·Prod에는 실행하지 않았다.
+- 변경 파일: `EmailVerificationLimit`, `EmailVerificationLimitRepository`, `EmailVerificationLimitProperties`, `EmailVerificationService`, `EmailChallengeRepository`, `EmailVerificationController`, `ErrorCode`, `application.yml`, `docs/sql/email-verification-limit.sql`, `README.md`, `docs/email-signup-api-examples.md`, `EmailVerificationServiceTest`, `EmailSignupLocalMysqlTest`, `docs/ai-log.md`.
+- `./gradlew test` 16건 통과. DB를 쓰지 않고 `EmailSender`는 목이다. `./gradlew localMysqlTest` 21건은 로컬 `member-mysql`에서 통과했다. 한도 초과, 거절 뒤 실패 횟수 유지, 재발송 뒤 횟수 유지, 동시 발송, 잠금 해제 후 증표 가입, 기존 가입 흐름을 확인했다. 간격과 잠금은 시각을 앞당겨 검증했다. 발송은 `EmailSender` 테스트 더블이다. 실제 SMTP는 검증하지 않았다. 테스트 행은 지웠다.
+- 따로 남은 확인: 실제 SMTP, 인증번호 유효 시간 임시 10분, 409 내부 코드 대역(4009·4010), 한도 테이블의 공유 스키마 합의. 커밋·푸시·PR은 하지 않았다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`. `verificationToken`, 가입 트랜잭션, 요청 제한, 약관 `contentUrl`은 유지했다. 새 이슈와 브랜치는 만들지 않았다.
+- 10분 코드는 15분 잠금 해제 시점보다 먼저 만료된다. `expiredCodeAtLockReleaseRequiresNewCodeBeforeSignup`에서 기존 번호는 `400`/`4005`이고, 잠금 해제 후 새 번호 발송 `201` → 확인 `200` → 가입 `201`을 확인했다.
+- `EmailSender` 구현체는 `UnconfiguredEmailSender`뿐이다. SMTP 구현이 없다. 기록은 SMTP 구현 및 설정 필요. 발송 검증은 테스트 더블이다.
+- `docs/email-signup-api-examples.md`에 프론트가 보낼 `verificationToken`, 잠금 해제 후 새 번호, 임시 제한값, 409 임시 코드 `4009`·`4010`, SMTP 미구현을 적었다. 공유 CSV는 수정하지 않았다.
+- 로컬 `.github/workflows/gradle.yml`의 `Deploy-Dev`는 주석이다. `develop` 머지만으로 Dev 자동 배포되지 않는다. `prod` 데이터소스는 꺼져 있다. Config Client는 없다. 워크플로, 다른 레포, 공유 DB는 수정하지 않았다.
+- `./gradlew test` 16건 통과. DB를 쓰지 않는다. `./gradlew localMysqlTest` 22건은 로컬 `member-mysql`에서 통과했다. 테스트 행은 지웠다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. 커밋·푸시·머지는 하지 않았다. `verificationToken`, 가입 트랜잭션, 요청 제한, 약관 `contentUrl`은 유지했다.
+- UTF-8 72바이트를 넘는 가입 비밀번호는 BCrypt 해시 전에 `400`/`4011`로 거절한다. ASCII 73자, 한글 25자(75바이트)를 확인했다. 72바이트는 통과한다. 10~20자·문자 조합 규칙은 넣지 않았다.
+- 가입 `agreements`는 `@NotEmpty`와 `List<@NotNull @Valid TermsAgreementRequestDto>`다. `agreements: [null]`은 HTTP 400이고 회원을 저장하지 않는다.
+- 공개 이메일 인증은 SIGNUP만 처리한다. `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`는 발송·확인 전에 `400`/`4012`이고 `EmailSender`를 호출하지 않는다.
+- `MAIL_HOST`가 있으면 `SmtpEmailSender`, 없으면 `UnconfiguredEmailSender`다. 인증번호는 로그에 남기지 않는다.
+- `./gradlew test` 17건 통과. DB와 SMTP를 쓰지 않는다. `./gradlew localMysqlTest` 24건은 로컬 `member-mysql`에서 통과했다. 발송은 테스트 더블이다. `./gradlew localSmtpTest` 1건은 GreenMail 수신함에서 발송, 수신, 확인 200, 가입 201을 통과했다. 테스트 행은 지웠다.
+- 남은 Dev 설정: `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`. 로컬 수신함은 인증 없는 SMTP와 STARTTLS 끄기였다. Dev 실발송은 검증하지 않았다. backend-config의 user-service 설정과 Config Client는 아직 없다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. DTO 리뷰 2건과 `.cursor/rules/member-service.mdc`만 반영했다. 커밋·푸시는 하지 않았다.
+- 가입 `agreements`는 `@NotEmpty`, `@Valid`, `List<@NotNull TermsAgreementRequestDto>`다. `POST /api/v1/auth/signup`의 `agreements: [null]`과 원소 내부 `termsId`·`agreed` null은 400이고 `AuthService.signup`은 호출되지 않는다. 유효한 약관 원소는 가입 서비스까지 전달된다.
+- `AddressCreateRequestDto`, `AuthPasswordUpdateRequestDto`의 클래스 수준 `@Setter`는 코드에서 호출되지 않았다. Jackson 3 기본은 public setter와 public 필드만 보고, 두 클래스는 기본 생성자라 setter가 요청 바인딩에 쓰이고 있었다. setter와 import를 제거했고, 기존 `@AllArgsConstructor`에 `@JsonCreator`만 붙였다. 다른 DTO는 바꾸지 않았다.
+- 배송지 JSON은 기존 필드명과 값으로 201 응답에 바인딩되고, `recipientName` 누락은 400이다. 비밀번호 변경은 `currentPassword`, `password`가 바인딩되고 응답 직렬화에는 없으며, `password` 누락은 400이다.
+- `./gradlew test` 23건 통과. DB를 쓰지 않는다. `localMysqlTest`의 `rejectsNullAgreementElementWithoutSavingMember` 1건은 로컬 `member-mysql`에서 400과 회원 미저장을 통과했다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. BCrypt 한도 주석만 고쳤다. 72바이트를 넘으면 해싱 전에 요청 오류로 처리한다고 적었다.
+- `./gradlew test` 23건 통과. DB를 쓰지 않는다. `./gradlew localMysqlTest` 24건과 `./gradlew localSmtpTest` 1건은 로컬 `member-mysql`에서 통과했다. SMTP 검증은 GreenMail 수신·가입이다. Dev SMTP 실발송은 하지 않았다.
+
+## 2026-11-29
+
+- 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. SMTP 리뷰를 반영했다. `feature/6-emailLogIn`은 작업 트리가 깨끗해서 변경 없이 이 브랜치로 전환했다.
+- `MAIL_USERNAME`이 있으면 `MAIL_PASSWORD`와 `MAIL_SMTP_STARTTLS=true`가 필수다. STARTTLS가 없거나 `false`이거나 `true`가 아니면 기동 오류를 낸다. 오류에는 설정 이름 `MAIL_SMTP_STARTTLS`만 담고, 입력값과 계정, 비밀번호는 메시지와 로그에 넣지 않는다.
+- STARTTLS를 쓰면 `mail.smtp.starttls.enable`과 `mail.smtp.starttls.required`를 모두 `true`로 둔다. 계정이 있으면 `mail.smtp.auth`도 `true`다. `MAIL_HOST`가 없으면 기존처럼 `UnconfiguredEmailSender`다.
+- `.env.example`과 README에 계정을 쓰는 Dev SMTP는 `MAIL_SMTP_STARTTLS=true`가 필수라고 적었다.
+- `./gradlew test` 30건 통과, 실패 0, 건너뜀 0. DB와 외부 SMTP를 쓰지 않는다. 계정이 있고 STARTTLS를 생략하거나 `false`, `yes`이면 설정이 실패한다. 계정과 `STARTTLS=true`이면 AUTH와 STARTTLS 필수 설정이 적용된다.
+- `./gradlew localSmtpTest` 1건 통과, 실패 0, 건너뜀 0. 로컬 GreenMail 검증이다. `member-mysql`과 인증 없는 수신함에서 발송, 수신, 확인 200, 가입 201을 통과했다. 계정은 비우고 STARTTLS는 껐다.
+- Dev 인증·TLS 실발송은 하지 않았다. Dev SMTP 호스트, 계정, Config Client 연결은 아직 없다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, 기존 브랜치 `feature/4-emailSignUp`. `feature/6-emailLogIn`에 미커밋 변경이 있어 그 작업 트리는 그대로 두고 별도 worktree에서 진행했다. 새 이슈와 브랜치는 만들지 않았다.
+- `POST /api/v1/auth/signup` 요청에서 `nickname`을 뺐다. 서버가 12자의 영문 소문자·숫자 닉네임을 만들어 저장하고, 응답과 DB에 같은 값을 남긴다. 길이 상한 30과 `uk_member_nickname`은 유지한다. 충돌하면 그 트랜잭션을 롤백한 뒤 새 트랜잭션에서 최대 5번 다른 후보를 저장한다. 중복 이메일은 기존 `409`/`4009`이고 닉네임 재시도를 하지 않는다.
+- 신규 이메일 가입 비밀번호는 10~20자, 숫자·영문 대문자·영문 소문자·특수문자(`! ~ - * ^`) 중 3종류 이상이다. 맞지 않으면 해시 전에 `400`/`4013`이다. UTF-8 72바이트 초과는 해시 전에 `400`/`4011`이다. 로그인, 비밀번호 변경, 재설정에는 적용하지 않았다.
+- 발송 `201`에는 `verificationToken`이 없고, 확인 `200`의 값을 가입 요청에 넣는다. 가입 후 자동 로그인과 메인(`/`) 이동은 이슈 #6 인증 발급의 후속이다. 약관 HTML 게시는 미루고 `contentUrl`과 필수 약관 검증은 유지했다.
+- 변경 파일: `AuthSignupRequestDto`, `AuthService`, `SignupNicknameGenerator`, `AuthController`, `ErrorCode`, `SwaggerConfig`, `AuthServiceSignupTest`, `RequestDtoBindingTest`, `EmailSignupLocalMysqlTest`, `EmailSignupSmtpTest`, `docs/api-specification-fixed.csv`, `docs/email-signup-api-examples.md`, `README.md`, `docs/ai-log.md`.
+- `./gradlew test` 38건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. 닉네임 생성·충돌 재시도·중복 이메일, 비밀번호 길이 경계·종류 부족·허용되지 않은 문자·정상 입력, 72바이트, 증표·약관 거절을 포함한다.
+- `./gradlew localMysqlTest`와 `./gradlew localSmtpTest`는 실행하지 않았다. Docker 데몬이 꺼져 있고 3306이 닫혀 있으며 `DB_PASSWORD`와 `.env`가 없다. 닉네임 충돌의 실제 MySQL 유니크 제약과 SMTP 수신 가입은 이번 실행으로 확인하지 못했다.
+- 커밋, 푸시, PR 수정은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. `feature/6-emailLogIn`의 미커밋 변경은 그대로 두었다. 새 이슈와 브랜치는 만들지 않았다. 공유 Dev·Prod DB와 레포 Secret은 쓰지 않았다.
+- 로컬 Docker가 동작했다. 꺼져 있던 `mysql-server`는 시작하지 않고, 로컬 전용 컨테이너 `member-mysql`(MySQL 8.0, `127.0.0.1:3306`)를 새로 만들었다. 비밀번호는 프로세스 환경변수로만 넘겼고 파일에는 적지 않았다.
+- `docs/sql/member-schema.sql` 다음 `docs/sql/email-verification-limit.sql`을 이 컨테이너에만 적용했다. `member` 테이블 11개, `terms_document` 4건, `email_verification_limit` 1개, `uk_member_nickname` 1개를 확인했다.
+- 기존 `rejectsDuplicateEmailAndRetriesNicknameCollision`은 닉네임 후보를 고정해 충돌을 만들지만, 중복 이메일의 재시도 횟수와 증표 소비 횟수는 보지 않았다. 그 검증만 보강했다. 중복 이메일은 `409`/`4009`이고 `next()`가 한 번이며 소비된 증표는 1건이다. 첫 닉네임이 기존 회원과 같으면 `uk_member_nickname`으로 그 저장이 롤백되고, 다음 후보로 가입 `201`이 된다. 신규 회원은 1건, 응답 닉네임과 DB 닉네임이 같고, 점유한 닉네임 행은 1건이며, 가입 증표의 `member_uuid` 연결은 저장된 회원과 같은 1건이다.
+- 변경 파일: `EmailSignupLocalMysqlTest`, `docs/ai-log.md`. 닉네임 생성 구현과 문서의 기존 미커밋 변경은 유지했다.
+- `./gradlew localMysqlTest` 25건 통과, 실패 0, 건너뜀 0. `./gradlew localSmtpTest` 1건 통과, 실패 0, 건너뜀 0. GreenMail은 닉네임 없는 요청으로 발송, 수신, 확인 200, 가입 201을 통과했고 응답 닉네임과 DB 닉네임이 같다. 메일 계정은 비우고 STARTTLS는 껐다. 테스트 행은 지웠다. 회원·챌린지·한도 행은 0건이고 약관 시드는 4건이다.
+- `./gradlew test`는 이번 실행에 포함하지 않았다. 커밋, 푸시, PR 수정은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. `feature/6-emailLogIn`의 미커밋 변경은 그대로 두었다. 새 이슈와 브랜치는 만들지 않았다. 공유 Dev·Prod DB와 레포 Secret은 쓰지 않았다.
+- 확인과 가입은 앞뒤 공백을 뺀 요청 이메일이 챌린지에 저장된 발송 주소와 같을 때만 받는다. DB가 대소문자를 같게 보아도 다른 철자는 거절한다. 회원 중복 검사와 저장은 그 발송 주소를 쓴다. 이메일을 소문자로 바꾸거나 collation은 바꾸지 않았다.
+- 인증 제한 행은 발송에서만 만든다. 확인은 기존 행만 잠그고, 행이 없으면 `400`/`4008`이다. 잘못된 번호의 실패 횟수 저장과 발송·확인의 잠금 순서는 유지했다.
+- `confirmationRequested()`는 `verificationCode != null`이다. 필드가 없으면 발송이다. 빈 문자열과 공백은 확인의 6자리 검사에서 `400`/`4007`이고, 메일을 보내거나 새 챌린지를 만들지 않는다.
+- 로컬 재현은 README의 Windows Git Bash 절차, Swagger 순서는 `docs/email-signup-api-examples.md`다. 기본 `standalone`은 Swagger만 열리고 DB 연결은 없다.
+- 변경 파일: `EmailVerificationService`, `EmailVerificationRequestDto`, `EmailVerificationController`, `AuthService`, `AuthController`, `EmailVerificationServiceTest`, `AuthServiceSignupTest`, `EmailSignupLocalMysqlTest`, `README.md`, `docs/email-signup-api-examples.md`, `docs/ai-log.md`.
+- `./gradlew test` 42건 통과, 실패 0, 건너뜀 0. DB와 외부 SMTP를 쓰지 않는다.
+- `./gradlew localMysqlTest` 28건 통과, 실패 0, 건너뜀 0. 로컬 `member-mysql`이다. 발송 주소와 다른 철자는 확인 `4008`로 증표가 없고, 가입 `4004`로 회원과 증표 소비가 없다. 같은 주소 가입 `201`의 회원 이메일은 발송 주소와 같다. 발송 이력이 없는 확인은 제한 행과 챌린지를 만들지 않는다. 빈 번호와 공백은 `4007`이고 기존 증표로 가입된다. 테스트 행은 지웠다.
+- `./gradlew localSmtpTest` 1건 통과, 실패 0, 건너뜀 0. GreenMail이다. 메일 계정은 비우고 STARTTLS는 껐다.
+- 실제 HTTP는 `local` 프로필과 기존 `member-mailpit`(수신함 `127.0.0.1:8025`, 호스트 SMTP `1026`)다. 약관 `200`에서 필수 3건, 발송 `201`에 증표 없음, Mailpit 수신, 다른 철자 확인 `4008`, 같은 주소 확인 `200`, 빈 번호·공백 `4007`, 이력 없는 확인 `4008`과 행 없음, 다른 철자 가입 `4004`, 같은 주소 가입 `201`과 DB의 발송 주소·닉네임 일치를 확인했다. 검증 행은 지웠다. Dev SMTP 실발송과 Gateway는 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. `feature/6-emailLogIn`의 미커밋 변경은 그대로 두었다. 새 이슈와 PR은 만들지 않았다. 공유 Dev·Prod DB와 레포 Secret은 쓰지 않았다.
+- 로컬 전용 `scripts/run-signup-local.sh`를 추가했다. Git Bash에서 `bash scripts/run-signup-local.sh`로 테스트 MySQL `127.0.0.1:13306`, Mailpit SMTP `11025`, 수신함 `18025`, 회원 앱 `127.0.0.1:18080`을 띄운다. 빈 테스트 DB에만 스키마와 한도 SQL을 적용하고, 정상이면 재사용한다. 비밀번호는 출력하지 않는다.
+- README와 `docs/email-signup-api-examples.md`에 한 줄 실행과 Swagger 순서를 연결했다. Example Value와 Execute 뒤 Server response를 구분하고, 첫 확인은 약관 `200`과 4건이다. Dockerfile, GitHub Actions, 기본 프로필, Dev·Prod 설정은 바꾸지 않았다.
+- `.git`이 없고 경로에 공백이 있는 복사본에서 새 테스트 DB로 실행했다. 약관 `200` 4건, 발송 `201`, Mailpit 수신, 확인 `200`, 닉네임 없는 가입 `201`이었다. 테스트 DB는 회원 1, 자격 증명 1, 동의 3, 소비된 증표 1, 약관 4였다. 앱을 끈 뒤 재실행하니 SQL을 다시 넣지 않았고 약관 4건과 회원 1건이 유지됐다.
+- 일부만 적용된 DB의 누락 안내 분기는 실제 DB로 실행하지 않았다. 기존 `member-mysql`과 `8080` 앱은 변경하지 않았다. 커밋, 푸시, PR 수정은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. `feature/6-emailLogIn`의 미커밋 변경은 그대로 두었다. Dev·Prod 설정과 배포는 바꾸지 않았다. 계정 비밀번호는 프로세스 환경변수로만 넘겼고 파일, 로그, Git에는 적지 않았다.
+- 로컬 실발송 앱은 `local` 프로필, 기존 `member-mysql`, `MAIL_SMTP_STARTTLS=true`, 포트 `18081`이다. 기동 후 `GET /api/v1/terms`는 `200`이고 필수 약관 3건이다. 사용자가 확인한 수신 주소로 SIGNUP 인증 메일 1통은 `201`이고 응답에 `verificationToken`은 없다. 앱 로그에 발송 실패는 없다.
+- 사용자는 그 메일을 받은 뒤 인증 확인 200과 가입 201을 Swagger에서 직접 확인했다. 로컬 MySQL의 최신 회원 1건은 `ACTIVE`이고 이메일 인증 시각이 있다. 닉네임은 12자 영문 소문자·숫자다. 비밀번호 해시는 BCrypt 형식 1건이고 6자리 원문이 아니다. 필수 약관 SERVICE, PRIVACY, PAYMENT 동의 3건이 그 회원에 연결됐다. SIGNUP 증표는 1회 소비되어 회원에 연결됐고 저장값은 해시이다. 이메일, 인증번호, 증표, 비밀번호 값은 기록하지 않았다. 회원은 3건에서 4건이 됐다.
+- 로컬 Mailpit 검증은 이전 기록 그대로다. 이번 결과는 로컬 앱의 실제 업체 발송이다. Dev 실발송과 Gateway는 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. 로그인 작업 트리의 미커밋 변경은 그대로 두었다. 새 가입 PR은 만들지 않았다. Dockerfile, GitHub Actions, 앱 기본 프로필, Dev·Prod 설정, 공유 DB, Secret은 바꾸지 않았다.
+- `scripts/run-signup-local.sh`는 로컬에만 있었고 원격 #5에는 없었다. 스크립트 본문은 수정하지 않고 이번 커밋에 포함한다. `.cursor/rules/member-service.mdc`에 로컬 검증 환경 유지 기준만 추가했다. 팀 공통 룰은 바꾸지 않았다.
+- README 첫 실행은 시작 명령, 출력되는 Swagger·Mailpit 주소, `GET /api/v1/terms` `200`과 약관 4건을 앞에 두었다. 요청 순서는 `docs/email-signup-api-examples.md`에 있고, 그 순서는 필수 약관 ID, 발송 `201`, 메일 수신, 확인 `200`과 `verificationToken`, 가입 `201`이다.
+- 이전 결과와 구분한다. 위 2026-11-30 기록의 ZIP 복사본 최초 실행·재실행과 로컬 실메일은 그 시점의 결과다. 이번 실행은 `bash -n scripts/run-signup-local.sh` 통과와 `git diff --check` 통과뿐이다. 시작 스크립트는 다시 실행하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #4, Draft PR #5, worktree `feature/4-emailSignUp`. 로그인 작업 트리는 수정하지 않았다. 새 가입 PR은 만들지 않았다. 가입 서비스의 약관 검증은 유지했다.
+- Swagger 요청 예시를 실제 순서에 맞췄다. `POST /api/v1/email/verifications`의 기본 예시는 `1. 인증번호 발송`이고 `email`, `purpose: SIGNUP`만 있다. `2. 인증번호 확인`은 같은 주소와 `SIGNUP`, 자리표시 인증번호다. `POST /api/v1/auth/signup`의 `3. 최종 가입`은 같은 예시 주소, 테스트 비밀번호, `preferredLanguage: ko`, 시드 필수 약관 SERVICE, PRIVACY, PAYMENT 3건이다. `verificationToken`만 확인 200 값으로 바꾼다. `PASSWORD_RESET` 요청 예시는 없다. 발송 201에는 증표가 없고 확인 200에만 있다. 429는 `timestamp`, `status`, `code`, `message`다.
+- 시작 명령은 Gmail SMTP `smtp.gmail.com:587`과 STARTTLS다. Mailpit은 띄우지 않는다. README와 `docs/email-signup-api-examples.md`를 같은 순서로 맞췄다. 실제 주소, 앱 비밀번호, 인증번호, 증표는 문서와 예시에 넣지 않았다.
+- 이전 결과와 구분한다. 위 기록의 로컬 실메일은 Gmail 실발송 201, 외부 수신, 확인 200, 가입 201이다. 이번 문서·예시 수정에서는 실메일을 다시 보내지 않았다.
+- 이번 검증은 `./gradlew test` 42건 통과, 실패 0, 건너뜀 0이다. `git diff --check`는 통과했다. `standalone` 프로필 포트 18082의 `/v3/api-docs`에서 요청 예시 3개와 필수 약관 3건이 보였고 Swagger UI는 200이었다. 확인 후 그 앱은 종료했다.

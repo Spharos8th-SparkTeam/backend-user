@@ -20,10 +20,15 @@ public class EmailVerificationRequestDto {
     @NotBlank
     @Email
     @Size(max = 254)
+    @Schema(example = "user@example.com")
     private String email;
 
     @NotBlank
     @Pattern(regexp = "SIGNUP|PASSWORD_RESET|PASSWORD_CHANGE|WITHDRAW")
+    @Schema(
+            description = "현재 공개 인증은 SIGNUP만 처리한다. "
+                    + "PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW는 발송과 확인 전에 거절한다.",
+            example = "SIGNUP")
     private String purpose;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
@@ -31,4 +36,9 @@ public class EmailVerificationRequestDto {
             description = "인증번호. 확인 요청에만 넣고 응답에는 포함하지 않는다.",
             accessMode = Schema.AccessMode.WRITE_ONLY)
     private String verificationCode;
+
+    // 필드가 없으면 발송이다. 빈 문자열과 공백도 확인으로 보고, 6자리가 아니면 거절한다.
+    public boolean confirmationRequested() {
+        return verificationCode != null;
+    }
 }
