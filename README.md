@@ -128,6 +128,8 @@ bash scripts/run-login-local.sh --login-only
 
 이 명령은 로그인 모드에서만 테스트용 RS256 키를 만든다. 개인키는 PKCS#8 PEM(`BEGIN PRIVATE KEY`), 공개키는 X.509 PEM(`BEGIN PUBLIC KEY`)이다. `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`(`http://127.0.0.1:18080`), `JWT_AUDIENCE`(`respark-local`), `JWT_ACCESS_TOKEN_TTL`(`PT30M`)은 그 실행의 앱 프로세스에만 넘긴다. 키와 Gmail 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다. OpenSSL이 없으면 앱을 시작하기 전에 그 OS의 설치 방법을 안내한다. 재시작하면 키가 바뀌므로 이전 로컬 토큰은 쓸 수 없다.
 
+팀원 Mac에서 이 명령을 확인할 때는 약관 `200`에서 끝내지 않는다. `--login-only` 없이 `bash scripts/run-login-local.sh`를 실행하고, 아래 **Mac에서 실메일로 신규 가입·로그인**까지 본다. 발신 Gmail 주소와 앱 비밀번호는 터미널에 직접 입력한다. 받은 인증번호는 Swagger에 직접 넣는다.
+
 Swagger에서 확인하는 순서는 아래다. 자세한 헤더 구분은 `docs/email-login-access.md`에 있다.
 
 1. 테스트 계정이 없으면 위의 가입 명령으로 만들고, 있으면 그 계정을 쓴다. 가입 `201`은 계정 생성이다. 로그인 토큰은 주지 않는다.
@@ -191,6 +193,21 @@ curl과 프론트의 `Authorization` 헤더에는 `Bearer`를 한 번만 붙인�
 5. Workbench `member.member`에서 새 `member_uuid` 행이 생겼는지 확인한다.
 6. 이어서 **A**의 4~13과 같이 로그인 `200` → Authorize → 본인 GET `200` → 미인증 `401` → 타인 `403`을 확인한다.
 
+#### C. Mac에서 실메일로 신규 가입·로그인
+
+팀원 Mac의 확인 목표는 약관 `200`이 아니다. 실제 Gmail 수신, 인증 확인 `200`, 신규 가입 `201`, 방금 가입한 계정으로 로그인 `200`과 `Bearer`, 본인 조회 `200`까지다. `--login-only`는 쓰지 않는다.
+
+1. macOS 터미널에서 저장소 루트를 연다. Docker Desktop을 켠다.
+2. `bash scripts/run-login-local.sh`를 실행한다.
+3. 터미널의 `발신 Gmail 주소`와 `Gmail 앱 비밀번호`에 시연용 발신 계정만 직접 입력한다. 앱 비밀번호는 화면에 보이지 않는다. 주소, 앱 비밀번호, 인증번호, 토큰은 문서와 채팅에 적지 않는다.
+4. 터미널에 앱·Swagger 주소가 나오면 `http://127.0.0.1:18080/swagger-ui.html`을 연다.
+5. 태그 **이메일 인증** → `POST /api/v1/email/verifications` → 예시 `1. 인증번호 발송`. `email`은 메일을 받을 실제 주소, `purpose`는 `SIGNUP`이다. **Execute**. 기대: `201`. 이 응답에는 `verificationToken`이 없다.
+6. 그 주소의 Gmail 수신함에서 6자리 인증번호를 확인한다.
+7. 같은 API에서 예시 `2. 인증번호 확인`을 고른다. `email`은 5번과 같고, `verificationCode`만 받은 번호로 Swagger에 직접 넣는다. **Execute**. 기대: `200`. `verificationToken`을 복사한다.
+8. 태그 **인증** → `POST /api/v1/auth/signup` → 예시 `3. 최종 가입`. `email`은 같은 수신 주소다. `verificationToken`은 7번의 확인 `200` 값으로 바꾼다. **Execute**. 기대: `201`. 가입 응답에는 로그인 토큰이 없다. 요청 본문 예시는 [Swagger 가입 가이드](docs/email-signup-api-examples.md)를 본다.
+9. `POST /api/v1/auth/login`에 방금 가입한 `email`과 비밀번호를 넣는다. **Execute**. 기대: `200`. Response headers의 `authorization: Bearer ...`와 본문 `userId`를 확인한다. 본문에는 토큰이 없다.
+10. **Authorize**에는 `Bearer`를 뺀 JWT 문자열만 넣는다. `GET /api/v1/users/{userId}`의 Path `userId`는 로그인 본문의 UUID다. **Execute**. 기대: `200`, `status`는 `ACTIVE`.
+
 #### PR #7 단독과 구분
 
 | 확인 | 이 PR 단독 | 비고 |
@@ -206,6 +223,7 @@ curl과 프론트의 `Authorization` 헤더에는 `Bearer`를 한 번만 붙인�
 | PR 단독 (`7ddef9c`) | 로그인 200, Bearer, 본인 GET 200, 미인증 401, 타인 403 확인 |
 | 로컬 통합본 | Gateway 오버라이드 경유 로그인·본인 GET은 통합 worktree에서 확인. PR 단독 범위와 구분 |
 | 아직 미검증 | 재시작 후 이전 토큰 거절, 포트 사용 중 안내 분기, 갱신·로그아웃 |
+| Mac 실메일·신규 가입·로그인 | 팀원 Mac 실메일·신규 가입·로그인 확인 대기 |
 
 ### 수동 실행 (참고)
 
