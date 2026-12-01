@@ -1,6 +1,9 @@
-# 기본 기동과 테스트는 DB 없이 유지한다. dev 프로필에서만 데이터소스를 켠다.
+# DB 없는 테스트 전용 프로필. 일반 실행은 local 이다.
 spring:
+  flyway:
+    enabled: false
   autoconfigure:
     exclude:
       - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
       - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration

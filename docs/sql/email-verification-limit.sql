@@ -1,12 +1,9 @@
--- 이슈 #4 SIGNUP 인증 시도 제한. 로컬 검증용이며 docs/ReSpark.sql에는 없다.
--- 공유 Dev·Prod DB에는 실행하지 않는다.
+-- 이슈 #4 SIGNUP 인증 시도 제한. docs/ReSpark.sql에는 없다.
+-- 앱이 적용하는 본은 src/main/resources/db/migration/V3__create_email_verification_limit.sql 이다.
+-- 이 파일은 설계 참고다. 공유 DB에 따로 실행하지 않는다.
 --
--- 적용 순서
--- 1. 새 로컬 DB: docs/sql/member-schema.sql 을 먼저 적용한다.
--- 2. 이미 member-schema.sql 이 적용된 로컬 DB: 이 파일만 적용한다.
--- 3. 이 파일은 CREATE TABLE IF NOT EXISTS 라 로컬에서 다시 실행해도 기존 횟수를 지우지 않는다.
---
--- 예) docker exec -i member-mysql mysql -uroot -p member < docs/sql/email-verification-limit.sql
+-- 빈 DB는 앱 기동 때 V1, V2, V3가 순서대로 적용된다.
+-- 테이블이 이미 있는 DB는 flyway_schema_history 가 없으면 앱이 멈추므로, 상태를 확인한 뒤 적용한다.
 
 SET NAMES utf8mb4;
 USE member;

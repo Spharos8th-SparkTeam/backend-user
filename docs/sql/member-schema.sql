@@ -1,3 +1,6 @@
+-- 설계 추출본이다. 앱은 이 파일을 실행하지 않는다.
+-- 기동 시 적용본은 src/main/resources/db/migration 이고, JDBC URL의 스키마만 바꾼다.
+-- 아래 USE member, CREATE DATABASE, member_query 는 이 추출본에만 있다.
 -- user-service schema extracted from docs/ReSpark.sql
 -- member 원장 10개, member_query.profile_card, terms_document 초기 데이터.
 -- 스키마 안팎 모두 외래키 없이 CHAR(36) UUID 값만 가리킨다.

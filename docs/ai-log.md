@@ -219,3 +219,14 @@
 - 시작 명령은 Gmail SMTP `smtp.gmail.com:587`과 STARTTLS다. Mailpit은 띄우지 않는다. README와 `docs/email-signup-api-examples.md`를 같은 순서로 맞췄다. 실제 주소, 앱 비밀번호, 인증번호, 증표는 문서와 예시에 넣지 않았다.
 - 이전 결과와 구분한다. 위 기록의 로컬 실메일은 Gmail 실발송 201, 외부 수신, 확인 200, 가입 201이다. 이번 문서·예시 수정에서는 실메일을 다시 보내지 않았다.
 - 이번 검증은 `./gradlew test` 42건 통과, 실패 0, 건너뜀 0이다. `git diff --check`는 통과했다. `standalone` 프로필 포트 18082의 `/v3/api-docs`에서 요청 예시 3개와 필수 약관 3건이 보였고 Swagger UI는 200이었다. 확인 후 그 앱은 종료했다.
+
+## 2026-12-01
+
+- 이슈 #12, 브랜치 `feature/12-localRunFlyway`, 기준 `origin/develop` `500893d`. #7·#10·#11과 통합 worktree, `feature/6-emailLogIn` 미커밋 변경은 그대로 두었다. 공유 Dev·Prod에는 배포하거나 SQL을 적용하지 않았다.
+- 기본 프로필은 `local`이다. DB 없는 테스트만 `standalone`이다. Flyway 11.14.1이 JDBC URL의 스키마에 V1~V3를 적용하고 Hibernate는 `validate`다. `baseline-on-migrate`는 꺼 두었다. `member_query`는 마이그레이션에 없다. 시작 스크립트 `scripts/run-signup-local.sh`는 제거했다.
+- `prod`는 데이터소스, JPA validate, Flyway를 켠다. `Deploy-Dev`는 Dev `user` 스키마 확인 전이라 주석이다. 주석 안 `docker run`과 활성 `Deploy-Prod`는 프로필, DB, Gmail SMTP, 회원 서비스 JWT를 컨테이너에 넣는다.
+- `./gradlew test` 42건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다.
+- 로컬 bootRun은 이미 떠 있던 MySQL 8.0.46의 빈 스키마 `member_run_check`다. 3306은 수신 중이 아니었고 `member-mysql`은 꺼져 있었다. 기존 `member` 회원 6건과 `member_query`는 바꾸지 않았다. 그 스키마에는 `flyway_schema_history`가 없다.
+- 첫 기동에서 V1~V3 적용, 약관 200 4건, Swagger `http://127.0.0.1:8080/swagger-ui.html` 200. 재시작 로그는 `Schema member_run_check is up to date`이고 이력 3건, 회원 0건이 유지됐다.
+- 같은 이미지 `user-service:local-run`의 dev 프로필은 이미 적용된 스키마에서 이력이 늘지 않았고 약관 200, Swagger 200이었다. prod 프로필은 빈 `member_run_prod`에 V1~V3를 적용하고 약관 200, Swagger와 api-docs는 404였다. 확인 후 그 컨테이너와 임시 네트워크는 제거했다. `user-signup-mysql`은 유지했다.
+- 실메일 발송, 인증 확인, 가입, 로그인 Bearer는 아직이다. 로그인은 develop에 없고 #7 변경은 이 브랜치에 넣지 않았다. Mac 실기동과 공유 Dev·Prod 배포는 하지 않았다.
