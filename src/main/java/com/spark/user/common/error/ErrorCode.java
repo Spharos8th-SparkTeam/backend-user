@@ -19,6 +19,19 @@ public enum ErrorCode {
     EMAIL_PURPOSE_NOT_SUPPORTED(400, 4012, "현재 이메일 인증은 회원가입만 지원합니다."),
     INVALID_SIGNUP_PASSWORD(400, 4013,
             "비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(! ~ - * ^) 중 3종류 이상이어야 합니다."),
+
+    // HTTP 401 (4100~4199)
+    INVALID_EMAIL_OR_PASSWORD(401, 4100, "이메일 또는 비밀번호가 올바르지 않습니다."),
+    MEMBER_SUSPENDED(401, 4101, "정지된 회원은 로그인할 수 없습니다."),
+    MEMBER_WITHDRAWN(401, 4102, "탈퇴한 회원은 로그인할 수 없습니다."),
+    LOGIN_REQUIRED(401, 4103, "로그인이 필요합니다."),
+    LOGIN_EXPIRED(401, 4104, "로그인이 만료되었습니다."),
+    LOGIN_TOKEN_INVALID(401, 4105, "로그인 정보를 확인해 주세요."),
+
+    // FIXME: 403 코드 대역이 정해지기 전의 임시 번호. 공유 명세에는 넣지 않는다. (#6)
+    OTHER_MEMBER_PROFILE(403, 4300, "다른 회원의 정보는 조회할 수 없습니다."),
+    ADMIN_AUTHORITY_UNCONFIRMED(403, 4301, "관리자 권한을 확인할 수 없습니다."),
+
     // FIXME: 409 코드 대역이 정해지기 전의 임시 번호 (#4)
     DUPLICATE_EMAIL(409, 4009, "이미 가입된 이메일입니다."),
     DUPLICATE_NICKNAME(409, 4010, "이미 사용 중인 닉네임입니다."),

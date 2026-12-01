@@ -1,5 +1,7 @@
 package com.spark.user.auth.service;
 
+import com.spark.user.auth.CurrentMember;
+import com.spark.user.auth.LoginAccessToken;
 import com.spark.user.auth.dto.request.AuthLoginRequestDto;
 import com.spark.user.auth.dto.request.AuthPasswordResetRequestDto;
 import com.spark.user.auth.dto.request.AuthPasswordUpdateRequestDto;
@@ -27,6 +29,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
@@ -35,6 +38,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -44,6 +48,10 @@ import java.util.function.Supplier;
 public class AuthService {
 
     private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
+
+    // 자격 증명이 없어도 해시 비교를 한 번 태운다. 저장하지 않는다.
+    private static final String UNMATCHED_PASSWORD_HASH =
+            "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
     private static final int SIGNUP_PASSWORD_MIN_LENGTH = 10;
 
@@ -61,6 +69,8 @@ public class AuthService {
     private final OneWayHasher oneWayHasher;
     private final SignupNicknameGenerator nicknameGenerator;
     private final ObjectProvider<PlatformTransactionManager> transactionManager;
+    private final ObjectProvider<LoginAccessToken> loginAccessToken;
+    private final CurrentMember currentMember;
 
     public AuthService(
             ObjectProvider<MemberRepository> memberRepository,
@@ -70,7 +80,9 @@ public class AuthService {
             TermsService termsService,
             OneWayHasher oneWayHasher,
             SignupNicknameGenerator nicknameGenerator,
-            ObjectProvider<PlatformTransactionManager> transactionManager) {
+            ObjectProvider<PlatformTransactionManager> transactionManager,
+            ObjectProvider<LoginAccessToken> loginAccessToken,
+            CurrentMember currentMember) {
         this.memberRepository = memberRepository;
         this.memberCredentialRepository = memberCredentialRepository;
         this.memberTermsAgreementRepository = memberTermsAgreementRepository;
@@ -79,6 +91,8 @@ public class AuthService {
         this.oneWayHasher = oneWayHasher;
         this.nicknameGenerator = nicknameGenerator;
         this.transactionManager = transactionManager;
+        this.loginAccessToken = loginAccessToken;
+        this.currentMember = currentMember;
     }
 
     public UserResponseDto signup(AuthSignupRequestDto request) {
@@ -129,6 +143,7 @@ public class AuthService {
             throw mapDuplicate(exception);
         }
         log.info("회원가입 완료. memberUuid={}", member.getMemberUuid());
+        // 가입 201은 계정만 반환한다. 토큰은 프론트가 로그인을 한 번 호출한 200의 Authorization에서 받는다.
         return toResponse(member);
     }
 
@@ -146,17 +161,50 @@ public class AuthService {
         return nickname != null && !nickname.isBlank() && nickname.length() <= SignupNicknameGenerator.MAX_LENGTH;
     }
 
-    // TODO: 로그인 구현
-    public UserResponseDto login(AuthLoginRequestDto request) {
-        return UserResponseDto.builder()
-                .userId(UUID.randomUUID())
-                .email(request.getEmail())
-                .status("ACTIVE")
-                .build();
+    @Transactional(readOnly = true)
+    public Member authenticateEmailLogin(AuthLoginRequestDto request) {
+        rejectPasswordOverBcryptLimit(request.getPassword());
+        String email = request.getEmail().trim();
+        Optional<Member> found = members().findByEmail(email);
+        Optional<MemberCredential> credential = found.flatMap(
+                member -> credentials().findById(member.getMemberUuid()));
+        String passwordHash = credential.map(MemberCredential::getPasswordHash).orElse(UNMATCHED_PASSWORD_HASH);
+        boolean passwordMatches = oneWayHasher.matches(request.getPassword(), passwordHash);
+        if (found.isEmpty() || credential.isEmpty() || !passwordMatches) {
+            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        }
+        Member member = found.get();
+        if (member.isSuspended()) {
+            throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
+        }
+        if (member.isWithdrawn()) {
+            throw new BusinessException(ErrorCode.MEMBER_WITHDRAWN);
+        }
+        if (!member.isActive()) {
+            throw new IllegalStateException("로그인할 수 없는 회원 상태입니다.");
+        }
+        return member;
     }
 
-    // TODO: 소셜 회원 가입 구현
+    // 발급기가 없으면 성공 프로필을 만들지 않는다. 토큰 원문은 응답 DTO와 로그에 넣지 않는다.
+    @Transactional(readOnly = true)
+    public IssuedLogin login(AuthLoginRequestDto request) {
+        Member member = authenticateEmailLogin(request);
+        LoginAccessToken accessToken = loginAccessToken.getIfAvailable();
+        if (accessToken == null) {
+            throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
+        }
+        String token = accessToken.issue(member.getMemberUuid());
+        if (token == null || token.isBlank()) {
+            throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
+        }
+        log.info("이메일 로그인 완료. memberUuid={}", member.getMemberUuid());
+        return new IssuedLogin(toResponse(member), token);
+    }
+
+    // TODO: 소셜 회원 가입 구현. 공급자 증표가 생기기 전에는 로그인 없이 열지 않는다.
     public UserResponseDto signupWithSocial(AuthSocialSignupRequestDto request) {
+        currentMember.requireMemberUuid();
         return UserResponseDto.builder()
                 .userId(UUID.randomUUID())
                 .email(request.getEmail())
@@ -166,8 +214,9 @@ public class AuthService {
                 .build();
     }
 
-    // TODO: 소셜 로그인 구현
+    // TODO: 소셜 로그인 구현. 공급자 증표가 생기기 전에는 로그인 없이 열지 않는다.
     public UserResponseDto loginWithSocial(AuthSocialLoginRequestDto request) {
+        currentMember.requireMemberUuid();
         return UserResponseDto.builder()
                 .userId(UUID.randomUUID())
                 .status("ACTIVE")
@@ -178,12 +227,14 @@ public class AuthService {
     public void logout() {
     }
 
-    // TODO: 비밀번호 재설정 구현
+    // TODO: 비밀번호 재설정 구현. 재설정 증표가 생기기 전에는 공개 범위를 열지 않는다.
     public void resetPassword(AuthPasswordResetRequestDto request) {
+        currentMember.requireMemberUuid();
     }
 
-    // TODO: 비밀번호 변경 구현
+    // TODO: 비밀번호 변경 구현. 변경 전에는 로그인만 확인한다.
     public void updatePassword(AuthPasswordUpdateRequestDto request) {
+        currentMember.requireMemberUuid();
     }
 
     // 72바이트 입력 한도를 초과하면 해싱 전에 요청 오류로 처리한다.
