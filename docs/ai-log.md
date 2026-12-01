@@ -219,3 +219,9 @@
 - 시작 명령은 Gmail SMTP `smtp.gmail.com:587`과 STARTTLS다. Mailpit은 띄우지 않는다. README와 `docs/email-signup-api-examples.md`를 같은 순서로 맞췄다. 실제 주소, 앱 비밀번호, 인증번호, 증표는 문서와 예시에 넣지 않았다.
 - 이전 결과와 구분한다. 위 기록의 로컬 실메일은 Gmail 실발송 201, 외부 수신, 확인 200, 가입 201이다. 이번 문서·예시 수정에서는 실메일을 다시 보내지 않았다.
 - 이번 검증은 `./gradlew test` 42건 통과, 실패 0, 건너뜀 0이다. `git diff --check`는 통과했다. `standalone` 프로필 포트 18082의 `/v3/api-docs`에서 요청 예시 3개와 필수 약관 3건이 보였고 Swagger UI는 200이었다. 확인 후 그 앱은 종료했다.
+
+## 2026-12-01
+
+- 이슈 #8, 브랜치 feature/8-profileUpdate. origin/develop(500893d) worktree. #7은 합치지 않았다. 원본 feature/6-emailLogIn의 개인 룰·bin 변경은 그대로 두었다.
+- PATCH /api/v1/users/{userId}가 nickname, profileImageKey, preferredLanguage를 DB에 저장한다. null 필드는 유지한다. GET은 저장 프로필을 반환한다. 닉네임 중복은 409/4010이다. JWT 본인 확인·미인증·타인 수정은 #7 머지 후 연결한다.
+- ./gradlew test 48건 통과, 실패 0. ./gradlew localMysqlTest ProfileUpdateLocalMysqlTest 3건 통과, 실패 0. 대상은 로컬 테스트 MySQL 127.0.0.1:13306이다. 신규 가입·Gmail·배포는 하지 않았다.

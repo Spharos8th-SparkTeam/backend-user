@@ -28,13 +28,19 @@ public class UserController {
     private final UserService userService;
 
     @GetMapping("/{userId}")
-    @Operation(summary = "회원 조회", description = "데이터는 조회하지 않는다. userId는 회원 UUID다.")
+    @Operation(
+            summary = "회원 조회",
+            description = "저장된 회원 프로필을 반환한다. userId는 회원 UUID다. "
+                    + "JWT 본인 확인은 로그인(#7) 머지 후 연결한다.")
     public UserResponseDto getUser(@PathVariable UUID userId) {
         return userService.getUser(userId);
     }
 
     @PatchMapping("/{userId}")
-    @Operation(summary = "회원 수정", description = "데이터는 저장하지 않는다.")
+    @Operation(
+            summary = "회원 수정",
+            description = "nickname, profileImageKey, preferredLanguage를 선택적으로 저장한다. "
+                    + "요청에 없는 필드는 유지한다. JWT 본인 확인은 로그인(#7) 머지 후 연결한다.")
     public UserResponseDto updateUser(
             @PathVariable UUID userId,
             @Valid @RequestBody UserUpdateRequestDto request) {
