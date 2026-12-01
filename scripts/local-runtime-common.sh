@@ -81,18 +81,14 @@ die() {
     exit 1
 }
 
-# 실패 상태를 if로 돌려준다. macOS 기본 bash 3.2는 함수 안의 실패를 if 밖에서도 스크립트 종료로 본다.
+# macOS 기본 bash 3.2는 set -e 아래 함수에서 `command docker` / `return 1` 조합이
+# if docker_cli ... 호출이어도 스크립트를 종료한다. 마지막 명령을 docker로 두어 상태만 넘긴다.
 docker_cli() {
     if [[ "$RUNTIME_OS" == "windows" ]]; then
-        if MSYS_NO_PATHCONV=1 command docker "$@"; then
-            return 0
-        fi
-        return 1
+        MSYS_NO_PATHCONV=1 docker "$@"
+    else
+        docker "$@"
     fi
-    if command docker "$@"; then
-        return 0
-    fi
-    return 1
 }
 
 # Windows Docker Desktop은 C:/ 경로가 필요하다. macOS와 Linux는 그 환경의 경로를 그대로 쓴다.
