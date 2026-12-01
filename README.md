@@ -108,6 +108,72 @@ bash scripts/run-signup-local.sh
 - API 주소를 환경변수로 받는 프론트는 그 값을 출력된 백엔드 기본 URL로 둔다. Next.js에서 브라우저에 노출하는 값은 `NEXT_PUBLIC_`으로 시작한다. 예: `NEXT_PUBLIC_API_URL=http://127.0.0.1:18080`. 이 값은 개발 서버를 다시 실행해야 반영된다.
 - 개발 서버 프록시를 쓰는 프론트는 프록시 대상을 같은 URL로 둔다. Next.js rewrite의 destination, Vite `server.proxy`의 target이 `http://127.0.0.1:18080`이어야 한다. 주소를 바꾼 뒤 프론트 개발 서버를 다시 실행한다.
 
+### 팀원 수동 테스트 (PR #10 프로필 수정)
+
+이 절은 `feature/8-profileUpdate`(PR #10) HEAD만으로 따라 하는 절차다. 현재 PR에는 JWT 본인 확인(`CurrentMember.requireOwnUser`)이 **없다**. 저장·조회만 확인한다. 미인증 `401`·타인 `403`은 아래 **#7 반영 뒤** 절에서만 실행한다.
+
+#### 공통 준비
+
+| 항목 | 값 |
+|---|---|
+| 브랜치 | `feature/8-profileUpdate` |
+| 시작 명령 | `bash scripts/run-signup-local.sh` |
+| Docker | Desktop 켠 뒤 스크립트가 `user-signup-mysql` 준비 |
+| 앱 | `http://127.0.0.1:18080` |
+| Swagger | `http://127.0.0.1:18080/swagger-ui.html` |
+| Workbench 호스트·포트·스키마 | `127.0.0.1` / `13306` / `member` |
+
+팀 수동 기동의 `member-mysql`(`3306`)과 구분해 `13306`을 쓴다. 이 브랜치에는 `run-login-local.sh`가 없다.
+
+#### 현재 PR에서 실행 가능 (저장·조회)
+
+기존 테스트 회원이 있으면 그 `member_uuid`를 `userId`로 쓴다. 없으면 먼저 [Swagger 가입 가이드](docs/email-signup-api-examples.md)로 가입 `201`을 만들고 응답의 `userId`를 쓴다.
+
+경로:
+
+- `PATCH /api/v1/users/{userId}`
+- `GET /api/v1/users/{userId}`
+
+복붙용 JSON (가짜 값):
+
+```json
+{
+  "nickname": "manualNick01",
+  "profileImageKey": "profiles/example-key.png",
+  "preferredLanguage": "en"
+}
+```
+
+클릭 순서:
+
+1. Git Bash에서 `bash scripts/run-signup-local.sh`를 실행한다. 신규 가입이 필요하면 터미널에 발신 Gmail·앱 비밀번호를 직접 입력한다.
+2. Swagger → 태그 **회원** → `PATCH /api/v1/users/{userId}` → **Try it out**.
+3. Path `userId`에 회원 UUID를 넣고, Request body에 위 JSON을 붙인다. 일부만 바꾸려면 다른 필드를 빼도 된다(요청에 없는 필드는 유지).
+4. **Execute**. 기대: HTTP `200`. 응답의 `nickname`·`profileImageKey`·`preferredLanguage`가 요청과 같다.
+5. 같은 태그에서 `GET /api/v1/users/{userId}` → **Try it out** → 같은 `userId` → **Execute**. 기대: `200`, PATCH에서 바꾼 값이 그대로다.
+6. MySQL Workbench에서 연결: Host `127.0.0.1`, Port `13306`, Default Schema `member`.
+7. 테이블 `member`에서 `member_uuid`가 그 UUID인 행을 연다. `nickname`, `profile_image_key`, `preferred_language`가 GET 응답과 같은지 확인한다.
+
+#### #7 머지·동기화 뒤에 실행 (JWT 본인 확인)
+
+현재 PR HEAD의 `UserService.getUser` / `updateUser`에는 `requireOwnUser`가 없다. 로컬 통합본(`user-repo-wt-cross-verify`)에만 `#7`의 `CurrentMember.requireOwnUser`와 프로필 저장이 함께 있다. **이 PR로 인가 코드를 옮기지 않는다.**
+
+`#7`이 반영된 뒤(또는 로그인 브랜치를 합친 뒤)에만 아래를 한다.
+
+1. 로그인 스크립트가 있는 트리에서 `bash scripts/run-login-local.sh --login-only`로 띄운다.
+2. `POST /api/v1/auth/login` `200` → Response headers의 Bearer에서 토큰 문자열만 복사 → Swagger **Authorize**(Bearer 없이) → Path `userId`는 로그인 본문 UUID.
+3. 본인 `PATCH` `200` → 본인 `GET` `200` → Workbench `member.member`에서 같은 `member_uuid` 값 유지 확인.
+4. Authorize 없이 `PATCH`/`GET`. 기대: `401`. DB 값은 바뀌지 않는다.
+5. 다른 회원 UUID로 `PATCH`/`GET`. 기대: `403`. 대상 행의 닉네임·이미지키·언어는 그대로다.
+
+#### 실제 통과 기록
+
+| 구분 | 상태 |
+|---|---|
+| PR 단독 (`084a5ec`) | PATCH·GET·DB 일치는 단위·`localMysqlTest`로 확인. Swagger 수동은 팀원이 위 순서로 재현 |
+| 로컬 통합본 | JWT 본인 PATCH/GET·401·403은 통합 worktree에서 확인. 현재 PR HEAD에는 인가 없음 |
+| 아직 미검증 | 이 PR HEAD만으로의 미인증·타인 거절 |
+
 ### 수동 실행 (참고)
 
 아래는 스크립트 없이 직접 띄울 때의 참고다. 위 한 줄 명령과 컨테이너, 포트가 다르다. `.git`이 있는 저장소에서 수동 실행할 때 브랜치를 확인한다.
