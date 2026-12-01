@@ -23,3 +23,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local signup script state. Not a Dev or Prod secret.
+scripts/.local/

@@ -11,6 +11,9 @@ import com.spark.user.auth.service.AuthService;
 import com.spark.user.auth.service.IssuedLogin;
 import com.spark.user.user.dto.response.UserResponseDto;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -37,11 +40,42 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(
             summary = "회원 가입",
-            description = "verificationToken으로 이메일, SIGNUP 용도, 만료, 미사용, 증표 일치를 확인한 뒤 "
+            description = "확인 200의 verificationToken으로 이메일, SIGNUP 용도, 만료, 미사용, 증표 일치를 확인한 뒤 "
                     + "회원, 비밀번호 해시, 약관 동의와 증표 소비를 한 트랜잭션으로 저장한다. "
-                    + "증표가 없으면 저장하지 않는다. UTF-8 72바이트를 넘는 비밀번호는 해시하기 전에 거절한다. "
-                    + "비밀번호와 증표 원문은 응답에 포함하지 않는다.")
-    public UserResponseDto signup(@Valid @RequestBody AuthSignupRequestDto request) {
+                    + "발송 201의 응답에는 증표가 없고, 증표가 없으면 저장하지 않는다. "
+                    + "요청 이메일은 발송 때 저장한 주소와 같아야 하고, 회원 저장과 중복 검사는 그 주소를 쓴다. "
+                    + "닉네임은 요청에 받지 않고 서버가 만들어 저장한 값을 응답한다. "
+                    + "가입 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(! ~ - * ^) 중 "
+                    + "3종류 이상이어야 하고, UTF-8 72바이트를 넘으면 해시하기 전에 거절한다. "
+                    + "비밀번호와 증표 원문은 응답에 포함하지 않는다. "
+                    + "요청 예시의 agreements는 member-schema.sql 시드 필수 약관 SERVICE, PRIVACY, PAYMENT다. "
+                    + "약관 데이터가 다른 환경에서는 GET /api/v1/terms 응답의 필수 termsId를 쓴다. "
+                    + "필수 약관 검증은 그대로다.")
+    public UserResponseDto signup(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = AuthSignupRequestDto.class),
+                            examples = @ExampleObject(
+                                    name = "3. 최종 가입",
+                                    summary = "3. 최종 가입",
+                                    description = "email, 테스트 비밀번호, preferredLanguage, 필수 약관 3건은 예시를 유지한다. "
+                                            + "verificationToken만 확인 200에서 받은 값으로 바꾼다. "
+                                            + "nickname은 넣지 않는다. "
+                                            + "agreements는 member-schema.sql 시드의 SERVICE, PRIVACY, PAYMENT다. "
+                                            + "약관 데이터가 다른 환경에서는 GET /api/v1/terms 응답에서 "
+                                            + "required가 true인 termsId를 쓴다.",
+                                    value = "{\"email\":\"user@example.com\","
+                                            + "\"verificationToken\":\"example-verification-token\","
+                                            + "\"password\":\"Password123!\","
+                                            + "\"preferredLanguage\":\"ko\","
+                                            + "\"agreements\":["
+                                            + "{\"termsId\":\"a1000001-0000-4000-8000-000000000001\",\"agreed\":true},"
+                                            + "{\"termsId\":\"a1000001-0000-4000-8000-000000000002\",\"agreed\":true},"
+                                            + "{\"termsId\":\"a1000001-0000-4000-8000-000000000003\",\"agreed\":true}"
+                                            + "]}")))
+            @Valid @RequestBody AuthSignupRequestDto request) {
         return authService.signup(request);
     }
 

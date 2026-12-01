@@ -28,21 +28,21 @@ public class AuthSignupRequestDto {
     private String email;
 
     @Schema(
-            description = "SIGNUP 인증 확인에서 받은 일회용 증표. 없거나 최신 챌린지와 다르면 가입하지 않는다.",
+            description = "SIGNUP 인증 확인 200에서 받은 일회용 증표. 발송 201에는 없다. "
+                    + "없거나 최신 챌린지와 다르면 가입하지 않는다.",
             requiredMode = Schema.RequiredMode.REQUIRED,
             example = "example-verification-token")
     private String verificationToken;
 
     @NotBlank
-    @Size(max = 30)
-    private String nickname;
-
-    @NotBlank
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Schema(
-            description = "비밀번호. UTF-8 기준 72바이트를 넘으면 거절한다. "
-                    + "글자 수와 문자 조합 규칙은 아직 정하지 않았다. 응답에 포함하지 않는다.",
-            accessMode = Schema.AccessMode.WRITE_ONLY)
+            description = "신규 이메일 가입 비밀번호. 10~20자이며 숫자, 영문 대문자, 영문 소문자, "
+                    + "특수문자(! ~ - * ^) 중 3종류 이상이어야 한다. "
+                    + "UTF-8 기준 72바이트를 넘으면 거절한다. 응답에 포함하지 않는다. "
+                    + "로그인, 비밀번호 변경, 재설정에는 이 규칙을 적용하지 않는다.",
+            accessMode = Schema.AccessMode.WRITE_ONLY,
+            example = "Password123!")
     private String password;
 
     @NotBlank

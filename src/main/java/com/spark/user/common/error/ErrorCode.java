@@ -17,6 +17,8 @@ public enum ErrorCode {
     VERIFICATION_NOT_FOUND(400, 4008, "이메일 인증 정보를 찾을 수 없습니다."),
     PASSWORD_TOO_LONG(400, 4011, "비밀번호는 72바이트를 넘을 수 없습니다."),
     EMAIL_PURPOSE_NOT_SUPPORTED(400, 4012, "현재 이메일 인증은 회원가입만 지원합니다."),
+    INVALID_SIGNUP_PASSWORD(400, 4013,
+            "비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(! ~ - * ^) 중 3종류 이상이어야 합니다."),
 
     // HTTP 401 (4100~4199)
     INVALID_EMAIL_OR_PASSWORD(401, 4100, "이메일 또는 비밀번호가 올바르지 않습니다."),

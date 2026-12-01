@@ -16,6 +16,7 @@ import com.spark.user.terms.service.TermsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -175,6 +176,8 @@ class AuthServiceLoginTest {
                 mock(EmailVerificationService.class),
                 mock(TermsService.class),
                 hasher,
+                new SignupNicknameGenerator(() -> "freshname01"),
+                providerOf((PlatformTransactionManager) null),
                 providerOf(tokens),
                 new CurrentMember());
     }

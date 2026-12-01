@@ -178,7 +178,6 @@ class RequestDtoBindingTest {
                 {
                   "email": "user@example.com",
                   "verificationToken": "example-verification-token",
-                  "nickname": "respark",
                   "password": "Password123!",
                   "preferredLanguage": "ko",
                   "agreements": %s
