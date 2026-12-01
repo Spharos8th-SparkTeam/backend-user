@@ -66,7 +66,9 @@ Windows Git Bash에서 실행한다. ZIP으로 받아 풀었다면 `.git`이 없
 
 ### 한 줄로 로컬 가입 테스트
 
-Git Bash에서 Docker Desktop을 켠 뒤 저장소 루트에서 한 줄만 실행한다.
+가입 PR의 최신 브랜치 ZIP을 풀고 Docker Desktop을 켠다. Git Bash에서 저장소 루트를 열어 아래 명령을 실행한다.
+
+실행 전에 팀에서 안내받은 시연용 Gmail 발신 주소와 **해당 계정의 Google 앱 비밀번호**를 준비한다. 직접 발급하는 경우 [Google 계정에서 2단계 인증을 켠 뒤 앱 비밀번호를 생성한다](https://support.google.com/accounts/answer/185833?hl=ko). 터미널의 `발신 Gmail 주소`와 `Gmail 앱 비밀번호`에 각각 입력한다. 앱 비밀번호 입력은 화면에 표시되지 않는다.
 
 ```bash
 bash scripts/run-signup-local.sh
@@ -77,13 +79,14 @@ bash scripts/run-signup-local.sh
 - 백엔드 기본 URL: `http://127.0.0.1:18080`
 - Swagger URL: `http://127.0.0.1:18080/swagger-ui.html`
 
-Swagger 요청 순서는 `1. 인증번호 발송`, `2. 인증번호 확인`, `3. 최종 가입`이다. 같은 순서는 [docs/email-signup-api-examples.md](docs/email-signup-api-examples.md)에 있다. 기본 예시는 `1. 인증번호 발송`이고 `email`, `purpose: SIGNUP`만 보낸다. 인증번호는 그 주소의 실제 이메일함에서 확인하고, `2. 인증번호 확인`의 `verificationCode`만 받은 6자리로 바꾼다. `3. 최종 가입`은 같은 예시 주소, 테스트 비밀번호, `preferredLanguage: ko`, 시드 필수 약관 3건이 채워져 있다. `verificationToken`만 확인 200의 값으로 바꾼다. 앱이 준비됐는지는 `GET /api/v1/terms`가 `200`이고 약관이 4건인지로 본다. 약관 데이터가 다른 환경에서만 그 응답의 필수 `termsId`를 가입 예시에 넣는다. 실제 주소, 앱 비밀번호, 인증번호, 증표는 문서와 Swagger 예시에 적지 않는다.
+`GET /api/v1/terms`의 실제 응답이 `200`이고 약관이 4건이면 로컬 DB 연결을 확인한 것이다. 이어서 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송 → 확인 → 최종 가입 순서로 진행한다. **세 요청의 `email`을 모두 같은 실제 수신 주소로 바꾼다.** 확인에는 받은 6자리 번호를, 최종 가입에는 확인 `200`의 `verificationToken`을 넣는다. 기본 시드의 필수 약관 ID 3개는 가입 예시에 들어 있다. 다른 약관 데이터가 적용된 환경에서는 약관 조회 응답의 필수 ID를 사용한다.
 
 준비물:
 
 - Git Bash
 - 켜져 있는 Docker Desktop
 - Java 17 이상
+- 시연용 Gmail 발신 주소와 Google 앱 비밀번호
 - 이 폴더의 Gradle Wrapper(`gradlew`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties`)
 - `docs/sql/member-schema.sql`, `docs/sql/email-verification-limit.sql`
 
@@ -177,7 +180,7 @@ docker exec -i member-mysql mysql -uroot -p"$DB_PASSWORD" member < docs/sql/emai
 
 ### local 프로필
 
-`DB_PASSWORD`가 없으면 기동하지 않는다. 수동 실행도 시작 명령과 같이 Gmail SMTP를 쓴다. `MAIL_USERNAME`은 발신 Gmail 주소, `MAIL_PASSWORD`는 그 계정의 앱 비밀번호, `MAIL_FROM`은 발신 주소와 같다. `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 앱 비밀번호는 아래 예시 자리에 직접 적지 않고, 실행 중인 셸에서만 넣는다. Dev SMTP 값과 Config Client는 아직 없다.
+`DB_PASSWORD`가 없으면 기동하지 않는다. 수동 실행도 시작 명령과 같이 Gmail SMTP를 쓴다. `MAIL_USERNAME`은 발신 Gmail 주소, `MAIL_PASSWORD`는 그 계정의 앱 비밀번호, `MAIL_FROM`은 발신 주소와 같다. `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 앱 비밀번호는 아래 명령의 숨김 입력창에 넣는다. Dev SMTP 값과 Config Client는 아직 없다.
 
 ```bash
 export DB_URL='jdbc:mysql://127.0.0.1:3306/member'
@@ -186,7 +189,9 @@ export DB_PASSWORD='로컬_비밀번호'
 export MAIL_HOST='smtp.gmail.com'
 export MAIL_PORT='587'
 export MAIL_USERNAME='발신_Gmail_주소'
-export MAIL_PASSWORD='앱_비밀번호'
+read -r -s -p 'Gmail 앱 비밀번호: ' MAIL_PASSWORD
+printf '\n'
+export MAIL_PASSWORD="${MAIL_PASSWORD//[[:space:]]/}"
 export MAIL_FROM="$MAIL_USERNAME"
 export MAIL_SMTP_STARTTLS='true'
 export SERVER_PORT='8080'

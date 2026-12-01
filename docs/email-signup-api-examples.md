@@ -22,11 +22,11 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 
 ## Swagger에서 가입하는 순서
 
-로컬에서 바로 보려면 README의 `bash scripts/run-signup-local.sh`를 실행한다. 준비되면 스크립트가 백엔드 기본 URL과 Swagger URL을 출력한다. 아래 화면은 그 Swagger URL로 연다. 인증 메일은 Gmail SMTP `smtp.gmail.com:587`로 발송 요청에 입력한 주소의 실제 이메일함에 도착한다. 발신 주소와 앱 비밀번호는 터미널 입력 또는 실행 중인 셸에만 두고, 이 문서와 Swagger 예시에 적지 않는다.
+[README의 로컬 실행 방법](../README.md#한-줄로-로컬-가입-테스트)에 따라 시연용 Gmail 발신 주소와 Google 앱 비밀번호를 준비하고 `bash scripts/run-signup-local.sh`를 실행한다. 준비되면 스크립트가 백엔드 기본 URL과 Swagger URL을 출력한다. 아래 화면은 그 Swagger URL로 연다. 인증 메일은 Gmail SMTP `smtp.gmail.com:587`로 발송 요청에 입력한 주소의 실제 이메일함에 도착한다. 발신 주소와 앱 비밀번호는 터미널 입력 또는 실행 중인 셸에만 두고, 이 문서와 Swagger 예시에 적지 않는다.
 
 수동으로 `local` 프로필을 띄운 경우의 기본 화면은 Swagger `http://127.0.0.1:8080/swagger-ui.html`이다. 이때도 인증번호는 발송 요청에 입력한 주소의 실제 이메일함에서 확인한다.
 
-요청 순서는 `1. 인증번호 발송`, `2. 인증번호 확인`, `3. 최종 가입`이다. 이메일 인증의 기본 예시는 `1. 인증번호 발송`이다. 두 예시 모두 `email`은 `user@example.com`, `purpose`는 `SIGNUP`이다. 이 주소는 예시 값이다. 실제 수신 주소, 받은 인증번호, 확인 200의 증표는 예시에 남기지 않고 그 호출에서만 바꾼다.
+요청 순서는 `1. 인증번호 발송`, `2. 인증번호 확인`, `3. 최종 가입`이다. 이메일 인증의 기본 예시는 `1. 인증번호 발송`이다. 두 예시 모두 `email`은 `user@example.com`, `purpose`는 `SIGNUP`이다. `user@example.com`은 예시 값이다. 발송·확인·최종 가입 세 요청의 `email`을 모두 인증 메일을 받을 동일한 주소로 바꾼다.
 
 앱이 떠 있는지는 `GET /api/v1/terms`로 본다. 기대 상태는 `200`이고, `docs/sql/member-schema.sql` 시드면 약관 4건이다. 가입 예시의 필수 약관 3개는 그 시드의 SERVICE, PRIVACY, PAYMENT다. 약관 데이터가 다른 환경에서만, Server response에서 `required`가 `true`인 `termsId`로 가입 예시의 `agreements`를 바꾼다. 가입 서비스의 필수 약관 검증은 그대로다.
 
@@ -34,7 +34,7 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 
 2. 같은 URL에서 예시 `2. 인증번호 확인`을 고른다. 같은 `email`, `SIGNUP`을 유지하고, `verificationCode`만 이메일함에서 받은 6자리로 바꾼 뒤 보낸다. 기대 상태는 `200`이다. Server response의 `verificationToken`만 복사한다. 발송 `201`에는 이 필드가 없다.
 
-3. `POST /api/v1/auth/signup`에서 예시 `3. 최종 가입`을 고른다. `email`은 발송·확인과 같은 예시 주소다. 테스트 비밀번호와 `preferredLanguage: ko`, 필수 약관 3건은 예시에 들어 있다. `verificationToken`만 2번 응답 값으로 바꾼다. `nickname`은 넣지 않는다. 기대 상태는 `201`이다. Server response의 `nickname`이 서버가 만든 값이다. 비밀번호와 증표는 응답에 없다.
+3. `POST /api/v1/auth/signup`에서 예시 `3. 최종 가입`을 고른다. `email`은 발송·확인에 사용한 실제 수신 주소로 바꾼다. 테스트 비밀번호와 `preferredLanguage: ko`, 필수 약관 3건은 예시에 들어 있다. `verificationToken`은 2번의 확인 `200` 응답 값으로 바꾼다. `nickname`은 넣지 않는다. 기대 상태는 `201`이다. Server response의 `nickname`이 서버가 만든 값이다. 비밀번호와 증표는 응답에 없다.
 
 `429`도 성공 본문이 아니다. `timestamp`, `status`, `code`, `message` 오류 형식이다.
 
