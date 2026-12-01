@@ -110,7 +110,7 @@ launch_local_app() {
         mail_starttls="${MAIL_SMTP_STARTTLS:-}"
     fi
     # 발급자, 대상, TTL, 키는 이 자식 프로세스에만 넘긴다. 화면과 로그에는 남기지 않는다.
-    env \
+    log_command env \
         MSYS_NO_PATHCONV=1 \
         MSYS2_ARG_CONV_EXCL='*' \
         DB_URL="jdbc:mysql://127.0.0.1:${MYSQL_PORT}/member" \
@@ -134,9 +134,7 @@ launch_local_app() {
         JWT_AUDIENCE="respark-local" \
         JWT_ACCESS_TOKEN_TTL="PT30M" \
         bash "$ROOT/gradlew" --no-daemon --console=plain bootRun \
-            --args="--spring.profiles.active=local --server.address=127.0.0.1" \
-        >"$LOG_FILE" 2>&1 &
-    APP_PID="$!"
+            --args="--spring.profiles.active=local --server.address=127.0.0.1"
     private_key=""
     public_key=""
     mail_password=""

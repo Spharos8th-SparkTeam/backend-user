@@ -44,17 +44,22 @@ public class LoginSecurityConfig {
     }
 
     // 승인된 공개 경로는 이 매처에 넣지 않는다. /api/v1/auth/** 전체를 열지 않기 위해서다.
+    // GET만 두면 같은 핸들러의 HEAD가 Bearer 필터를 건너뛴다.
     private static RequestMatcher protectedApi() {
         PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
         return new OrRequestMatcher(
                 paths.matcher(HttpMethod.GET, "/api/v1/users/*"),
+                paths.matcher(HttpMethod.HEAD, "/api/v1/users/*"),
                 paths.matcher(HttpMethod.PATCH, "/api/v1/users/*"),
                 paths.matcher(HttpMethod.DELETE, "/api/v1/users/*"),
                 paths.matcher(HttpMethod.GET, "/api/v1/users/*/address"),
+                paths.matcher(HttpMethod.HEAD, "/api/v1/users/*/address"),
                 paths.matcher(HttpMethod.POST, "/api/v1/users/*/address"),
                 paths.matcher(HttpMethod.GET, "/api/v1/users/*/account"),
+                paths.matcher(HttpMethod.HEAD, "/api/v1/users/*/account"),
                 paths.matcher(HttpMethod.POST, "/api/v1/users/*/account"),
                 paths.matcher(HttpMethod.GET, "/api/v1/admin/*"),
+                paths.matcher(HttpMethod.HEAD, "/api/v1/admin/*"),
                 paths.matcher(HttpMethod.POST, "/api/v1/auth/social/signup"),
                 paths.matcher(HttpMethod.POST, "/api/v1/auth/social/login"),
                 paths.matcher(HttpMethod.POST, "/api/v1/auth/password/reset"),

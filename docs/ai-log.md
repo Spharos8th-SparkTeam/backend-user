@@ -295,3 +295,13 @@
 - Swagger에 HTTP Bearer `bearerAuth`를 넣었다. Authorize에는 토큰 문자열만 넣는다. 가입 201은 계정 생성이고 토큰은 로그인 200에서 받는다.
 - `bash -n`과 `git diff --check`는 통과했다. `./gradlew test` 61건 통과, 실패 0, 건너뜀 0. `./gradlew localMysqlTest` 36건 통과, 실패 0, 건너뜀 0. 대상은 로컬 테스트 MySQL `127.0.0.1:13306`이고 기존 회원 2건과 약관 4건은 유지됐다.
 - `.git`이 없고 경로에 공백이 있는 복사본에서 `bash scripts/run-login-local.sh --login-only`를 실행했다. 앱 `127.0.0.1:18080`, MySQL `127.0.0.1:13306`만 열렸다. 기존 로컬 회원으로 로그인 200과 Bearer, 본인 조회 200, 토큰 없음 401/4103, 타인 UUID 403/4300을 확인했다. 계정, 인증번호, 토큰 값은 기록하지 않았다. Gmail 실발송은 하지 않았다. 포트 사용 중 분기는 실행하지 않았다.
+
+## 2026-12-01
+
+- 이슈 #6, PR #7, 브랜치 `feature/6-emailLogIn`. 원격 HEAD `543821c`와 같았다. 로컬 개인 룰, 교차검증 기록, 통합 worktree는 커밋하지 않았다. #10·#11과 다른 레포는 수정하지 않았다.
+- 앱 출력은 boot.log에 쓰기 전에 `BEGIN`부터 대응 `END`까지 제거한다. 여러 줄 PEM, 리터럴 `\n` PEM, END 전 중단은 가짜 키로 확인했고 정상 로그는 남았다. 실제 키는 쓰지 않았다.
+- `.env.example`의 JWT 키 값은 비웠다. PEM 형식은 주석에 두었다. 키 없는 기동은 가입 공개 경로가 열리고 보호 GET·HEAD가 401임을 테스트로 확인했다.
+- 보호된 GET의 HEAD를 같은 인증 체인에 넣었다. 본인 토큰의 GET·HEAD는 200, 토큰 없는 HEAD는 401이다. 공개 약관 HEAD와 가입 경로는 유지했다.
+- 가입 201 다음 프론트가 로그인을 한 번 호출하고, 토큰은 로그인 200의 `Authorization`이다. 가입 토큰 발급은 추가하지 않았다.
+- 정지·탈퇴는 새 로그인만 401/4101·4102로 거절한다. 기존 토큰의 본인 조회는 회원 행이 있으면 상태를 다시 보지 않는다. 이번 코드에서 확정하지 않았다.
+- `bash -n`과 `git diff --check`는 통과했다. `EmailLoginAccessTest` 5건, `EmailLoginNotConnectedTest` 3건 통과. `./gradlew test` 62건 통과, 실패 0, 건너뜀 0. Gmail 실발송, Gateway, 프론트, 배포는 다시 하지 않았다.

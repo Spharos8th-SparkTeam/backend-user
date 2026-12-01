@@ -31,6 +31,8 @@ local_runtime_init() {
     LOG_FILE="${LOCAL_DIR}/boot.log"
     APP_PID=""
     TAIL_PID=""
+    LOG_FILTER_PID=""
+    LOG_FIFO=""
     STOPPING="0"
     PASS=""
     KEY_TEMP_FILES=()
@@ -59,18 +61,95 @@ wipe_local_secrets() {
     fi
 }
 
+# BEGIN부터 대응 END까지는 기록하지 않는다. END가 없으면 그 구간은 버린다.
+# 한 줄의 \n PEM도 같은 범위다. 정상 줄은 그대로 둔다.
+redact_pem_stream() {
+    local line kind="" marker rest end_marker out
+    while IFS= read -r line || [[ -n "${line:-}" ]]; do
+        line="${line//$'\r'/}"
+        if [[ -n "$kind" ]]; then
+            end_marker="-----END ${kind}-----"
+            if [[ "$line" != *"$end_marker"* ]]; then
+                continue
+            fi
+            line="${line#*"$end_marker"}"
+            kind=""
+        fi
+        out=""
+        while [[ "$line" =~ -----BEGIN[[:space:]]([A-Z ]*KEY)----- ]]; do
+            marker="${BASH_REMATCH[0]}"
+            kind="${BASH_REMATCH[1]}"
+            out+="${line%%"$marker"*}"
+            rest="${line#*"$marker"}"
+            end_marker="-----END ${kind}-----"
+            if [[ "$rest" == *"$end_marker"* ]]; then
+                line="${rest#*"$end_marker"}"
+                kind=""
+                continue
+            fi
+            if [[ -n "$out" ]]; then
+                printf '%s\n' "$out"
+            fi
+            line=""
+            break
+        done
+        if [[ -z "$kind" ]]; then
+            out+="$line"
+            printf '%s\n' "$out"
+        fi
+    done
+}
+
 scrub_boot_log() {
     local tmp
     if [[ ! -f "${LOG_FILE:-}" ]]; then
         return
     fi
-    if ! grep -q -E "BEGIN [A-Z ]*KEY|JWT_PRIVATE_KEY|JWT_PUBLIC_KEY" "$LOG_FILE"; then
+    if ! grep -q -E -e "-----BEGIN [A-Z ]*KEY-----" "$LOG_FILE"; then
         return
     fi
     tmp="$(mktemp)"
-    grep -v -E "BEGIN [A-Z ]*KEY|END [A-Z ]*KEY|JWT_PRIVATE_KEY|JWT_PUBLIC_KEY" "$LOG_FILE" > "$tmp" || true
+    redact_pem_stream < "$LOG_FILE" > "$tmp" || true
     cat "$tmp" > "$LOG_FILE"
     rm -f "$tmp"
+}
+
+# 앱 출력을 파일에 쓰기 전에 걸러 둔다. tail과 실패 출력은 그 파일만 본다.
+log_command() {
+    mkdir -p "$LOCAL_DIR"
+    : > "$LOG_FILE"
+    LOG_FIFO="${LOCAL_DIR}/boot.fifo"
+    rm -f "$LOG_FIFO"
+    mkfifo "$LOG_FIFO"
+    redact_pem_stream < "$LOG_FIFO" >> "$LOG_FILE" &
+    LOG_FILTER_PID=$!
+    "$@" >"$LOG_FIFO" 2>&1 &
+    APP_PID=$!
+}
+
+finish_failed_app_log() {
+    local i
+    if [[ -n "${APP_PID:-}" ]]; then
+        wait "$APP_PID" >/dev/null 2>&1 || true
+    fi
+    # 자식이 파이프를 잡고 있으면 필터는 EOF를 받지 못한다. 키 구간은 아직 파일에 없다.
+    if [[ -n "${LOG_FILTER_PID:-}" ]]; then
+        for i in 1 2 3 4 5; do
+            if ! kill -0 "$LOG_FILTER_PID" >/dev/null 2>&1; then
+                break
+            fi
+            sleep 0.1
+        done
+        if kill -0 "$LOG_FILTER_PID" >/dev/null 2>&1; then
+            kill "$LOG_FILTER_PID" >/dev/null 2>&1 || true
+        fi
+        wait "$LOG_FILTER_PID" >/dev/null 2>&1 || true
+        LOG_FILTER_PID=""
+    fi
+    if [[ -n "${LOG_FIFO:-}" ]]; then
+        rm -f "$LOG_FIFO"
+        LOG_FIFO=""
+    fi
 }
 
 on_exit() {
@@ -90,6 +169,15 @@ on_exit() {
             kill "$APP_PID" >/dev/null 2>&1 || true
         fi
         wait "$APP_PID" >/dev/null 2>&1 || true
+    fi
+    if [[ -n "${LOG_FILTER_PID:-}" ]]; then
+        kill "$LOG_FILTER_PID" >/dev/null 2>&1 || true
+        wait "$LOG_FILTER_PID" >/dev/null 2>&1 || true
+        LOG_FILTER_PID=""
+    fi
+    if [[ -n "${LOG_FIFO:-}" ]]; then
+        rm -f "$LOG_FIFO"
+        LOG_FIFO=""
     fi
     if docker_cli container inspect "$MYSQL_NAME" >/dev/null 2>&1; then
         docker_cli exec "$MYSQL_NAME" rm -f /tmp/signup-client.cnf >/dev/null 2>&1 || true
@@ -374,9 +462,7 @@ launch_local_app() {
     export SPRING_DATASOURCE_PASSWORD="$PASS"
     export SERVER_PORT="$APP_PORT"
     export SPRING_PROFILES_ACTIVE="local"
-    bash "$ROOT/gradlew" --no-daemon --console=plain bootRun --args="--spring.profiles.active=local" \
-        >"$LOG_FILE" 2>&1 &
-    APP_PID="$!"
+    log_command bash "$ROOT/gradlew" --no-daemon --console=plain bootRun --args="--spring.profiles.active=local"
 }
 
 print_ready() {
@@ -405,6 +491,7 @@ start_local_app() {
     for i in $(seq 1 120); do
         if ! kill -0 "$APP_PID" >/dev/null 2>&1; then
             echo "회원 앱이 준비되기 전에 종료되었습니다. 마지막 로그:" >&2
+            finish_failed_app_log
             scrub_boot_log
             tail -n 40 "$LOG_FILE" >&2 || true
             exit 1

@@ -88,8 +88,8 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 - 서비스 이름: `user-service`
 - 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`
 - `/api/v1/auth/**` 전체는 공개가 아니다. 소셜 가입·로그인, 비밀번호 변경·재설정은 토큰 없이 열지 않는다. 비밀번호 재설정의 공개 범위는 재설정 증표와 함께 구현할 때 정한다.
-- 회원 서비스가 검증하는 경로: `GET|PATCH|DELETE /api/v1/users/{userId}`, `GET|POST /api/v1/users/{userId}/address`, `GET|POST /api/v1/users/{userId}/account`
-- `GET /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.
+- 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|POST /api/v1/users/{userId}/account`
+- `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.
 - `POST /api/v1/auth/logout`, 토큰 갱신, 가입 후 자동 로그인은 이 접근 제어에 포함하지 않았다.
 - 로그인 200의 `Authorization` 응답 헤더를 브라우저까지 전달하고, 위 CORS 노출 헤더를 붙인다.
 - 알고리즘: `RS256`
@@ -97,8 +97,8 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 - 예시 검증: 공개키로 RS256 서명을 확인하고, `iss`는 `JWT_ISSUER`, `aud`는 `JWT_AUDIENCE`, `exp`는 현재 시각 이후, `sub`는 회원 UUID다.
 - `JWT_PRIVATE_KEY`는 회원 서비스 발급용이다. Gateway에 전달하지 않는다.
 
-## 가입 후 재사용
+## 가입 뒤 로그인
 
-현재 가입 `201`은 계정만 만든다. `AuthService.signup`은 토큰을 발급하지 않는다. 자동 로그인을 붙일 때는 저장이 끝난 뒤 `LoginAccessToken.issue`를 호출하고, `AuthController.login`과 같이 `deliver`로 `Authorization: Bearer <accessToken>`을 붙이면 된다. 자동 로그인, 로그아웃, 재발급은 연결하지 않았다.
+가입 `201`은 계정만 만든다. `AuthService.signup`은 토큰을 발급하지 않고, 가입 응답에 `Authorization`을 붙이지 않는다. 프론트는 가입이 성공한 뒤 같은 이메일과 비밀번호로 `POST /api/v1/auth/login`을 한 번 호출한다. 토큰은 그 로그인 `200`의 `Authorization: Bearer <accessToken>`이다. 갱신과 로그아웃은 연결하지 않았다.
 
 DB에 없는 본인 UUID의 응답 번호는 정하지 않았다. 404 코드 대역이 없어 지금은 번호 없는 서버 오류다.

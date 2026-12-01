@@ -143,7 +143,7 @@ public class AuthService {
             throw mapDuplicate(exception);
         }
         log.info("회원가입 완료. memberUuid={}", member.getMemberUuid());
-        // 가입 직후 자동 로그인은 저장이 끝난 뒤 login과 같이 issue하고, AuthController.signup에서 deliver한다.
+        // 가입 201은 계정만 반환한다. 토큰은 프론트가 로그인을 한 번 호출한 200의 Authorization에서 받는다.
         return toResponse(member);
     }
 

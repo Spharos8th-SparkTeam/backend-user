@@ -5,6 +5,7 @@ import com.spark.user.member.entity.Member;
 import com.spark.user.member.entity.MemberCredential;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
+import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +22,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
@@ -28,6 +30,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.Mockito.lenient;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -130,6 +133,41 @@ class EmailLoginAccessTest {
                 .andExpect(jsonPath("$.status").value(403))
                 .andExpect(jsonPath("$.message").value("다른 회원의 정보는 조회할 수 없습니다."))
                 .andExpect(content().string(not(containsString(EMAIL))));
+    }
+
+    @Test
+    void ownProfileHeadUsesSameChainAsGet() throws Exception {
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType("application/json")
+                        .content(loginJson(EMAIL, PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Authorization", startsWith("Bearer ")))
+                .andReturn();
+        String authorization = LoginJwtTestSupport.authorization(login);
+        String userId = member.getMemberUuid().toString();
+
+        mockMvc.perform(get("/api/v1/users/" + userId)
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(userId));
+        mockMvc.perform(head("/api/v1/users/" + userId)
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk());
+        mockMvc.perform(head("/api/v1/users/" + userId))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.code").value(4103))
+                .andExpect(jsonPath("$.message").value("로그인이 필요합니다."));
+
+        assertThatThrownBy(() -> mockMvc.perform(head("/api/v1/terms")).andReturn())
+                .isInstanceOf(ServletException.class)
+                .cause()
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("약관 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType("application/json")
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
