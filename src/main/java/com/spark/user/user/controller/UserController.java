@@ -34,16 +34,17 @@ public class UserController {
     @Operation(
             summary = "회원 조회",
             description = "로그인 200의 userId와 Authorization을 쓴다. "
-                    + "Swagger Authorize에는 Bearer를 뺀 토큰 문자열만 넣는다. "
-                    + "curl과 프론트는 Authorization에 Bearer를 한 번 붙인다. "
-                    + "토큰의 회원 UUID와 경로 userId가 같을 때만 저장된 프로필을 반환한다. userId는 회원 UUID다. "
+                    + "토큰의 회원 UUID와 경로 userId가 같을 때만 저장된 프로필을 반환한다. "
                     + "토큰이 없으면 401이고, 다른 회원이면 403이다.")
     public UserResponseDto getUser(@PathVariable UUID userId) {
         return userService.getUser(userId);
     }
 
     @PatchMapping("/{userId}")
-    @Operation(summary = "회원 수정", description = "로그인한 회원의 userId만 받는다. 데이터는 저장하지 않는다.")
+    @Operation(
+            summary = "회원 수정",
+            description = "로그인한 회원의 nickname, profileImageKey, preferredLanguage를 선택적으로 저장한다. "
+                    + "요청에 없는 필드는 유지한다. 토큰이 없으면 401이고, 다른 회원이면 403이다.")
     public UserResponseDto updateUser(
             @PathVariable UUID userId,
             @Valid @RequestBody UserUpdateRequestDto request) {
