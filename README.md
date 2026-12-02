@@ -112,7 +112,57 @@ bash scripts/run-signup-local.sh
 
 ### 팀원 수동 테스트 (PR #10 프로필)
 
-`feature/8-profileUpdate`는 develop의 로그인 인가를 포함한다. `GET`·`PATCH /api/v1/users/{userId}`는 본인 토큰만 저장 프로필을 읽고 수정한다. 토큰 없음은 `401`, 다른 회원은 `403`이다. Swagger 수동 재현은 이번 확인에서 실행하지 않았다.
+이 브랜치의 시작은 저장소 루트 `.env`와 `bootRun`이 아니다. Docker를 켠 뒤 Git Bash, macOS 터미널, Linux bash에서 아래를 실행한다. 스크립트가 로컬 테스트 MySQL `127.0.0.1:13306`과 앱 `127.0.0.1:18080`을 준비한다. 빈 테스트 DB에만 `docs/sql/member-schema.sql`과 `docs/sql/email-verification-limit.sql`을 적용하고, 테이블과 약관 시드가 있으면 SQL을 다시 넣지 않는다. 공유 Dev·Prod와 팀 수동 기동의 `127.0.0.1:3306` `member-mysql`은 쓰지 않는다.
+
+```bash
+bash scripts/run-login-local.sh --login-only
+```
+
+메일 설정은 묻지 않는다. 터미널이 출력한 주소를 연다. 기본 Swagger는 `http://127.0.0.1:18080/swagger-ui.html`이다. `18080`이 이미 쓰이면 스크립트가 그 주소와 끄는 방법을 보여주고 끝난다. 그 프로그램과 데이터는 지우지 않는다. Workbench는 Host `127.0.0.1`, Port `13306`, Schema `member`다. 비밀번호는 `scripts/.local/`에만 있고 문서에 적지 않는다. 로그인용 RS256 키는 그 실행의 앱 프로세스에만 넘어간다. 재시작하면 이전 토큰은 쓸 수 없다.
+
+이미 이 테스트 DB에 가입된 계정으로 진행한다.
+
+1. 태그 **인증** → `POST /api/v1/auth/login` → **Try it out**. 본문은 로컬에 있는 계정으로 바꾼다.
+
+```json
+{
+  "email": "existing.user@example.com",
+  "password": "ExamplePass1!"
+}
+```
+
+2. **Execute**. 기대는 `200`이다. 본문 `userId`를 복사한다. Response headers의 `authorization`은 `Bearer`로 시작한다. 본문에는 토큰이 없다.
+3. 상단 **Authorize**의 Value에는 `Bearer`를 뺀 토큰 문자열만 넣고 **Authorize** → **Close**.
+4. 태그 **회원** → `GET /api/v1/users/{userId}` → **Try it out**. Path `userId`는 로그인 본문의 UUID다. **Execute**. 기대는 `200`이고 `status`는 `ACTIVE`다.
+5. `PATCH /api/v1/users/{userId}`에 같은 `userId`와 아래 본문을 넣는다. **Execute**. 기대는 `200`이고, 응답의 `nickname`, `profileImageKey`, `preferredLanguage`가 요청과 같다. 요청에 없는 필드는 유지된다.
+
+```json
+{
+  "nickname": "respark_new",
+  "profileImageKey": "profiles/example.png",
+  "preferredLanguage": "en"
+}
+```
+
+6. 같은 `userId`로 `GET /api/v1/users/{userId}`를 다시 실행한다. 기대는 `200`이고 5번의 세 값이 그대로다.
+7. Workbench `member.member`에서 `member_uuid`가 그 `userId`인 행의 `nickname`, `profile_image_key`, `preferred_language`가 응답과 같은지 본다. 비밀번호와 토큰은 보지 않는다.
+
+기대하는 거절:
+
+| 요청 | 기대 |
+|---|---|
+| Authorize를 비운 뒤 본인 `GET` 또는 `PATCH` | `401`. 현재 응답 code는 `4103` |
+| 유효한 토큰으로 Path `userId`만 다른 회원 UUID | `403`. 현재 응답 code는 `4300` |
+| 위 거절 뒤 DB | 그 행의 `nickname`, `profile_image_key`, `preferred_language`는 거절 전과 같다 |
+
+#### 검증 기록
+
+| 구분 | 결과 |
+|---|---|
+| 자동 테스트 | `UserServiceUpdateTest` 7건, `UserServiceAccessTest` 5건 통과. 본인 수정 후 재조회, 미인증 `401`, 타인 `403`, 거절 후 저장값 유지 |
+| MySQL | `./gradlew localMysqlTest --tests ProfileUpdateLocalMysqlTest` 4건 통과. 대상은 `127.0.0.1:13306` 스키마 `member`. 이번 픽스처만 지웠다 |
+| 수동 Swagger | 이번 확인에서 실행하지 않음 |
+| 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포 |
 
 ### 한 줄로 로컬 로그인 테스트
 

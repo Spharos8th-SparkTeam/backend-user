@@ -313,3 +313,7 @@
 
 - 이슈 #8, PR #10, 브랜치 `feature/8-profileUpdate`. `origin/develop`의 #7 인가를 머지했다. 프로필 저장은 유지하고 `GET`·`PATCH /api/v1/users/{userId}`에서 본인만 통과한다. 탈퇴는 저장하지 않고 본인 확인만 한다.
 - `UserServiceUpdateTest` 7, `UserServiceAccessTest` 5 통과. `localMysqlTest`의 `ProfileUpdateLocalMysqlTest` 4건은 `127.0.0.1:13306` `member`에서 통과했다. 본인 수정 후 재조회, 미인증 401, 타인 403, 거절 후 닉네임·언어·이미지 유지를 확인했다. 이번 픽스처만 지웠다. Swagger 수동, 가입, 배포는 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #8, PR #10. README에 이 브랜치의 `bash scripts/run-login-local.sh --login-only`, Swagger `18080`, 로그인 후 Authorize 토큰 문자열, 본인 GET·PATCH·재조회와 401·403·DB 유지를 적었다. 위 자동·MySQL 결과를 그대로 썼다. Swagger 수동은 미실행이다. 앱과 테스트는 다시 실행하지 않았다.
