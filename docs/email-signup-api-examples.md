@@ -2,7 +2,7 @@
 
 이메일 가입 요청·응답은 이 문서와 `docs/api-specification-fixed.csv`의 회원가입 행을 맞춘다. 다른 API 행은 바꾸지 않았다.
 
-약관 HTML 게시는 후속이다. `docs/sql/member-schema.sql`은 유지한다. DB에는 약관 메타데이터와 HTML 주소(`content_url`)를 저장하고 `GET /api/v1/terms`는 `contentUrl`을 반환한다. 가입은 필수 약관 동의를 검사한다. 만 14세 항목과 안전결제 약관의 차이는 프론트 확인 사항이다.
+약관 HTML 게시는 후속이다. `docs/sql/member-schema.sql`은 설계 추출본으로 유지하고 실행하지 않는다. 빈 스키마에 한 번 실행하는 파일은 `docs/sql/member-init.sql`이다. DB에는 약관 메타데이터와 HTML 주소(`content_url`)를 저장하고 `GET /api/v1/terms`는 `contentUrl`을 반환한다. 가입은 필수 약관 동의를 검사한다. 만 14세 항목과 안전결제 약관의 차이는 프론트 확인 사항이다.
 
 시각은 예시 값이다. 증표 원문은 SIGNUP 확인 성공 응답으로만 전달하고, DB와 로그에는 해시만 남긴다.
 
@@ -14,7 +14,7 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 
 가입이 성공한 뒤 화면 목표는 자동 로그인된 상태로 메인(`/`)에 가는 것이다. 이번 응답은 저장된 프로필만 반환한다. 로그인 인증 발급은 이슈 #6을 연결하는 후속 작업이다.
 
-`MAIL_HOST`가 있으면 `SmtpEmailSender`가 SMTP로 인증번호를 보낸다. 없으면 `UnconfiguredEmailSender`가 실패하고 챌린지는 롤백된다. 계정을 쓰는 Dev SMTP는 `MAIL_SMTP_STARTTLS=true`가 필수다. Dev SMTP 호스트, 포트, 계정, 발신 주소와 Config Client 연결은 아직 없다.
+`MAIL_HOST`가 있으면 `SmtpEmailSender`가 SMTP로 인증번호를 보낸다. 없으면 `UnconfiguredEmailSender`가 실패하고 챌린지는 롤백된다. 계정을 쓰는 SMTP는 `smtp.gmail.com:587`과 `MAIL_SMTP_STARTTLS=true`다. 발신 계정, 발신 주소, 앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없고, 배포 값은 GitHub Actions Secret을 컨테이너 환경변수로 넣는다.
 
 신규 이메일 가입 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(`! ~ - * ^`) 중 3종류 이상이어야 한다. 규칙에 맞지 않으면 해시하기 전에 `400` / `4013`이다. UTF-8 기준 72바이트를 넘으면 해시하기 전에 `400` / `4011`이다. 이 규칙은 로그인, 비밀번호 변경, 재설정에 적용하지 않는다. 공개 이메일 인증은 `SIGNUP`만 처리한다.
 
@@ -22,13 +22,11 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 
 ## Swagger에서 가입하는 순서
 
-[README의 로컬 실행 방법](../README.md#한-줄로-로컬-가입-테스트)에 따라 시연용 Gmail 발신 주소와 Google 앱 비밀번호를 준비하고 `bash scripts/run-signup-local.sh`를 실행한다. 준비되면 스크립트가 백엔드 기본 URL과 Swagger URL을 출력한다. 아래 화면은 그 Swagger URL로 연다. 인증 메일은 Gmail SMTP `smtp.gmail.com:587`로 발송 요청에 입력한 주소의 실제 이메일함에 도착한다. 발신 주소와 앱 비밀번호는 터미널 입력 또는 실행 중인 셸에만 두고, 이 문서와 Swagger 예시에 적지 않는다.
-
-수동으로 `local` 프로필을 띄운 경우의 기본 화면은 Swagger `http://127.0.0.1:8080/swagger-ui.html`이다. 이때도 인증번호는 발송 요청에 입력한 주소의 실제 이메일함에서 확인한다.
+[README의 회원 앱만 켜서 테스트](../README.md#회원-앱만-켜서-테스트)대로 이미 초기 SQL이 적용된 스키마에 `local` 프로필로 앱을 한 번 띄운다. Swagger 주소는 앱 로그 `Tomcat started on port`의 포트다. `http://127.0.0.1:<port>/swagger-ui.html` 이다. 인증 메일은 Gmail SMTP `smtp.gmail.com:587`로 발송 요청에 입력한 주소의 실제 이메일함에 도착한다. 발신 주소와 앱 비밀번호는 IDE 실행 설정 또는 셸 환경변수에만 두고, 이 문서와 Swagger 예시에 적지 않는다.
 
 요청 순서는 `1. 인증번호 발송`, `2. 인증번호 확인`, `3. 최종 가입`이다. 이메일 인증의 기본 예시는 `1. 인증번호 발송`이다. 두 예시 모두 `email`은 `user@example.com`, `purpose`는 `SIGNUP`이다. `user@example.com`은 예시 값이다. 발송·확인·최종 가입 세 요청의 `email`을 모두 인증 메일을 받을 동일한 주소로 바꾼다.
 
-앱이 떠 있는지는 `GET /api/v1/terms`로 본다. 기대 상태는 `200`이고, `docs/sql/member-schema.sql` 시드면 약관 4건이다. 가입 예시의 필수 약관 3개는 그 시드의 SERVICE, PRIVACY, PAYMENT다. 약관 데이터가 다른 환경에서만, Server response에서 `required`가 `true`인 `termsId`로 가입 예시의 `agreements`를 바꾼다. 가입 서비스의 필수 약관 검증은 그대로다.
+앱이 떠 있는지는 `GET /api/v1/terms`로 본다. 기대 상태는 `200`이고, `docs/sql/member-init.sql` 시드면 약관 4건이다. 가입 예시의 필수 약관 3개는 그 시드의 SERVICE, PRIVACY, PAYMENT다. 약관 데이터가 다른 환경에서만, Server response에서 `required`가 `true`인 `termsId`로 가입 예시의 `agreements`를 바꾼다. 가입 서비스의 필수 약관 검증은 그대로다.
 
 1. `POST /api/v1/email/verifications`에서 예시 `1. 인증번호 발송`을 고른다. `email`과 `purpose: SIGNUP`만 보내고 Execute 한다. `verificationCode`는 넣지 않는다. 기대 상태는 `201`이다. Server response에는 `expiresAt`이 있고 `verificationToken`은 없다. 이 응답을 가입 요청에 넣지 않는다. 6자리 번호는 이 요청의 `email`로 적은 실제 이메일함에서 확인한다.
 
@@ -128,7 +126,7 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 
 `nickname`은 서버가 저장한 값이다. 요청에 닉네임을 넣지 않는다. 비밀번호와 증표는 응답에 없다. 요청의 `email`, 테스트 비밀번호 `Password123!`, `preferredLanguage`는 발송·확인 예시와 같이 둔다. `verificationToken`의 `example-verification-token`만 확인 200에서 받은 값으로 바꾼다. 실제 증표는 이 문서에 적지 않는다.
 
-`agreements` 3건은 `docs/sql/member-schema.sql` 시드의 필수 약관이다. `a1000001-0000-4000-8000-000000000001`은 SERVICE, `a1000001-0000-4000-8000-000000000002`는 PRIVACY, `a1000001-0000-4000-8000-000000000003`은 PAYMENT이고 `agreed`는 `true`다. 마케팅 약관(`a1000001-0000-4000-8000-000000000004`)은 선택이다. 약관 데이터가 다른 환경에서는 `GET /api/v1/terms` Server response에서 `required`가 `true`인 `termsId`를 넣는다. 가입 서비스는 그 환경의 필수 약관이 빠지거나 `agreed`가 `true`가 아니면 저장하지 않는다.
+`agreements` 3건은 `docs/sql/member-init.sql` 시드의 필수 약관이다. `a1000001-0000-4000-8000-000000000001`은 SERVICE, `a1000001-0000-4000-8000-000000000002`는 PRIVACY, `a1000001-0000-4000-8000-000000000003`은 PAYMENT이고 `agreed`는 `true`다. 마케팅 약관(`a1000001-0000-4000-8000-000000000004`)은 선택이다. 약관 데이터가 다른 환경에서는 `GET /api/v1/terms` Server response에서 `required`가 `true`인 `termsId`를 넣는다. 가입 서비스는 그 환경의 필수 약관이 빠지거나 `agreed`가 `true`가 아니면 저장하지 않는다.
 
 ## 실패
 
@@ -141,7 +139,7 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 - 3번에서 증표 만료: `400` / `4005`. 회원을 만들지 않는다.
 - 3번에서 필수 약관이 빠지거나 `agreed`가 `true`가 아님: `400` / `4001`. 회원을 만들지 않는다. `agreements`가 비어 있으면 그 전에 요청 검증 `400`이다.
 - 1번 재발송이 60초 안: `429` / `9000`. 시간당 5회 초과: `429` / `9001`. 잘못된 번호 5회 뒤 잠금: `429` / `9002`.
-- DB 또는 SMTP 설정: 위 비즈니스 코드가 아니다. `standalone`으로 실행하면 Swagger는 열려도 DB 연결이 없다. `DB_PASSWORD`가 없으면 `local` 프로필이 기동하지 않는다. `MAIL_HOST`가 없으면 ②에서 발송이 실패하고 챌린지는 롤백된다. 시작 명령은 Gmail SMTP로 보내므로, 메일이 없으면 발송 요청에 입력한 주소의 실제 이메일함을 확인한다.
+- DB 또는 SMTP 설정: 위 비즈니스 코드가 아니다. `DB_PASSWORD`가 없으면 `local` 프로필이 기동하지 않는다. `MAIL_HOST`가 없으면 ②에서 발송이 실패하고 챌린지는 롤백된다. 메일은 발송 요청에 입력한 주소의 실제 이메일함에서 확인한다. `standalone`은 DB 없는 테스트 프로필이다.
 
 - 증표 없음, 증표 불일치, 다른 이메일 증표, 재발송 뒤 이전 증표, 확인 전 인증번호를 증표로 보낸 경우: `400` / `4004`. 회원은 저장되지 않는다.
 - 만료: `400` / `4005`

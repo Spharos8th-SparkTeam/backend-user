@@ -1,15 +1,12 @@
--- 이슈 #4 SIGNUP 인증 시도 제한. 로컬 검증용이며 docs/ReSpark.sql에는 없다.
--- 공유 Dev·Prod DB에는 실행하지 않는다.
---
--- 적용 순서
--- 1. 새 로컬 DB: docs/sql/member-schema.sql 을 먼저 적용한다.
--- 2. 이미 member-schema.sql 이 적용된 로컬 DB: 이 파일만 적용한다.
--- 3. 이 파일은 CREATE TABLE IF NOT EXISTS 라 로컬에서 다시 실행해도 기존 횟수를 지우지 않는다.
---
--- 예) docker exec -i member-mysql mysql -uroot -p member < docs/sql/email-verification-limit.sql
+-- 옛 member-schema.sql만 적용한 로컬 스키마에 email_verification_limit만 추가한다.
+-- Workbench에서는 대상 스키마를 선택한 뒤 이 파일 전체를 실행한다.
+-- mysql 클라이언트는 데이터베이스 이름으로 스키마를 지정한다.
+-- USE와 CREATE DATABASE는 없다. 선택한 스키마만 바꾼다.
+-- 회원 행과 약관 행은 넣거나 고치지 않는다.
+-- 같은 이름의 테이블이 있으면 이 문장은 그 테이블을 바꾸지 않는다.
+-- 공유 Dev·Prod의 user 스키마에는 실행하지 않는다.
 
 SET NAMES utf8mb4;
-USE member;
 
 CREATE TABLE IF NOT EXISTS email_verification_limit (
   id BIGINT NOT NULL AUTO_INCREMENT,
