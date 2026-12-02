@@ -369,3 +369,15 @@
 - 이슈 #12, PR #13, `feature/12-localRunFlyway`. `.env.example`의 `MAIL_HOST` 기본값을 비웠다. 약관 조회는 기존 MySQL 접속값만, 실메일 가입은 `MAIL_HOST=smtp.gmail.com`과 SMTP, 로그인·본인 조회는 JWT 키 쌍과 발급 설정이다.
 - 개인 `.env`와 기존 앱은 유지했다. 별도 실행만 example을 복사해 `127.0.0.1:13306`의 `member_boot_check` 접속값을 채웠다. SQL은 다시 적용하지 않았다. 프로세스·사용자·시스템 환경변수에 SMTP·JWT는 없었고 IDE Run 구성은 쓰지 않았다.
 - `bootRun` Tomcat `56109`의 `GET /api/v1/terms`는 200, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING)이다. 로그에 SMTP 호스트와 개인키 헤더는 없었다. 로그인 200·Bearer·본인 조회 200과 `./gradlew test` 62건은 이전 검증이라 반복하지 않았다. `gradle.yml`은 바꾸지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `feature/12-localRunFlyway`. 공통 `server.port`를 `0`, `forward-headers-strategy`를 `framework`로 맞췄다. `SERVER_PORT` 자리표시는 뺐다. Dev Eureka, `user-service` 이름, RS256 `JWT_*`, 회원 DB 설정은 유지했다. `gradle.yml`, Gateway, 공유 DB, Dev·Prod 배포는 수정하지 않았다.
+- 개인 `.env`와 기존 앱은 유지했다. DB 접속값만 넣은 별도 `bootRun`은 프로필 `local`, Eureka 꺼짐, `127.0.0.1:13306`의 `member_boot_check`다. Tomcat `65364`의 `GET /api/v1/terms`는 200, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING)이다. 로그인 200·본인 조회 200은 이전 검증이다.
+- 작업 디렉터리 `.env`의 `SERVER_PORT=59992`는 포트로 쓰이지 않았고 Tomcat은 `60606`이었다. 약관 확인에는 쓰지 않았다. 이 PC의 프로세스·사용자·시스템 환경에는 `SERVER_PORT`가 없었다. 푸시와 머지는 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `feature/12-localRunFlyway`. `.env.example` 로컬 `DB_URL`에 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 붙였다. README Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 실제 URL은 워크플로 Secret에 둔다. 공통 springdoc 경로와 `persist-authorization`을 YAML로 명시했다. Prod Swagger 비활성화는 유지했다.
+- Dev Eureka 등록·조회, `http://eureka:8761/eureka/`, IP 우선, 인스턴스 id는 이미 요청과 같아 수정하지 않았다. 서비스 이름은 `user-service`다. `JWT_ACCESS_TOKEN_TTL` 로컬 예시는 `PT30M`이다. 1시간 확정 근거는 없었다.
+- 개인 `.env`와 기존 앱은 유지했다. DB 접속값만 넣은 별도 실행은 Tomcat `51963`에서 Swagger 200, `/v3/api-docs` 200, `persistAuthorization` true, 약관 200과 4건이다. 브라우저 토큰 유지는 확인하지 않았다. 로그인 200과 본인 조회 200은 이전 검증이다.
