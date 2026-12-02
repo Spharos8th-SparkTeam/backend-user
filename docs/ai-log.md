@@ -411,3 +411,10 @@
 - `docs/sql/member-init.sql`에서 프로시저 생성 전 `DROP PROCEDURE`를 뺐다. `CALL` 뒤의 `DROP`은 남겼다. 옛 로컬 스키마용 `email-verification-limit.sql`과 초기화 권한 안내는 유지했다.
 - 격리 MySQL 8.0 `127.0.0.1:13327`의 빈 `member_init_check`에 `CREATE`, `CREATE ROUTINE`, `INSERT`만 있는 계정으로 초기 SQL을 한 번 적용했다. `automatic_sp_privileges`는 1이었다. 테이블 6개와 약관 4건이 생겼고 프로시저는 남지 않았다. 확인 후 컨테이너는 지웠다. 공유 DB는 실행하지 않았다.
 - 첫 배포 전에 운영 `user` 스키마의 매핑 테이블 확인은 그대로다. Gateway 호출과 운영 기동은 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #9, PR #11, `feature/9-shippingAddress`. `origin/develop`의 #13 머지 `611cb20`을 반영했다. 등록·목록·수정·삭제, JWT 본인 확인, Swagger, API CSV는 유지했다. 오류 코드와 기본 배송지 정책은 바꾸지 않았다.
+- 빈 스키마용 `member-init.sql`에 `shipping_address`를 넣었다. 이미 초기화한 스키마용 `docs/sql/shipping-address.sql`은 그 테이블만 추가한다. `member_boot_check`에는 후자만 적용했고 회원 1건과 약관 4건은 그대로다. 빈 `member_pr_check`에는 초기 SQL을 한 번 적용해 테이블 7개와 약관 4건을 확인했다.
+- 같은 복사 계정으로 Tomcat `55099`에서 등록 201, 목록 200, 수정 200, 삭제 204, 목록 제외, 미인증 401/4103, 타인 403/4300, 기본 삭제 400/4014와 거절 후 값 유지를 확인했다. 확인 후 복사 스키마는 삭제했다. `member_boot_check`의 빈 배송지 테이블은 남겼다. 가입·SMTP·Eureka는 반복하지 않았다.
+- standalone 인가 테스트가 배송지 저장소 없이 목록을 보게 `EmailLoginAccessTest`에 저장소 대역을 넣었다. `./gradlew test` 72건 통과, 실패 0, 건너뜀 0.
