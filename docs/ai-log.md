@@ -363,3 +363,9 @@
 ## 2026-12-02
 
 - 이슈 #12, PR #13. README에 기존 MySQL, `member-init.sql` 한 번, `.env.example` 복사, Windows·macOS `bootRun`, 기동 로그 포트의 Swagger, 약관 → 가입 → 별도 로그인 → 본인 조회 순서를 적었다. 기록은 기존 계정 로그인 200·Bearer·본인 조회 200과 `./gradlew test` 62건이다. 신규 가입 201, 팀원 PC, Dev는 미검증이다. `gradle.yml` 차이는 배포 담당자 확인으로 적고 파일은 바꾸지 않았다. 앱과 테스트는 다시 실행하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `feature/12-localRunFlyway`. `.env.example`의 `MAIL_HOST` 기본값을 비웠다. 약관 조회는 기존 MySQL 접속값만, 실메일 가입은 `MAIL_HOST=smtp.gmail.com`과 SMTP, 로그인·본인 조회는 JWT 키 쌍과 발급 설정이다.
+- 개인 `.env`와 기존 앱은 유지했다. 별도 실행만 example을 복사해 `127.0.0.1:13306`의 `member_boot_check` 접속값을 채웠다. SQL은 다시 적용하지 않았다. 프로세스·사용자·시스템 환경변수에 SMTP·JWT는 없었고 IDE Run 구성은 쓰지 않았다.
+- `bootRun` Tomcat `56109`의 `GET /api/v1/terms`는 200, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING)이다. 로그에 SMTP 호스트와 개인키 헤더는 없었다. 로그인 200·Bearer·본인 조회 200과 `./gradlew test` 62건은 이전 검증이라 반복하지 않았다. `gradle.yml`은 바꾸지 않았다.

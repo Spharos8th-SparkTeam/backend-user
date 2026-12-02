@@ -6,7 +6,7 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 
 로컬 확인은 두 절차로 나눈다. 설정값과 기대 응답은 [회원 앱만 켜서 테스트](#회원-앱만-켜서-테스트)와 [Eureka 등록까지 테스트](#eureka-등록까지-테스트)에 있다.
 
-- 회원 앱만: 저장소 루트 `.env`와 IDE Run 또는 `bootRun` 한 번이다. 약관 조회는 DB, 신규 가입은 SMTP, 로그인은 JWT가 더 필요하다. `local`은 `dev`를 함께 읽지 않고 Eureka는 기본 꺼짐이다.
+- 회원 앱만: 저장소 루트 `.env`와 IDE Run 또는 `bootRun` 한 번이다. 약관 조회는 기존 MySQL 접속값만 설정한다. 실메일 가입은 `MAIL_HOST=smtp.gmail.com`과 SMTP 설정을 추가한다. 로그인·본인 조회는 JWT 키 쌍과 발급 설정을 추가한다. `local`은 `dev`를 함께 읽지 않고 Eureka는 기본 꺼짐이다.
 - Eureka까지: 같은 앱을 유지한 채 `EUREKA_CLIENT_ENABLED=true`로 다시 실행하고, 로컬 Eureka `http://localhost:8761/eureka/`에 등록된 주소로 약관을 본다. 이 단계에서는 메일과 가입을 반복하지 않는다.
 
 로컬 실행은 기존 MySQL에 빈 회원 DB를 한 번 만든 뒤, IDE 또는 저장소 루트의 Gradle `bootRun`으로 `local` 프로필을 실행한다. Mac과 Windows 모두 같다. 준비물, 입력 위치, Swagger와 Workbench 확인은 아래 실행 방법에 있다. 커스텀 시작 스크립트와 별도 Docker MySQL은 일반 실행 절차가 아니다.
@@ -84,9 +84,9 @@ Mac은 터미널 또는 IntelliJ, Windows는 PowerShell 또는 IntelliJ에서 �
 | 빈 회원 DB | Workbench에서 한 번 생성. 로컬 예시 이름은 `member`. Dev·Prod 이름은 `user` |
 | JDK 17 | IDE Project SDK, 또는 터미널 `java -version` |
 | `local` 프로필 | IDE Active profiles. 기본값도 `local` |
-| DB 접속 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` |
-| Gmail SMTP | `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS=true` |
-| JWT | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`. DB·SMTP와 같은 실행에 넣는다. `JWT_ISSUER`는 랜덤 포트와 따로 둔다. 배포 컨테이너에는 회원 서비스만 넣는다 |
+| DB 접속 | 약관 조회. 기존 MySQL의 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`만 설정 |
+| Gmail SMTP | 실메일 가입만. `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS=true` |
+| JWT | 로그인·본인 조회만. 키 쌍 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`와 발급 설정 `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`. `JWT_ISSUER`는 랜덤 포트와 따로 둔다. 배포 컨테이너에는 회원 서비스만 넣는다 |
 | 포트 | 기본 `0`. 고정할 때만 `SERVER_PORT` |
 | Eureka | 기본 `EUREKA_CLIENT_ENABLED=false`. 등록 테스트만 `true`와 `http://localhost:8761/eureka/` |
 
@@ -142,29 +142,39 @@ Windows PowerShell:
 Copy-Item .env.example .env
 ```
 
-약관 조회만 할 때는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 초기 SQL을 적용한 스키마에 맞춘다. 신규 가입을 같은 실행에서 보려면 SMTP를 추가한다. 로그인과 본인 조회를 보려면 JWT를 추가한다. 세 묶음을 한 파일에 같이 두어도 된다. `local`은 `dev`를 함께 읽지 않는다. `EUREKA_CLIENT_ENABLED`는 `false`로 둔다.
+약관 조회는 복사한 `.env`에 기존 MySQL 접속값만 맞춘다. `MAIL_HOST`와 JWT 키는 비운다. `local`은 `dev`를 함께 읽지 않는다. `EUREKA_CLIENT_ENABLED`는 `false`로 둔다.
 
 ```text
 DB_URL=jdbc:mysql://localhost:3306/member
 DB_USERNAME=root
 DB_PASSWORD=<로컬 DB 비밀번호>
+EUREKA_CLIENT_ENABLED=false
+```
+
+실메일 가입은 같은 파일에 `MAIL_HOST=smtp.gmail.com`과 SMTP 설정을 추가한다.
+
+```text
 MAIL_HOST=smtp.gmail.com
 MAIL_PORT=587
 MAIL_USERNAME=<발신 Gmail 주소>
 MAIL_PASSWORD=<Gmail 앱 비밀번호>
 MAIL_FROM=<발신 Gmail 주소>
 MAIL_SMTP_STARTTLS=true
+```
+
+로그인과 본인 조회는 JWT 키 쌍과 발급 설정을 추가한다.
+
+```text
 JWT_PRIVATE_KEY=<PKCS#8 PEM. 줄바꿈은 \n>
 JWT_PUBLIC_KEY=<X.509 PEM. 줄바꿈은 \n>
 JWT_ISSUER=http://user-service.local
 JWT_AUDIENCE=respark
 JWT_ACCESS_TOKEN_TTL=PT30M
-EUREKA_CLIENT_ENABLED=false
 ```
 
 `DB_URL`의 호스트, 포트, 데이터베이스 이름은 이미 초기 SQL을 적용한 스키마와 같다. 그 스키마에 SQL을 다시 실행하지 않는다. 비밀번호 기본값은 없다. `JWT_ISSUER`는 `http://user-service.local`처럼 고정한다. 기동 포트나 `SERVER_PORT`로 바꾸지 않는다.
 
-IntelliJ 실행 구성은 `com.spark.user.UserServiceApplication`, JDK 17, Active profiles `local`, Working directory 저장소 루트다. Run 한 번으로 그 구성에 넣은 환경변수가 적용된다. 터미널 `bootRun`은 IntelliJ Run 구성의 환경변수를 받지 않는다. DB, SMTP, JWT, `EUREKA_CLIENT_ENABLED`는 저장소 루트 `.env`에 둔다.
+IntelliJ 실행 구성은 `com.spark.user.UserServiceApplication`, JDK 17, Active profiles `local`, Working directory 저장소 루트다. Run 한 번으로 그 구성에 넣은 환경변수가 적용된다. 터미널 `bootRun`은 IntelliJ Run 구성의 환경변수를 받지 않는다. 약관 조회에 쓰는 DB 접속값, 실메일 가입에 추가하는 SMTP, 로그인·본인 조회에 추가하는 JWT는 저장소 루트 `.env`에 둔다.
 
 Gradle은 저장소 루트에서 추가 인자 없이 실행한다.
 
@@ -190,9 +200,9 @@ Eureka는 끈 상태다. `EUREKA_CLIENT_ENABLED=false`이거나 그 변수를 �
 
 | 확인 | 필요한 설정 |
 |---|---|
-| 약관 조회 | DB. 빈 스키마에 `docs/sql/member-init.sql`을 최초 한 번 적용하고 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` |
-| 신규 가입 | 위 DB에 SMTP를 추가. `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS=true` |
-| 로그인과 본인 조회 | 위 설정에 JWT를 추가. `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL` |
+| 약관 조회 | 기존 MySQL 접속값만. 빈 스키마에 `docs/sql/member-init.sql`을 최초 한 번 적용하고 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` |
+| 실메일 가입 | 위 DB에 `MAIL_HOST=smtp.gmail.com`과 SMTP 설정을 추가. `MAIL_PORT=587`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS=true` |
+| 로그인과 본인 조회 | JWT 키 쌍과 발급 설정을 추가. `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL` |
 
 요청 순서는 약관 `200`과 4건, 신규 가입의 이메일 인증과 가입 `201`, 그와 별도인 로그인 `200`과 Bearer, 같은 토큰의 본인 조회 `200`이다. 가입 응답에는 토큰이 없다. 키, 앱 비밀번호, 인증번호, 토큰 원문은 로그와 이 문서에 남기지 않는다.
 
@@ -205,9 +215,10 @@ Eureka는 끈 상태다. `EUREKA_CLIENT_ENABLED=false`이거나 그 변수를 �
 
 | 구분 | 결과 |
 |---|---|
-| 확인함 | 기존 가입 계정으로 로그인 `200`, `Authorization: Bearer` 발급, 같은 토큰으로 본인 조회 `200`. `./gradlew test` 62건 통과, 실패 0, 건너뜀 0 |
+| 확인함 | 기존 MySQL 접속값만으로 `bootRun`. 셸·사용자·시스템 환경변수에는 SMTP·JWT가 없었고 IDE Run 구성은 쓰지 않았다. 기동 포트 `56109`의 `GET /api/v1/terms` `200`, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING). SQL은 다시 적용하지 않았다 |
+| 이전 검증 | 기존 가입 계정 로그인 `200`, `Authorization: Bearer` 발급, 같은 토큰으로 본인 조회 `200`. `./gradlew test` 62건 통과, 실패 0, 건너뜀 0. 관련 코드 변경이 없어 반복하지 않았다 |
 | 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포 |
-| 배포 담당자 | 이 PR에 이미 포함된 `.github/workflows/gradle.yml` 차이. 주석인 Deploy-Dev와 활성 Deploy-Prod의 MAIL·JWT 전달이다. 이 문서 작업에서 워크플로는 바꾸지 않았다 |
+| 배포 담당자 | 이 PR에 이미 포함된 `.github/workflows/gradle.yml` 차이. 주석인 Deploy-Dev와 활성 Deploy-Prod의 MAIL·JWT Secret 요구다. 이 문서 작업에서 워크플로는 바꾸지 않았다 |
 
 ### 5. Eureka 등록까지 테스트
 
