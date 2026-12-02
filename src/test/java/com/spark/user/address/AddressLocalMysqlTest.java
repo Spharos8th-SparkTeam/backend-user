@@ -1,6 +1,7 @@
 package com.spark.user.address;
 
 import com.jayway.jsonpath.JsonPath;
+import com.spark.user.auth.LoginJwtTestSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -17,7 +20,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,6 +33,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+")
 @Tag("local-mysql")
 class AddressLocalMysqlTest {
+
+    @DynamicPropertySource
+    static void jwtProperties(DynamicPropertyRegistry registry) {
+        LoginJwtTestSupport.registerConnected(registry);
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -59,6 +69,7 @@ class AddressLocalMysqlTest {
         insertAddress(otherUuid, "타인", true);
 
         MvcResult created = mockMvc.perform(post("/api/v1/users/" + memberUuid + "/address")
+                        .header("Authorization", LoginJwtTestSupport.bearer(memberUuid))
                         .contentType("application/json")
                         .content(addressJson("홍길동", true)))
                 .andExpect(status().isCreated())
@@ -78,7 +89,8 @@ class AddressLocalMysqlTest {
                 String.class,
                 addressId)).isEqualTo(memberUuid.toString());
 
-        mockMvc.perform(get("/api/v1/users/" + memberUuid + "/address"))
+        mockMvc.perform(get("/api/v1/users/" + memberUuid + "/address")
+                        .header("Authorization", LoginJwtTestSupport.bearer(memberUuid)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].addressId").value(addressId))
@@ -91,11 +103,13 @@ class AddressLocalMysqlTest {
         memberUuid = insertMember("addrOwner2");
 
         mockMvc.perform(post("/api/v1/users/" + memberUuid + "/address")
+                        .header("Authorization", LoginJwtTestSupport.bearer(memberUuid))
                         .contentType("application/json")
                         .content(addressJson("첫번째", true)))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/v1/users/" + memberUuid + "/address")
+                        .header("Authorization", LoginJwtTestSupport.bearer(memberUuid))
                         .contentType("application/json")
                         .content(addressJson("두번째", true)))
                 .andExpect(status().isCreated())
@@ -121,9 +135,112 @@ class AddressLocalMysqlTest {
                 memberUuid.toString());
         assertThat(defaultCount).isOne();
 
-        mockMvc.perform(get("/api/v1/users/" + memberUuid + "/address"))
+        mockMvc.perform(get("/api/v1/users/" + memberUuid + "/address")
+                        .header("Authorization", LoginJwtTestSupport.bearer(memberUuid)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
+    void updateDeleteAndRejectedCallsKeepStoredRows() throws Exception {
+        memberUuid = insertMember("addrOwner3");
+        otherUuid = insertMember("addrOther3");
+        String ownerToken = LoginJwtTestSupport.bearer(memberUuid);
+        String otherToken = LoginJwtTestSupport.bearer(otherUuid);
+
+        String defaultId = createdAddressId(memberUuid, ownerToken, "기본", true);
+        String extraId = createdAddressId(memberUuid, ownerToken, "추가", false);
+        String foreignId = createdAddressId(otherUuid, otherToken, "타인", true);
+
+        mockMvc.perform(patch("/api/v1/users/" + memberUuid + "/address/" + extraId)
+                        .header("Authorization", ownerToken)
+                        .contentType("application/json")
+                        .content("""
+                                {"recipientName":"수정됨","defaultAddress":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipientName").value("수정됨"))
+                .andExpect(jsonPath("$.defaultAddress").value(true));
+
+        mockMvc.perform(get("/api/v1/users/" + memberUuid + "/address")
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+        assertThat(column(extraId, "recipient_name")).isEqualTo("수정됨");
+        assertThat(flag(column(extraId, "is_default"))).isTrue();
+        assertThat(flag(column(defaultId, "is_default"))).isFalse();
+
+        mockMvc.perform(patch("/api/v1/users/" + memberUuid + "/address/" + extraId)
+                        .contentType("application/json")
+                        .content("""
+                                {"recipientName":"거절"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4103));
+        mockMvc.perform(patch("/api/v1/users/" + otherUuid + "/address/" + foreignId)
+                        .header("Authorization", ownerToken)
+                        .contentType("application/json")
+                        .content("""
+                                {"recipientName":"거절"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4300));
+        mockMvc.perform(patch("/api/v1/users/" + memberUuid + "/address/" + foreignId)
+                        .header("Authorization", ownerToken)
+                        .contentType("application/json")
+                        .content("""
+                                {"recipientName":"거절","defaultAddress":true}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4300));
+        mockMvc.perform(delete("/api/v1/users/" + memberUuid + "/address/" + extraId)
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4014));
+
+        assertThat(column(extraId, "recipient_name")).isEqualTo("수정됨");
+        assertThat(flag(column(extraId, "is_default"))).isTrue();
+        assertThat(column(extraId, "deleted_at")).isNull();
+        assertThat(column(foreignId, "recipient_name")).isEqualTo("타인");
+        assertThat(flag(column(foreignId, "is_default"))).isTrue();
+
+        mockMvc.perform(delete("/api/v1/users/" + memberUuid + "/address/" + defaultId)
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/users/" + memberUuid + "/address")
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].addressId").value(extraId));
+        assertThat(column(defaultId, "deleted_at")).isNotNull();
+    }
+
+    private String createdAddressId(UUID userId, String authorization, String recipientName, boolean defaultAddress)
+            throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/v1/users/" + userId + "/address")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(addressJson(recipientName, defaultAddress)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(created.getResponse().getContentAsString(), "$.addressId");
+    }
+
+    private static boolean flag(Object value) {
+        if (value instanceof Boolean enabled) {
+            return enabled;
+        }
+        if (value instanceof Number number) {
+            return number.intValue() == 1;
+        }
+        return false;
+    }
+
+    private Object column(String addressId, String column) {
+        return jdbcTemplate.queryForObject(
+                "SELECT " + column + " FROM shipping_address WHERE address_uuid = ?",
+                Object.class,
+                addressId);
     }
 
     private UUID insertMember(String nickname) {

@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
@@ -30,6 +32,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class RequestDtoBindingTest {
+
+    @DynamicPropertySource
+    static void jwtProperties(DynamicPropertyRegistry registry) {
+        LoginJwtTestSupport.registerConnected(registry);
+    }
 
     private static final String TERMS_ID = "a1000001-0000-4000-8000-000000000001";
 
@@ -91,6 +98,7 @@ class RequestDtoBindingTest {
     @Test
     void addressJsonBindsExistingFieldsAndRejectsMissingRequiredValue() throws Exception {
         UUID userId = UUID.randomUUID();
+        String authorization = LoginJwtTestSupport.bearer(userId);
         when(addressService.createAddress(eq(userId), any(AddressCreateRequestDto.class)))
                 .thenAnswer(invocation -> {
                     AddressCreateRequestDto request = invocation.getArgument(1);
@@ -107,6 +115,7 @@ class RequestDtoBindingTest {
                 });
 
         mockMvc.perform(post("/api/v1/users/" + userId + "/address")
+                        .header("Authorization", authorization)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -127,6 +136,7 @@ class RequestDtoBindingTest {
                 .andExpect(jsonPath("$.defaultAddress").value(true));
 
         mockMvc.perform(post("/api/v1/users/" + userId + "/address")
+                        .header("Authorization", authorization)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -143,7 +153,9 @@ class RequestDtoBindingTest {
 
     @Test
     void passwordUpdateJsonBindsWriteOnlyFieldsAndRejectsMissingPassword() throws Exception {
+        String authorization = LoginJwtTestSupport.bearer(UUID.randomUUID());
         mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -166,6 +178,7 @@ class RequestDtoBindingTest {
         assertThat(serialized).doesNotContain("NewPassword1!");
 
         mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
                         .contentType("application/json")
                         .content("""
                                 {"currentPassword":"OldPassword1!"}

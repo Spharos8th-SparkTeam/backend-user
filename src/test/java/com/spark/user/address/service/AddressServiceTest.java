@@ -1,16 +1,22 @@
 package com.spark.user.address.service;
 
 import com.spark.user.address.dto.request.AddressCreateRequestDto;
+import com.spark.user.address.dto.request.AddressUpdateRequestDto;
 import com.spark.user.address.dto.response.AddressResponseDto;
 import com.spark.user.address.entity.ShippingAddress;
 import com.spark.user.address.repository.ShippingAddressRepository;
+import com.spark.user.auth.CurrentMember;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.repository.MemberRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -22,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,13 +43,22 @@ class AddressServiceTest {
 
     @BeforeEach
     void setUp() {
-        addressService = new AddressService(providerOf(addressRepository), providerOf(memberRepository));
+        addressService = new AddressService(
+                new CurrentMember(),
+                providerOf(addressRepository),
+                providerOf(memberRepository));
         member = Member.createForSignup("user@example.com", "respark", "ko");
+        authenticate(member.getMemberUuid());
         when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
         when(addressRepository.saveAndFlush(any(ShippingAddress.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(addressRepository.saveAllAndFlush(anyList()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -111,6 +127,7 @@ class AddressServiceTest {
     @Test
     void missingMemberDoesNotInventClientErrorCode() {
         UUID missing = UUID.fromString("11111111-1111-4111-8111-111111111111");
+        authenticate(missing);
         when(memberRepository.findByMemberUuid(missing)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> addressService.getAddresses(missing))
@@ -138,6 +155,75 @@ class AddressServiceTest {
                 .extracting(exception -> ((BusinessException) exception).getErrorCode())
                 .isEqualTo(ErrorCode.DEFAULT_ADDRESS_NOT_DELETABLE);
         assertThat(address.getDeletedAt()).isNull();
+    }
+
+    @Test
+    void updateKeepsOmittedFieldsAndSwitchesDefault() {
+        ShippingAddress previous = ShippingAddress.create(
+                member.getMemberUuid(), "이전", "010-1111-1111", "이전주소", "상세", "11111", true);
+        ShippingAddress target = ShippingAddress.create(
+                member.getMemberUuid(), "대상", "010-2222-2222", "대상주소", "2층", "22222", false);
+        when(addressRepository.findByAddressUuidAndDeletedAtIsNull(target.getAddressUuid()))
+                .thenReturn(Optional.of(target));
+        when(addressRepository.findByMemberUuidAndDefaultAddressTrueAndDeletedAtIsNull(member.getMemberUuid()))
+                .thenReturn(new ArrayList<>(List.of(previous)));
+
+        AddressResponseDto response = addressService.updateAddress(
+                member.getMemberUuid(),
+                target.getAddressUuid(),
+                new AddressUpdateRequestDto("김수정", null, null, null, null, true));
+
+        assertThat(response.getRecipientName()).isEqualTo("김수정");
+        assertThat(response.getPhoneNumber()).isEqualTo("010-2222-2222");
+        assertThat(response.getAddressLine()).isEqualTo("대상주소");
+        assertThat(target.isDefaultAddress()).isTrue();
+        assertThat(previous.isDefaultAddress()).isFalse();
+    }
+
+    @Test
+    void rejectedUpdateAndDeleteLeaveStoredAddressUntouched() {
+        clearInvocations(addressRepository);
+        ShippingAddress own = ShippingAddress.create(
+                member.getMemberUuid(), "홍길동", "010-0000-0000", "서울시", "1층", "04524", true);
+        UUID otherMember = UUID.randomUUID();
+        ShippingAddress foreign = ShippingAddress.create(
+                otherMember, "타인", "010-9999-9999", "타인주소", "상세", "99999", false);
+        when(addressRepository.findByAddressUuidAndDeletedAtIsNull(foreign.getAddressUuid()))
+                .thenReturn(Optional.of(foreign));
+        when(addressRepository.findByAddressUuidAndDeletedAtIsNull(own.getAddressUuid()))
+                .thenReturn(Optional.of(own));
+
+        assertThatThrownBy(() -> addressService.updateAddress(
+                member.getMemberUuid(),
+                foreign.getAddressUuid(),
+                new AddressUpdateRequestDto("바꿈", null, null, null, null, true)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(ErrorCode.OTHER_MEMBER_PROFILE);
+        assertThat(foreign.getRecipientName()).isEqualTo("타인");
+        assertThat(foreign.isDefaultAddress()).isFalse();
+
+        SecurityContextHolder.clearContext();
+        assertThatThrownBy(() -> addressService.deleteAddress(member.getMemberUuid(), own.getAddressUuid()))
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(ErrorCode.LOGIN_REQUIRED);
+        assertThat(own.getDeletedAt()).isNull();
+        assertThat(own.isDefaultAddress()).isTrue();
+
+        authenticate(member.getMemberUuid());
+        assertThatThrownBy(() -> addressService.deleteAddress(member.getMemberUuid(), own.getAddressUuid()))
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(ErrorCode.DEFAULT_ADDRESS_NOT_DELETABLE);
+        assertThat(own.getDeletedAt()).isNull();
+        verify(addressRepository, never()).saveAndFlush(any());
+    }
+
+    private static void authenticate(UUID memberUuid) {
+        Jwt jwt = Jwt.withTokenValue("test-token")
+                .header("alg", "none")
+                .subject(memberUuid.toString())
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     }
 
     private static <T> ObjectProvider<T> providerOf(T value) {

@@ -1,5 +1,6 @@
 package com.spark.user.auth.controller;
 
+import com.spark.user.auth.LoginAccessToken;
 import com.spark.user.auth.dto.request.AuthLoginRequestDto;
 import com.spark.user.auth.dto.request.AuthPasswordResetRequestDto;
 import com.spark.user.auth.dto.request.AuthPasswordUpdateRequestDto;
@@ -7,14 +8,19 @@ import com.spark.user.auth.dto.request.AuthSignupRequestDto;
 import com.spark.user.auth.dto.request.AuthSocialLoginRequestDto;
 import com.spark.user.auth.dto.request.AuthSocialSignupRequestDto;
 import com.spark.user.auth.service.AuthService;
+import com.spark.user.auth.service.IssuedLogin;
+import com.spark.user.common.config.SwaggerConfig;
 import com.spark.user.user.dto.response.UserResponseDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final ObjectProvider<LoginAccessToken> loginAccessToken;
 
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
@@ -43,6 +50,7 @@ public class AuthController {
                     + "가입 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(! ~ - * ^) 중 "
                     + "3종류 이상이어야 하고, UTF-8 72바이트를 넘으면 해시하기 전에 거절한다. "
                     + "비밀번호와 증표 원문은 응답에 포함하지 않는다. "
+                    + "가입 201은 계정 생성이다. 로그인 토큰은 여기서 주지 않고 별도 로그인 200에서 받는다. "
                     + "요청 예시의 agreements는 member-schema.sql 시드 필수 약관 SERVICE, PRIVACY, PAYMENT다. "
                     + "약관 데이터가 다른 환경에서는 GET /api/v1/terms 응답의 필수 termsId를 쓴다. "
                     + "필수 약관 검증은 그대로다.")
@@ -75,20 +83,41 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "로그인", description = "인증은 확인하지 않는다. JWT는 응답에 포함하지 않는다.")
-    public UserResponseDto login(@Valid @RequestBody AuthLoginRequestDto request) {
-        return authService.login(request);
+    @Operation(
+            summary = "로그인",
+            description = "이메일과 비밀번호 해시, 회원 상태를 확인한 뒤에만 RS256 JWT를 발급한다. "
+                    + "sub는 회원 UUID다. 응답 본문에는 비밀번호와 토큰을 넣지 않는다. "
+                    + "액세스 토큰은 Authorization 응답 헤더의 Bearer 값이다. "
+                    + "Swagger Authorize에는 그 Bearer를 뺀 토큰 문자열만 넣는다. "
+                    + "curl과 프론트는 Authorization 헤더에 Bearer를 한 번 붙인다. "
+                    + "가입 201은 계정 생성이고, 토큰은 이 로그인 200에서 받는다. "
+                    + "자동 로그인, 갱신, 로그아웃은 연결하지 않았다. "
+                    + "발급 설정이 없으면 성공 프로필을 반환하지 않는다.")
+    public UserResponseDto login(
+            @Valid @RequestBody AuthLoginRequestDto request,
+            HttpServletResponse response) {
+        IssuedLogin issued = authService.login(request);
+        LoginAccessToken accessToken = loginAccessToken.getIfAvailable();
+        if (accessToken == null) {
+            throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
+        }
+        accessToken.deliver(issued.getAccessToken(), response);
+        return issued.getProfile();
     }
 
     @PostMapping("/social/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "소셜 회원 가입", description = "데이터는 저장하지 않는다.")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
+    @Operation(summary = "소셜 회원 가입", description = "데이터는 저장하지 않는다. 공급자 증표가 생기기 전에는 로그인 없이 열지 않는다.")
     public UserResponseDto signupWithSocial(@Valid @RequestBody AuthSocialSignupRequestDto request) {
         return authService.signupWithSocial(request);
     }
 
     @PostMapping("/social/login")
-    @Operation(summary = "소셜 로그인", description = "인증은 확인하지 않는다. JWT는 응답에 포함하지 않는다.")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
+    @Operation(
+            summary = "소셜 로그인",
+            description = "공급자 증표가 생기기 전에는 로그인 없이 열지 않는다. JWT는 응답에 포함하지 않는다.")
     public UserResponseDto loginWithSocial(@Valid @RequestBody AuthSocialLoginRequestDto request) {
         return authService.loginWithSocial(request);
     }
@@ -102,14 +131,18 @@ public class AuthController {
 
     @PostMapping("/password/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "비밀번호 재설정", description = "비밀번호는 변경하지 않는다.")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
+    @Operation(
+            summary = "비밀번호 재설정",
+            description = "비밀번호는 변경하지 않는다. 재설정 증표가 생기기 전에는 로그인 없이 열지 않는다.")
     public void resetPassword(@Valid @RequestBody AuthPasswordResetRequestDto request) {
         authService.resetPassword(request);
     }
 
     @PatchMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "비밀번호 변경", description = "비밀번호는 변경하지 않는다.")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
+    @Operation(summary = "비밀번호 변경", description = "비밀번호는 변경하지 않는다. 로그인이 필요하다.")
     public void updatePassword(@Valid @RequestBody AuthPasswordUpdateRequestDto request) {
         authService.updatePassword(request);
     }

@@ -83,6 +83,40 @@ public class ShippingAddress extends BaseEntity {
         this.defaultAddress = false;
     }
 
+    public void markDefault() {
+        this.defaultAddress = true;
+    }
+
+    public void change(
+            String recipientName,
+            String phoneNumber,
+            String addressLine,
+            String addressDetail,
+            String postcode) {
+        if (recipientName != null) {
+            this.recipientName = requiredText(recipientName, 100);
+        }
+        if (phoneNumber != null) {
+            this.phoneNumber = requiredText(phoneNumber, 30);
+        }
+        if (addressLine != null) {
+            this.addressLine = requiredText(addressLine, 255);
+        }
+        if (addressDetail != null) {
+            this.addressDetail = requiredText(addressDetail, 150);
+        }
+        if (postcode != null) {
+            this.postcode = requiredText(postcode, 20);
+        }
+    }
+
+    private static String requiredText(String value, int maxLength) {
+        if (value.isBlank() || value.length() > maxLength) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        return value;
+    }
+
     // 스키마 규칙: 기본 배송지는 삭제하지 않는다. 삭제 API가 생기면 이 경로를 쓴다.
     public void markDeleted(LocalDateTime deletedAt) {
         if (defaultAddress) {

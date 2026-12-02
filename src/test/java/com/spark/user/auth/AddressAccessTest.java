@@ -1,0 +1,231 @@
+package com.spark.user.auth;
+
+import com.jayway.jsonpath.JsonPath;
+import com.spark.user.address.entity.ShippingAddress;
+import com.spark.user.address.repository.ShippingAddressRepository;
+import com.spark.user.member.entity.Member;
+import com.spark.user.member.repository.MemberRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("standalone")
+@Import(NonDatabaseTransactionConfig.class)
+class AddressAccessTest {
+
+    @DynamicPropertySource
+    static void jwtProperties(DynamicPropertyRegistry registry) {
+        LoginJwtTestSupport.registerConnected(registry);
+    }
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private ShippingAddressRepository addressRepository;
+
+    @MockitoBean
+    private MemberRepository memberRepository;
+
+    private final List<ShippingAddress> rows = new ArrayList<>();
+    private Member owner;
+    private Member other;
+
+    @BeforeEach
+    void storeRowsInMemory() {
+        rows.clear();
+        owner = Member.createForSignup("address-owner@example.com", "owner", "ko");
+        other = Member.createForSignup("address-other@example.com", "other", "ko");
+        when(memberRepository.findByMemberUuid(any())).thenAnswer(invocation -> {
+            UUID memberUuid = invocation.getArgument(0);
+            if (memberUuid.equals(owner.getMemberUuid())) {
+                return Optional.of(owner);
+            }
+            if (memberUuid.equals(other.getMemberUuid())) {
+                return Optional.of(other);
+            }
+            return Optional.empty();
+        });
+        when(addressRepository.saveAndFlush(any(ShippingAddress.class))).thenAnswer(invocation -> {
+            ShippingAddress address = invocation.getArgument(0);
+            rows.removeIf(existing -> existing.getAddressUuid().equals(address.getAddressUuid()));
+            rows.add(address);
+            return address;
+        });
+        when(addressRepository.saveAllAndFlush(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(addressRepository.findByMemberUuidAndDeletedAtIsNullOrderByCreatedAtDesc(any()))
+                .thenAnswer(invocation -> activeFor(invocation.getArgument(0)));
+        when(addressRepository.findByMemberUuidAndDefaultAddressTrueAndDeletedAtIsNull(any()))
+                .thenAnswer(invocation -> activeFor(invocation.getArgument(0)).stream()
+                        .filter(ShippingAddress::isDefaultAddress)
+                        .toList());
+        when(addressRepository.findByAddressUuidAndDeletedAtIsNull(any())).thenAnswer(invocation -> rows.stream()
+                .filter(address -> address.getAddressUuid().equals(invocation.getArgument(0)))
+                .filter(address -> address.getDeletedAt() == null)
+                .findFirst());
+    }
+
+    @Test
+    void ownerCanUpdateAndReadBack() throws Exception {
+        String firstId = createAddress(owner, "첫번째", true);
+        String secondId = createAddress(owner, "두번째", false);
+
+        mockMvc.perform(patch(item(owner, secondId))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid()))
+                        .contentType("application/json")
+                        .content("""
+                                {"recipientName":"김수정","defaultAddress":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.addressId").value(secondId))
+                .andExpect(jsonPath("$.recipientName").value("김수정"))
+                .andExpect(jsonPath("$.phoneNumber").value("010-0000-0000"))
+                .andExpect(jsonPath("$.defaultAddress").value(true));
+
+        mockMvc.perform(get(list(owner))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+        ShippingAddress first = find(UUID.fromString(firstId));
+        ShippingAddress second = find(UUID.fromString(secondId));
+        assertThat(first.isDefaultAddress()).isFalse();
+        assertThat(second.getRecipientName()).isEqualTo("김수정");
+        assertThat(second.isDefaultAddress()).isTrue();
+    }
+
+    @Test
+    void deleteDropsAddressFromList() throws Exception {
+        createAddress(owner, "기본", true);
+        String extraId = createAddress(owner, "추가", false);
+
+        mockMvc.perform(delete(item(owner, extraId))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid())))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        mockMvc.perform(get(list(owner))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].recipientName").value("기본"));
+        assertThat(find(UUID.fromString(extraId)).getDeletedAt()).isNotNull();
+    }
+
+    @Test
+    void rejectedCallsDoNotChangeAddressOrDefault() throws Exception {
+        String addressId = createAddress(owner, "유지", true);
+        String otherAddressId = createAddress(other, "타인주소", true);
+        ShippingAddress own = find(UUID.fromString(addressId));
+        ShippingAddress foreign = find(UUID.fromString(otherAddressId));
+
+        mockMvc.perform(patch(item(owner, addressId))
+                        .contentType("application/json")
+                        .content("""
+                                {"recipientName":"바꿈"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4103));
+        mockMvc.perform(delete(item(owner, addressId)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4103));
+
+        mockMvc.perform(patch(item(other, otherAddressId))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid()))
+                        .contentType("application/json")
+                        .content("""
+                                {"recipientName":"바꿈"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4300));
+
+        mockMvc.perform(patch(item(owner, otherAddressId))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid()))
+                        .contentType("application/json")
+                        .content("""
+                                {"recipientName":"바꿈","defaultAddress":true}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4300));
+
+        mockMvc.perform(delete(item(owner, addressId))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4014));
+
+        assertThat(own.getRecipientName()).isEqualTo("유지");
+        assertThat(own.isDefaultAddress()).isTrue();
+        assertThat(own.getDeletedAt()).isNull();
+        assertThat(foreign.getRecipientName()).isEqualTo("타인주소");
+        assertThat(foreign.isDefaultAddress()).isTrue();
+    }
+
+    private String createAddress(Member member, String recipientName, boolean defaultAddress) throws Exception {
+        String body = mockMvc.perform(post(list(member))
+                        .header("Authorization", LoginJwtTestSupport.bearer(member.getMemberUuid()))
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "recipientName": "%s",
+                                  "phoneNumber": "010-0000-0000",
+                                  "addressLine": "서울시 중구 세종대로 110",
+                                  "addressDetail": "1층",
+                                  "postcode": "04524",
+                                  "defaultAddress": %s
+                                }
+                                """.formatted(recipientName, defaultAddress)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return JsonPath.read(body, "$.addressId");
+    }
+
+    private List<ShippingAddress> activeFor(UUID memberUuid) {
+        return rows.stream()
+                .filter(address -> address.getMemberUuid().equals(memberUuid))
+                .filter(address -> address.getDeletedAt() == null)
+                .toList();
+    }
+
+    private ShippingAddress find(UUID addressId) {
+        return rows.stream()
+                .filter(address -> address.getAddressUuid().equals(addressId))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static String list(Member member) {
+        return "/api/v1/users/" + member.getMemberUuid() + "/address";
+    }
+
+    private static String item(Member member, String addressId) {
+        return list(member) + "/" + addressId;
+    }
+}
