@@ -112,7 +112,93 @@ bash scripts/run-signup-local.sh
 
 ### 팀원 수동 테스트 (PR #11 배송지)
 
-`feature/9-shippingAddress`는 develop의 로그인 인가를 포함한다. 등록·목록·수정·삭제는 로그인 토큰이 필요하다. 수정은 `PATCH /api/v1/users/{userId}/address/{addressId}` `200`, 삭제는 같은 경로 `DELETE` `204`다. 기본 배송지 삭제는 `400`이다. 토큰 없음은 `401`, 다른 회원 경로나 다른 회원의 `addressId`는 `403`이다. Swagger 수동 재현은 이번 확인에서 실행하지 않았다.
+이 브랜치의 시작은 저장소 루트 `.env`와 `bootRun`이 아니다. Docker를 켠 뒤 Git Bash, macOS 터미널, Linux bash에서 아래를 실행한다. 스크립트가 로컬 테스트 MySQL `127.0.0.1:13306`과 앱 `127.0.0.1:18080`을 준비한다. 빈 테스트 DB에만 `docs/sql/member-schema.sql`과 `docs/sql/email-verification-limit.sql`을 적용하고, 테이블과 약관 시드가 있으면 SQL을 다시 넣지 않는다. 공유 Dev·Prod와 `127.0.0.1:3306`은 쓰지 않는다.
+
+```bash
+bash scripts/run-login-local.sh --login-only
+```
+
+메일 설정은 묻지 않는다. 터미널이 출력한 주소를 연다. 기본 Swagger는 `http://127.0.0.1:18080/swagger-ui.html`이다. 그 포트가 이미 쓰이면 스크립트가 주소를 보여주고 끝난다. 그 프로그램과 데이터는 지우지 않는다. Workbench는 Host `127.0.0.1`, Port `13306`, Schema `member`다. 비밀번호와 JWT는 문서에 적지 않는다. 재시작하면 이전 토큰은 쓸 수 없다.
+
+이미 가입된 테스트 계정으로 로그인한다.
+
+1. `POST /api/v1/auth/login`에 로컬 계정을 넣는다. 자리표시자 예:
+
+```json
+{
+  "email": "existing.user@example.com",
+  "password": "ExamplePass1!"
+}
+```
+
+2. 기대는 `200`이다. 본문 `userId`를 복사한다. Response headers의 `authorization`에서 `Bearer` 뒤를 복사한다.
+3. **Authorize**에는 그 토큰 문자열만 넣는다. `Bearer`는 붙이지 않는다.
+
+배송지 순서는 등록 `201`, 목록 `200`에서 `addressId` 확인, 수정 `200`, 재조회, 기본이 아닌 주소 삭제 `204`, 목록에서 제외다. 경로는 Swagger 태그 **배송지**와 `docs/api-specification-fixed.csv`가 같다.
+
+4. `POST /api/v1/users/{userId}/address`. Path `userId`는 로그인 본문 UUID다. 기대는 `201`이다.
+
+```json
+{
+  "recipientName": "홍길동",
+  "phoneNumber": "010-0000-0000",
+  "addressLine": "서울시 중구 세종대로 110",
+  "addressDetail": "1층",
+  "postcode": "04524",
+  "defaultAddress": true
+}
+```
+
+5. `GET /api/v1/users/{userId}/address`. 기대는 `200` 배열이다. 방금 등록한 항목의 `addressId`를 복사한다. `defaultAddress`는 `true`다.
+6. `PATCH /api/v1/users/{userId}/address/{addressId}`. 기대는 `200`이고 `addressDetail`은 `2층`이다. 보내지 않은 `recipientName`, `phoneNumber`, `addressLine`, `postcode`는 유지된다.
+
+```json
+{
+  "addressDetail": "2층"
+}
+```
+
+7. 목록 `GET`을 다시 실행한다. 기대는 `200`이고 그 `addressId`의 `addressDetail`이 `2층`이다.
+8. 삭제가 `204`가 되려면 기본 배송지가 아닌 주소가 필요하다. 같은 회원으로 한 건을 더 등록한다. 기대는 `201`이다. 목록 `200`에서 이 항목의 `addressId`를 복사한다.
+
+```json
+{
+  "recipientName": "김배송",
+  "phoneNumber": "010-0000-0001",
+  "addressLine": "서울시 중구 세종대로 110",
+  "addressDetail": "별채",
+  "postcode": "04524",
+  "defaultAddress": false
+}
+```
+
+9. 8번의 `addressId`로 `DELETE /api/v1/users/{userId}/address/{addressId}`. 기대는 `204`이고 본문은 없다.
+10. 목록 `GET`. 기대는 `200`이고 8번 `addressId`는 없다. 4번의 기본 배송지는 남는다. Workbench `member.shipping_address`에서 지운 행은 `deleted_at`이 채워져 있고, 목록 응답에는 포함되지 않는다.
+
+거절의 기대:
+
+| 요청 | 기대 |
+|---|---|
+| 토큰 없이 등록·목록·수정·삭제 | `401`. 현재 응답 code는 `4103` |
+| 유효한 토큰으로 다른 회원의 `userId` | `403`. 현재 응답 code는 `4300` |
+| 본인 `userId`에 다른 회원의 `addressId` | `403`. 현재 응답 code는 `4300`. 그 주소의 값과 기본 여부는 유지 |
+| 기본 배송지 `DELETE` | `400`, code `4014`. `deleted_at`은 비어 있고 목록에 남는다 |
+
+Swagger 컨트롤러와 `docs/api-specification-fixed.csv`를 대조했다. 성공 경로·본문 필드·상태는 같다. 등록 `POST /api/v1/users/{userId}/address` `201`, 목록 `GET` 같은 경로 `200`, 수정 `PATCH /api/v1/users/{userId}/address/{addressId}` `200`, 삭제 `DELETE` 같은 경로 `204`. 요청 필드는 `recipientName`, `phoneNumber`, `addressLine`, `addressDetail`, `postcode`, `defaultAddress`다. 응답에는 `addressId`, `userId`가 더 있다. CSV 수정 비고의 400은 입력 오류 또는 기본 배송지 해제이고, 삭제 비고의 기본 배송지는 400이다. 내부 번호 `4014`, `4015`, `4000`은 CSV 비고에 없다.
+
+아래 둘은 현재 구현이다. 합의된 계약이 아니며, 이번 작업에서 응답 코드는 바꾸지 않았다.
+
+- 현재 기본 배송지에 `defaultAddress: false`를 보내면 `400`, code `4015`다. 스키마는 활성 기본 배송지 0건을 허용한다.
+- 없는 `addressId`는 `400`, code `4000`이다. 404 코드 대역이 없어 기존 400을 쓴다.
+
+#### 검증 기록
+
+| 구분 | 결과 |
+|---|---|
+| 자동 테스트 | `AddressServiceTest` 7건, `AddressAccessTest` 3건, `RequestDtoBindingTest` 6건, `UserServiceApplicationTests` 1건 통과. 등록·수정·삭제, 미인증 `401`, 타인 `403`, 다른 회원 `addressId` 거절, 기본 배송지 삭제 `400`/`4014`, 거절 후 값 유지 |
+| MySQL | `./gradlew localMysqlTest --tests AddressLocalMysqlTest` 3건 통과. 대상은 `127.0.0.1:13306` 스키마 `member`. 이번 픽스처만 지웠다 |
+| 수동 Swagger | 이번 확인에서 실행하지 않음 |
+| 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포 |
 
 ### 한 줄로 로컬 로그인 테스트
 

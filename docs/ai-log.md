@@ -317,3 +317,7 @@
 - 이슈 #9, PR #11, 브랜치 `feature/9-shippingAddress`. `origin/develop`의 #7 인가를 머지했다. 등록·목록은 유지하고 `PATCH`·`DELETE /api/v1/users/{userId}/address/{addressId}`를 추가했다. 수정 성공은 200, 삭제 성공은 204다. 기본 삭제는 4014, 기본 해제는 스키마가 0건을 허용하지만 삭제 규칙과 맞춰 합의 전 4015로 거절한다. 없는 배송지는 404 대역이 없어 400/4000, 다른 회원 주소는 임시 403/4300을 재사용한다. 삭제는 `deleted_at`이다.
 - 수정·삭제 두 행은 이 저장소 `docs/api-specification-fixed.csv`에 넣었다. 4300 번호는 공유 명세 비고에 넣지 않았다.
 - `AddressServiceTest` 7, `AddressAccessTest` 3, `RequestDtoBindingTest` 6, `UserServiceApplicationTests` 1 통과. `localMysqlTest`의 `AddressLocalMysqlTest` 3건은 `127.0.0.1:13306` `member`에서 통과했고 이번 픽스처만 지웠다. Swagger 수동, 가입, 배포는 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #9, PR #11. README에 `run-login-local.sh --login-only`부터 등록 201, 목록의 addressId, 수정 200, 재조회, 비기본 삭제 204, 목록 제외와 401·403·4014를 적었다. Swagger와 `docs/api-specification-fixed.csv`의 경로·본문·성공 상태는 같다. 기본 해제 4015와 없는 배송지 400/4000은 현재 구현으로만 적고 코드는 바꾸지 않았다. 위 테스트 결과를 그대로 썼다. 앱과 테스트는 다시 실행하지 않았다.
