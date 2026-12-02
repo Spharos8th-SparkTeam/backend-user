@@ -1,7 +1,20 @@
-# local 은 dev 를 함께 읽는다. 이 문서가 dev 의 Eureka 등록을 덮는다.
+# dev 프로필은 켜지 않는다. datasource는 여기 두고, Eureka는 기본 꺼짐이다.
 spring:
   config:
     import: optional:file:./.env[.properties]
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:${DB_URL:jdbc:mysql://localhost:3306/member}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:root}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD}}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        type:
+          preferred_uuid_jdbc_type: CHAR
 
 eureka:
   client:
