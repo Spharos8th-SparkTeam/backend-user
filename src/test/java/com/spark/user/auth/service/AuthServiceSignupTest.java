@@ -1,5 +1,7 @@
 package com.spark.user.auth.service;
 
+import com.spark.user.auth.CurrentMember;
+import com.spark.user.auth.LoginAccessToken;
 import com.spark.user.auth.dto.request.AuthLoginRequestDto;
 import com.spark.user.auth.dto.request.AuthPasswordResetRequestDto;
 import com.spark.user.auth.dto.request.AuthPasswordUpdateRequestDto;
@@ -116,10 +118,17 @@ class AuthServiceSignupTest {
 
     @Test
     void signupPasswordPolicyDoesNotApplyToLoginOrPasswordChange() {
-        UserResponseDto login = authService.login(new AuthLoginRequestDto("user@example.com", "short"));
-        assertThat(login.getEmail()).isEqualTo("user@example.com");
-        authService.resetPassword(new AuthPasswordResetRequestDto("user@example.com", "short"));
-        authService.updatePassword(new AuthPasswordUpdateRequestDto("short", "short"));
+        // 가입 규칙에 못 미치는 비밀번호도 로그인·변경 경로에서는 4013으로 거절하지 않는다.
+        assertThatThrownBy(() -> authService.login(new AuthLoginRequestDto("user@example.com", "short")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        assertThatThrownBy(() -> authService.resetPassword(
+                        new AuthPasswordResetRequestDto("user@example.com", "short")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.LOGIN_REQUIRED);
+        assertThatThrownBy(() -> authService.updatePassword(new AuthPasswordUpdateRequestDto("short", "short")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.LOGIN_REQUIRED);
         verify(hasher, never()).hash(any());
     }
 
@@ -342,7 +351,9 @@ class AuthServiceSignupTest {
                 termsService,
                 hasher,
                 nicknameGenerator,
-                transactionManager);
+                transactionManager,
+                providerOf((LoginAccessToken) null),
+                new CurrentMember());
     }
 
     private EmailChallenge allowProof() {

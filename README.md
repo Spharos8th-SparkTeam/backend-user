@@ -2,9 +2,9 @@
 
 ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산 계좌, 프로필 카드, 신고, 월간 멤버십, 관리자 계정을 다룬다.
 
-로컬 가입은 기존 MySQL에 빈 회원 DB를 한 번 만든 뒤, IDE 또는 저장소 루트의 Gradle `bootRun`으로 `local` 프로필을 실행한다. 준비물, 입력 위치, Swagger와 Workbench 확인은 아래 실행 방법에 있다.
+로컬 실행은 기존 MySQL에 빈 회원 DB를 한 번 만든 뒤, IDE 또는 저장소 루트의 Gradle `bootRun`으로 `local` 프로필을 실행한다. Mac과 Windows 모두 같다. 준비물, 입력 위치, Swagger와 Workbench 확인은 아래 실행 방법에 있다. 커스텀 시작 스크립트와 별도 Docker MySQL은 일반 실행 절차가 아니다.
 
-`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. 로그인, 소셜 가입, JWT는 아직 저장하지 않는다. 가입 후 자동 로그인과 메인(`/`) 이동은 이슈 #6의 인증 발급을 연결하는 후속 작업이다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Gmail은 `smtp.gmail.com:587`과 STARTTLS를 쓰고, 발신 계정·발신 주소·앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다. 로그인 저장과 JWT 발급은 이슈 #6이며 이 브랜치에 포함하지 않는다.
+`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 RS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 키, 발급자, 대상, 유효 시간은 외부 설정 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. 개인키는 회원 서비스에만 둔다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`과 `POST /api/v1/auth/login`뿐이다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Gmail은 `smtp.gmail.com:587`과 STARTTLS를 쓰고, 발신 계정·발신 주소·앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
 
 SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 로컬 검증용 임시값이다.
 
@@ -15,7 +15,7 @@ SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 
 - 공개 이메일 인증은 `SIGNUP`만 처리한다. `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`는 `400`/`4012`로 거절하고 메일을 보내지 않는다.
 - 신규 이메일 가입 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(`! ~ - * ^`) 중 3종류 이상이어야 한다. 규칙에 맞지 않으면 해시하기 전에 `400`/`4013`로 거절한다. UTF-8 기준 72바이트를 넘으면 해시하기 전에 `400`/`4011`로 거절한다. 로그인, 비밀번호 변경, 재설정에는 이 규칙을 적용하지 않는다.
 
-제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 빈 회원 스키마에는 `docs/sql/member-init.sql`이 만든다. 테이블이 있는 스키마와 공유 Dev·Prod `user`에는 그 SQL을 적용하지 않는다. 로그인 코드는 PR #7이 머지되기 전이라 이 브랜치에 넣지 않는다. 로그인 확인은 그 PR 이후다.
+제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 빈 회원 스키마에는 `docs/sql/member-init.sql`이 만든다. 테이블이 있는 스키마와 공유 Dev·Prod `user`에는 그 SQL을 적용하지 않는다. 로그인 코드는 develop의 PR #7 머지를 이 브랜치에 반영했다. 일반 실행은 `bootRun`이다.
 
 ## 주요 기능
 
@@ -79,7 +79,7 @@ Mac은 터미널 또는 IntelliJ, Windows는 PowerShell 또는 IntelliJ에서 �
 | `local` 프로필 | IDE Active profiles. 기본값도 `local` |
 | DB 접속 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` |
 | Gmail SMTP | `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS=true` |
-| JWT | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`. 이 브랜치 로그인은 토큰을 발급하지 않는다. 배포 컨테이너에는 회원 서비스만 넣는다 |
+| JWT | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`. 로그인 확인에만 넣는다. 약관과 Swagger 확인에는 비운다. 배포 컨테이너에는 회원 서비스만 넣는다 |
 
 앱 비밀번호는 [Google 계정에서 2단계 인증을 켠 뒤 앱 비밀번호를 생성한다](https://support.google.com/accounts/answer/185833?hl=ko). 실제 비밀번호, 앱 비밀번호, JWT는 저장소와 이 문서에 적지 않는다. 이름과 자리표시는 `.env.example`에 있다.
 
@@ -185,7 +185,7 @@ $env:MAIL_SMTP_STARTTLS = "true"
 
 로그에서 `Tomcat started on port` 뒤의 포트를 본다. 기본값은 `8080`이다. 그 포트의 Swagger는 `http://127.0.0.1:<port>/swagger-ui.html` 이다.
 
-`GET /api/v1/terms`가 `200`이고 약관 4건이면 초기 SQL과 DB 연결을 확인한 것이다. 이어서 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송, 확인, 최종 가입을 진행한다. 세 요청의 `email`은 메일을 받을 같은 주소다. 인증번호는 그 주소의 실제 이메일함에서 확인하고, 가입에는 확인 `200`의 `verificationToken`을 넣는다. PR #7이 열려 있는 동안 로그인 요청은 이 브랜치의 확인 항목이 아니다.
+`GET /api/v1/terms`가 `200`이고 약관 4건이면 초기 SQL과 DB 연결을 확인한 것이다. 이어서 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송, 확인, 최종 가입을 진행한다. 세 요청의 `email`은 메일을 받을 같은 주소다. 인증번호는 그 주소의 실제 이메일함에서 확인하고, 가입에는 확인 `200`의 `verificationToken`을 넣는다. 로그인 확인은 약관과 Swagger 확인 다음이다. 이번 실행 절차에서는 Gmail과 JWT를 넣지 않는다.
 
 저장 결과는 새 접속을 만들지 않고, Workbench의 기존 접속에서 `DB_URL`의 스키마를 연다. `member` 테이블의 `member_uuid`를 본다. 비밀번호와 토큰 원문은 보지 않는다.
 
@@ -197,11 +197,11 @@ DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew
 
 ## 환경변수
 
-로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다.
+로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 확인에는 JWT가 필요 없다.
 
 SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정이 있으면 `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 배포는 `smtp.gmail.com`, `587`, `true`를 컨테이너에 넣고, 계정·발신 주소·앱 비밀번호만 Secret으로 둔다.
 
-JWT 환경변수는 회원 서비스 컨테이너에만 전달한다. 이 브랜치에는 발급 코드가 없다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다.
+JWT 환경변수는 회원 서비스 컨테이너에만 전달한다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다.
 
 Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 

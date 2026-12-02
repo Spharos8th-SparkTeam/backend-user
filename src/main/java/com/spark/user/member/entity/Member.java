@@ -70,4 +70,16 @@ public class Member extends BaseEntity {
     public void markEmailVerified(LocalDateTime verifiedAt) {
         this.emailVerifiedAt = verifiedAt;
     }
+
+    public boolean isActive() {
+        return "ACTIVE".equals(status);
+    }
+
+    public boolean isSuspended() {
+        return "SUSPENDED".equals(status);
+    }
+
+    public boolean isWithdrawn() {
+        return "WITHDRAWN".equals(status);
+    }
 }
