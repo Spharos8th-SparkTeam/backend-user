@@ -249,6 +249,37 @@ JWT_ACCESS_TOKEN_TTL=PT1H
 2. 가입 요청과 별도로 `POST /api/v1/auth/login`을 호출한다. 기대는 `200`이다. 응답 헤더 `Authorization`은 `Bearer`로 시작하고, 본문에는 토큰이 없다.
 3. Swagger Authorize에는 `Bearer`를 뺀 토큰 문자열만 넣는다. 로그인 본문의 `userId`로 `GET /api/v1/users/{userId}`를 호출한다. 기대는 `200`이다. `swagger-ui.persist-authorization`은 브라우저를 새로 열어도 그 입력이 남는 설정이다. 브라우저에서 토큰이 유지되는지는 이 문서의 확인 항목이 아니다.
 
+### 팀원 수동 테스트 (PR #10 프로필)
+
+실행은 [한 번의 로컬 설정](#한-번의-로컬-설정)과 같다. 저장소 루트 `.env`를 둔 뒤 Windows는 `.\gradlew.bat bootRun`, macOS는 `./gradlew bootRun`이다. 활성 프로필은 `local`이다. 실제 포트는 로그의 `Tomcat started on port` 뒤 숫자다. Swagger는 `http://127.0.0.1:<포트>/swagger-ui.html`이다.
+
+이미 가입된 테스트 계정으로 `POST /api/v1/auth/login`을 호출한다. 기대는 `200`이다. 본문 `userId`를 복사한다. 응답 헤더 `Authorization`은 `Bearer`로 시작하고 본문에는 토큰이 없다. Swagger Authorize에는 `Bearer`를 뺀 토큰 문자열만 넣는다.
+
+1. 그 `userId`로 `GET /api/v1/users/{userId}`. 기대는 `200`이고 `status`는 `ACTIVE`다.
+2. 같은 `userId`로 `PATCH /api/v1/users/{userId}`. 기대는 `200`이고 응답의 `nickname`, `profileImageKey`, `preferredLanguage`가 요청과 같다. 요청에 없는 필드는 유지된다.
+
+```json
+{
+  "nickname": "respark_new",
+  "profileImageKey": "profiles/example.png",
+  "preferredLanguage": "en"
+}
+```
+
+3. 같은 `userId`로 `GET /api/v1/users/{userId}`를 다시 호출한다. 기대는 `200`이고 2번의 세 값이 그대로다.
+4. Authorize를 비운 뒤 본인 `GET` 또는 `PATCH`는 `401`이고 현재 응답 code는 `4103`이다.
+5. 유효한 토큰으로 Path `userId`만 다른 회원 UUID를 넣으면 `403`이고 현재 응답 code는 `4300`이다.
+6. 4번과 5번 뒤 그 행의 `nickname`, `profile_image_key`, `preferred_language`는 거절 전과 같다.
+
+#### 검증 기록
+
+| 구분 | 결과 |
+|---|---|
+| 이전 자동 테스트 | `UserServiceUpdateTest` 7건, `UserServiceAccessTest` 5건. 본인 수정 후 재조회, 미인증 `401`, 타인 `403`, 거절 후 저장값 유지 |
+| 이전 MySQL | `ProfileUpdateLocalMysqlTest` 4건. `127.0.0.1:13306` 스키마 `member`. 이번 픽스처만 삭제 |
+| 이번 확인 | `local` `bootRun`, Eureka 꺼짐. `127.0.0.1:13306`의 빈 `member_pr_check`에 `member_boot_check` 회원 1건을 복사하고 복사본 해시만 바꿨다. 원본 회원 1건과 `member` 6건은 그대로다. 원본 비밀번호는 쓰지 않았다. Tomcat `52193`. `swagger-ui.html`은 `302` 후 `200`. swagger-config의 `persistAuthorization`은 true. 로그인 `200`, `Authorization: Bearer`, 본문에 토큰 없음. 본인 GET `200` `ACTIVE`, PATCH `200`, 재조회 GET `200`에서 `pr10nick`, `profiles/pr10.png`, `en` 유지. 미인증 GET·PATCH `401`/`4103`. 타인 PATCH `403`/`4300`. 거절 뒤 본인 세 값과 타인 닉네임은 유지. 확인 후 복사 스키마는 삭제했다 |
+| 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포 |
+
 ### 검증 기록
 
 | 구분 | 결과 |
