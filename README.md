@@ -188,6 +188,35 @@ Gradle은 저장소 루트에서 추가 인자 없이 실행한다.
 
 기본 프로필이 `local`이라 프로필 인자는 필요 없다. `local`은 `dev` 프로필을 켜지 않는다. datasource는 `application-local.yml`이 읽고, Eureka 기본값은 꺼짐이다. `.env`의 `EUREKA_CLIENT_ENABLED=true`일 때만 `http://localhost:8761/eureka/`로 등록한다. `DB_PASSWORD`가 없으면 기동하지 않는다. 포트를 고정할 때만 `SERVER_PORT`를 넣는다. 없으면 포트는 `0`이다.
 
+#### 로컬 JWT 키 생성
+
+로그인과 본인 조회를 처음 테스트할 때 한 번만 실행한다. OpenSSL이 있는 macOS 터미널 또는 Windows Git Bash에서 아래 블록을 실행하면 임시 폴더에 `.env`에 바로 붙여넣을 두 줄이 생성된다. 약관 조회만 할 때는 이 단계를 건너뛴다.
+
+```bash
+(
+  set -e
+  umask 077
+  jwt_dir="$(mktemp -d)"
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
+    -out "$jwt_dir/private.pem"
+  openssl pkey -in "$jwt_dir/private.pem" -pubout -out "$jwt_dir/public.pem"
+  awk '
+    FNR == 1 {
+      if (NR > 1) printf "\n"
+      printf "%s=", (NR == 1 ? "JWT_PRIVATE_KEY" : "JWT_PUBLIC_KEY")
+    }
+    { sub(/\r$/, ""); printf "%s%s", (FNR == 1 ? "" : "\\n"), $0 }
+    END { printf "\n" }
+  ' "$jwt_dir/private.pem" "$jwt_dir/public.pem" > "$jwt_dir/jwt.env"
+  rm "$jwt_dir/private.pem" "$jwt_dir/public.pem"
+  printf 'JWT 설정 파일: %s\n' "$jwt_dir/jwt.env"
+)
+```
+
+출력된 경로의 `jwt.env`를 편집기로 열고 두 줄을 저장소 루트의 `.env`에 있는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` 줄과 각각 바꾼다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 파일에 들어 있는 `\n` 문자는 그대로 둔다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 `.env.example`의 로컬 예시값을 사용할 수 있다.
+
+복사한 뒤 임시 `jwt.env`를 삭제한다. `.env`와 개인키는 로컬에만 보관한다. 이후에는 같은 `.env`로 `bootRun`을 실행하면 된다.
+
 ### 4. 회원 앱만 켜서 테스트
 
 Eureka는 끈 상태다. `EUREKA_CLIENT_ENABLED=false`이거나 그 변수를 비운다.
