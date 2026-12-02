@@ -2,9 +2,16 @@
 
 ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산 계좌, 프로필 카드, 신고, 월간 멤버십, 관리자 계정을 다룬다.
 
-로컬에서 가입을 확인하려면 Docker를 켠 뒤 저장소 루트에서 `bash scripts/run-signup-local.sh`를 실행한다. Windows는 Git Bash, macOS는 터미널, Linux는 bash다. 같은 Swagger에서 가입한 뒤 로그인과 본인 조회까지 보려면 `bash scripts/run-login-local.sh`를 실행한다. 이미 가입한 계정만 확인할 때는 `bash scripts/run-login-local.sh --login-only`로 메일 설정 없이 실행한다. 준비물, 출력 주소, 종료와 재실행은 아래 실행 방법에 있다.
+로컬 확인은 기존 MySQL과 MySQL Workbench를 쓴다. 새 접속은 만들지 않는다. 빈 스키마는 `docs/sql/member-init.sql`을 최초 한 번만 적용한다. 옛 `member-schema.sql`만 적용해 `email_verification_limit`이 없는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 테이블이 있는 스키마에 `member-init.sql`을 다시 실행하지 않고, 공유 Dev·Prod에도 실행하지 않는다. 가입용·로그인용 시작 스크립트는 쓰지 않는다.
 
-`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. 공유 명세 확정은 팀 합의 전이다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 RS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 키, 발급자, 대상, 유효 시간은 외부 설정 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. 개인키는 회원 서비스에만 둔다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 이 브랜치의 1차 연동은 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. `PATCH`·`DELETE /api/v1/users/{userId}`, 배송지, 정산 계좌도 로그인이 필요하고 경로의 회원 UUID가 토큰과 같아야 한다. 수정·탈퇴·배송지·정산 계좌는 아직 저장하거나 삭제하지 않는다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. `GET /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`과 `POST /api/v1/auth/login`뿐이다. 소셜 가입·로그인, 비밀번호 변경·재설정은 열지 않는다. 비밀번호 재설정의 공개 범위는 재설정 증표와 함께 구현할 때 정한다. 소셜 가입과 소셜 로그인은 아직 저장하지 않는다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Dev SMTP 값과 Config Client는 아직 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
+로컬 확인은 두 절차로 나눈다. DB만 쓰는 기본 확인과 선택 SMTP·JWT는 [한 번의 로컬 설정](#한-번의-로컬-설정)에 있다. Eureka 등록은 [Eureka 등록까지 테스트](#eureka-등록까지-테스트)다.
+
+- 회원 앱만: 저장소 루트 `.env`와 IDE Run 또는 `bootRun` 한 번이다. `local`은 `dev`를 함께 읽지 않고 Eureka는 기본 꺼짐이다.
+- Eureka까지: 같은 앱을 유지한 채 `EUREKA_CLIENT_ENABLED=true`로 다시 실행하고, 로컬 Eureka `http://localhost:8761/eureka/`에 등록된 주소로 약관을 본다. 이 단계에서는 메일과 가입을 반복하지 않는다.
+
+로컬 실행은 기존 MySQL에 빈 회원 DB를 한 번 만든 뒤, IDE 또는 저장소 루트의 Gradle `bootRun`으로 `local` 프로필을 실행한다. Mac과 Windows 모두 같다. 준비물, 입력 위치, Swagger와 Workbench 확인은 아래 실행 방법에 있다. 커스텀 시작 스크립트와 별도 Docker MySQL은 일반 실행 절차가 아니다.
+
+`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 RS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 키, 발급자, 대상, 유효 시간은 외부 설정 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. 개인키는 회원 서비스에만 둔다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`과 `POST /api/v1/auth/login`뿐이다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Gmail은 `smtp.gmail.com:587`과 STARTTLS를 쓰고, 발신 계정·발신 주소·앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
 
 SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 로컬 검증용 임시값이다.
 
@@ -15,7 +22,7 @@ SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 
 - 공개 이메일 인증은 `SIGNUP`만 처리한다. `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`는 `400`/`4012`로 거절하고 메일을 보내지 않는다.
 - 신규 이메일 가입 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(`! ~ - * ^`) 중 3종류 이상이어야 한다. 규칙에 맞지 않으면 해시하기 전에 `400`/`4013`로 거절한다. UTF-8 기준 72바이트를 넘으면 해시하기 전에 `400`/`4011`로 거절한다. 로그인, 비밀번호 변경, 재설정에는 이 규칙을 적용하지 않는다.
 
-제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 로컬 DB 적용 순서는 아래 실행 방법을 따른다. 공유 Dev·Prod DB에는 실행하지 않는다.
+제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 빈 회원 스키마에는 `docs/sql/member-init.sql`이 만든다. 옛 추출본만 있는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 테이블이 있는 스키마에 `member-init.sql`을 다시 적용하지 않고, 공유 Dev·Prod `user`에도 적용하지 않는다. 로그인 코드는 develop의 PR #7 머지를 이 브랜치에 반영했다. 일반 실행은 `bootRun`이다.
 
 ## 주요 기능
 
@@ -29,8 +36,11 @@ SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 
 
 - Java 17
 - Spring Boot 4.0.10
+- MySQL 8.0
+- Spring Data JPA, Hibernate `ddl-auto: validate`
 - springdoc-openapi 3.2.0
 - Gradle 9
+- 로컬 실행: IntelliJ Run 또는 Gradle `bootRun`, 기존 MySQL, MySQL Workbench
 
 ## 서비스 구성
 
@@ -60,362 +70,251 @@ src/main/java/com/spark/user/
 
 각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
+빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
+
 ## 실행 방법
 
-저장소 루트에서 실행한다. Windows는 Git Bash, macOS는 터미널, Linux는 bash다. ZIP으로 받아 풀었다면 `.git`이 없어도 된다. 폴더 경로에 공백이 있어도 된다.
-
-### 한 줄로 로컬 가입 테스트
-
-가입 PR의 최신 브랜치 ZIP을 풀고 Docker를 켠다. 저장소 루트에서 아래 명령을 실행한다.
-
-실행 전에 팀에서 안내받은 시연용 Gmail 발신 주소와 **해당 계정의 Google 앱 비밀번호**를 준비한다. 직접 발급하는 경우 [Google 계정에서 2단계 인증을 켠 뒤 앱 비밀번호를 생성한다](https://support.google.com/accounts/answer/185833?hl=ko). 터미널의 `발신 Gmail 주소`와 `Gmail 앱 비밀번호`에 각각 입력한다. 앱 비밀번호 입력은 화면에 표시되지 않는다.
-
-```bash
-bash scripts/run-signup-local.sh
-```
-
-준비되면 스크립트가 다음 주소를 출력한다.
-
-- 백엔드 기본 URL: `http://127.0.0.1:18080`
-- Swagger URL: `http://127.0.0.1:18080/swagger-ui.html`
-
-`GET /api/v1/terms`의 실제 응답이 `200`이고 약관이 4건이면 로컬 DB 연결을 확인한 것이다. 이어서 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송 → 확인 → 최종 가입 순서로 진행한다. **세 요청의 `email`을 모두 같은 실제 수신 주소로 바꾼다.** 확인에는 받은 6자리 번호를, 최종 가입에는 확인 `200`의 `verificationToken`을 넣는다. 기본 시드의 필수 약관 ID 3개는 가입 예시에 들어 있다. 다른 약관 데이터가 적용된 환경에서는 약관 조회 응답의 필수 ID를 사용한다.
+Mac은 터미널 또는 IntelliJ, Windows는 PowerShell 또는 IntelliJ에서 저장소 루트를 연다. JDK 17이 `java -version`에 보여야 한다. Gradle Wrapper(`gradlew`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties`)가 있으면 별도 Gradle 설치는 필요 없다. 일반 실행은 이미 쓰던 MySQL과 Workbench 접속을 전제로 한다. 커스텀 시작 스크립트와 별도 Docker MySQL은 쓰지 않는다.
 
 준비물:
 
-| 구분 | 필요한 것 |
+| 항목 | 입력 위치 |
 |---|---|
-| 공통 | Java 17 이상, curl, 시연용 Gmail 발신 주소와 Google 앱 비밀번호, Gradle Wrapper(`gradlew`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties`), `scripts/local-runtime-common.sh`, `docs/sql/member-schema.sql`, `docs/sql/email-verification-limit.sql` |
-| Windows | Git Bash, Docker Desktop. 로그인 명령은 Git Bash의 OpenSSL |
-| macOS | 터미널의 bash, Docker Desktop, 기본 `lsof`. 로그인 명령은 `genpkey`가 되는 OpenSSL 또는 LibreSSL |
-| Linux | bash, Docker 엔진, `ss` 또는 `lsof`. 로그인 명령은 `openssl` 패키지 |
+| 기존 MySQL 8.0과 Workbench 접속 | 평소 쓰는 호스트, 포트, 계정. 예시 호스트는 `localhost`, 포트는 `3306` |
+| 빈 회원 DB | Workbench에서 한 번 생성. 로컬 예시 이름은 `member`. Dev·Prod 이름은 `user` |
+| JDK 17 | IDE Project SDK, 또는 터미널 `java -version` |
+| `local` 프로필 | IDE Active profiles. 기본값도 `local` |
+| DB, 선택 SMTP, 선택 JWT | [한 번의 로컬 설정](#한-번의-로컬-설정). 기본 확인은 DB 접속값만 |
+| 포트 | `0`. 로그의 `Tomcat started on port`가 실제 포트다. `.env`로 바꾸지 않는다 |
+| Eureka | 기본 `EUREKA_CLIENT_ENABLED=false`. 등록 테스트만 `true`와 `http://localhost:8761/eureka/` |
 
-명령이 없으면 스크립트가 그 OS 기준으로 짧게 안내하고, 앱은 시작하지 않는다.
+앱 비밀번호는 [Google 계정에서 2단계 인증을 켠 뒤 앱 비밀번호를 생성한다](https://support.google.com/accounts/answer/185833?hl=ko). 실제 비밀번호, 앱 비밀번호, JWT는 저장소와 이 문서에 적지 않는다. 이름과 자리표시는 `.env.example`에 있다.
 
-이 명령은 로컬 테스트용 MySQL만 띄운다. Mailpit은 실행하지 않는다. 빈 테스트 DB에만 `docs/sql/member-schema.sql`과 `docs/sql/email-verification-limit.sql`을 적용하고, 테이블과 약관 시드가 정상이면 SQL을 다시 넣지 않는다. 그 다음 `local` 프로필로 회원 앱을 실행한다. 메일은 Gmail SMTP `smtp.gmail.com:587`과 `MAIL_SMTP_STARTTLS=true`로 보낸다. 발신 Gmail 주소와 앱 비밀번호는 `MAIL_USERNAME`, `MAIL_PASSWORD`가 있으면 그 값을 쓰고, 없으면 터미널에서 받는다. 앱 비밀번호 입력은 화면에 보이지 않는다. `MAIL_FROM`은 그 발신 주소다. 앱 비밀번호는 스크립트, Git, ZIP, 로그에 남기지 않는다. DB 접속값은 이 스크립트가 만든 로컬 테스트 전용이다. Dev·Prod Secret은 읽지 않는다. MySQL 비밀번호는 출력하지 않고 `scripts/.local/`에만 둔다. 이 폴더는 커밋하지 않는다.
+### 1. 빈 회원 스키마
 
-스크립트가 쓰는 주소는 기존 `member-mysql`과 겹치지 않게 잡았다. 이미 그 포트를 쓰는 프로그램이 있으면 그 대상을 끄거나 지우지 않고 스크립트가 끝난다.
+Workbench에서 평소 접속을 연다. 새 접속은 만들지 않는다. 로컬에서 처음 한 번은 빈 데이터베이스만 만든다. 앱은 이 데이터베이스를 만들지 않는다. 테이블이 있는 스키마에는 아래 `CREATE DATABASE`와 초기 SQL을 실행하지 않는다.
 
-- MySQL `127.0.0.1:13306`
-- 회원 앱 `127.0.0.1:18080`
+```sql
+CREATE DATABASE member
+  DEFAULT CHARACTER SET utf8mb4
+  DEFAULT COLLATE utf8mb4_0900_ai_ci;
+```
 
-백엔드 기본 URL은 `http://127.0.0.1:18080`이다. 인증번호는 이 주소의 수신함 화면이 아니라, 발송 요청에 입력한 주소의 실제 이메일함에서 본다.
+이미 쓰는 빈 스키마 이름이 있으면 그 이름을 쓰고, `DB_URL`의 데이터베이스 이름과 같게 한다. 로컬 예시 이름은 `member`다. Dev·Prod 데이터베이스 이름은 `user`다. 공유 Dev·Prod에는 이 단계와 다음 초기 SQL을 적용하지 않는다.
 
-종료는 그 터미널에서 Ctrl+C다. 앱만 멈추고, 스크립트가 만든 MySQL과 회원 데이터는 남는다. 컨테이너까지 멈추고 데이터는 남기려면 `docker stop user-signup-mysql`를 실행한다. 스크립트는 볼륨을 지우지 않는다.
+`USE member`, `CREATE DATABASE`, `member_query`가 들어 있는 `docs/sql/member-schema.sql`은 설계 추출본이라 실행하지 않는다. `member_query.profile_card`는 현재 회원 앱이 읽지 않는다. 나중에 그 스키마가 필요하면 DBA가 `member_query`를 따로 만들고, 앱 DB 사용자에게 그 스키마 권한을 준다.
 
-재실행은 같은 명령이다. 테이블과 약관 시드 4건이 정상이면 SQL을 다시 넣지 않고, 이미 만든 회원은 유지된다. 약관 시드는 중복으로 쌓이지 않는다. 테이블이나 시드가 일부만 있으면 빠진 항목을 알리고, 데이터를 지우지 않은 채 종료한다.
+### 2. 초기 SQL
 
-프론트도 ZIP으로 받아 함께 보려면 프론트는 별도 터미널에서 실행한다. 프론트 저장소는 수정하지 않고, 그 프론트가 호출하는 API 주소만 스크립트가 출력한 백엔드 기본 URL에 맞춘다.
+빈 스키마와 이미 테이블이 있는 로컬 스키마는 다른 파일을 쓴다. 공유 Dev·Prod `user`에는 둘 다 실행하지 않는다.
 
-- API 주소를 환경변수로 받는 프론트는 그 값을 출력된 백엔드 기본 URL로 둔다. Next.js에서 브라우저에 노출하는 값은 `NEXT_PUBLIC_`으로 시작한다. 예: `NEXT_PUBLIC_API_URL=http://127.0.0.1:18080`. 이 값은 개발 서버를 다시 실행해야 반영된다.
-- 개발 서버 프록시를 쓰는 프론트는 프록시 대상을 같은 URL로 둔다. Next.js rewrite의 destination, Vite `server.proxy`의 target이 `http://127.0.0.1:18080`이어야 한다. 주소를 바꾼 뒤 프론트 개발 서버를 다시 실행한다.
+#### 빈 스키마
 
-### 팀원 수동 테스트 (PR #11 배송지)
+Workbench에서 1번의 빈 스키마를 선택한 뒤 `docs/sql/member-init.sql` 전체를 실행한다. 파일에는 `USE`가 없다. 선택한 스키마에 회원, 자격 증명, 약관, 약관 동의, 이메일 인증, 인증 제한 테이블과 약관 4건을 만든다. 스키마를 선택하지 않았거나 베이스 테이블이 하나라도 있으면 실행은 중단된다. 같은 파일은 다시 실행하지 않는다.
 
-이 브랜치의 시작은 저장소 루트 `.env`와 `bootRun`이 아니다. Docker를 켠 뒤 Git Bash, macOS 터미널, Linux bash에서 아래를 실행한다. 스크립트가 로컬 테스트 MySQL `127.0.0.1:13306`과 앱 `127.0.0.1:18080`을 준비한다. 빈 테스트 DB에만 `docs/sql/member-schema.sql`과 `docs/sql/email-verification-limit.sql`을 적용하고, 테이블과 약관 시드가 있으면 SQL을 다시 넣지 않는다. 공유 Dev·Prod와 `127.0.0.1:3306`은 쓰지 않는다.
+mysql 클라이언트를 쓸 때는 데이터베이스 인자로 그 스키마를 지정한다.
 
 ```bash
-bash scripts/run-login-local.sh --login-only
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member < docs/sql/member-init.sql
 ```
 
-메일 설정은 묻지 않는다. 터미널이 출력한 주소를 연다. 기본 Swagger는 `http://127.0.0.1:18080/swagger-ui.html`이다. 그 포트가 이미 쓰이면 스크립트가 주소를 보여주고 끝난다. 그 프로그램과 데이터는 지우지 않는다. Workbench는 Host `127.0.0.1`, Port `13306`, Schema `member`다. 비밀번호와 JWT는 문서에 적지 않는다. 재시작하면 이전 토큰은 쓸 수 없다.
+Windows PowerShell에서는 저장소 루트에서 `source`로 실행한다. `-p`는 SQL을 넣기 전에 비밀번호를 묻는다. `mysql`이 경로에 없으면 기존 MySQL 설치의 `mysql.exe`를 쓴다.
 
-이미 가입된 테스트 계정으로 로그인한다.
-
-1. `POST /api/v1/auth/login`에 로컬 계정을 넣는다. 자리표시자 예:
-
-```json
-{
-  "email": "existing.user@example.com",
-  "password": "ExamplePass1!"
-}
+```powershell
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source docs/sql/member-init.sql"
 ```
 
-2. 기대는 `200`이다. 본문 `userId`를 복사한다. Response headers의 `authorization`에서 `Bearer` 뒤를 복사한다.
-3. **Authorize**에는 그 토큰 문자열만 넣는다. `Bearer`는 붙이지 않는다.
+`DB_USERNAME`과 `member`는 실제 계정과 빈 스키마 이름으로 바꾼다. PowerShell에서 `<`는 리다이렉션이라 스키마 이름 앞에 붙이지 않는다.
 
-배송지 순서는 등록 `201`, 목록 `200`에서 `addressId` 확인, 수정 `200`, 재조회, 기본이 아닌 주소 삭제 `204`, 목록에서 제외다. 경로는 Swagger 태그 **배송지**와 `docs/api-specification-fixed.csv`가 같다.
+초기화 계정은 그 빈 스키마에 `CREATE`, `CREATE ROUTINE`, `INSERT`가 필요하다. `CREATE`는 테이블, `CREATE ROUTINE`은 `apply_member_init` 프로시저, `INSERT`는 약관 4건이다. 이 파일은 프로시저를 만들기 전에 `DROP PROCEDURE`를 실행하지 않는다. 프로시저가 없는 빈 스키마에서는 `ALTER ROUTINE`을 미리 검사하지 않는다. MySQL 기본값은 `automatic_sp_privileges`가 켜진 상태다. 이때 프로시저를 만든 계정에 그 루틴의 `EXECUTE`와 `ALTER ROUTINE`이 자동으로 붙어, 같은 계정이 `CALL`과 마지막 `DROP PROCEDURE`를 실행한다. 이 값이 꺼져 있으면 자동으로 붙지 않으므로, 그 계정에 `EXECUTE`와 `ALTER ROUTINE`이 따로 있어야 `CALL`과 `DROP PROCEDURE`가 된다.
 
-4. `POST /api/v1/users/{userId}/address`. Path `userId`는 로그인 본문 UUID다. 기대는 `201`이다.
+#### 기존 로컬 스키마
 
-```json
-{
-  "recipientName": "홍길동",
-  "phoneNumber": "010-0000-0000",
-  "addressLine": "서울시 중구 세종대로 110",
-  "addressDetail": "1층",
-  "postcode": "04524",
-  "defaultAddress": true
-}
-```
-
-5. `GET /api/v1/users/{userId}/address`. 기대는 `200` 배열이다. 방금 등록한 항목의 `addressId`를 복사한다. `defaultAddress`는 `true`다.
-6. `PATCH /api/v1/users/{userId}/address/{addressId}`. 기대는 `200`이고 `addressDetail`은 `2층`이다. 보내지 않은 `recipientName`, `phoneNumber`, `addressLine`, `postcode`는 유지된다.
-
-```json
-{
-  "addressDetail": "2층"
-}
-```
-
-7. 목록 `GET`을 다시 실행한다. 기대는 `200`이고 그 `addressId`의 `addressDetail`이 `2층`이다.
-8. 삭제가 `204`가 되려면 기본 배송지가 아닌 주소가 필요하다. 같은 회원으로 한 건을 더 등록한다. 기대는 `201`이다. 목록 `200`에서 이 항목의 `addressId`를 복사한다.
-
-```json
-{
-  "recipientName": "김배송",
-  "phoneNumber": "010-0000-0001",
-  "addressLine": "서울시 중구 세종대로 110",
-  "addressDetail": "별채",
-  "postcode": "04524",
-  "defaultAddress": false
-}
-```
-
-9. 8번의 `addressId`로 `DELETE /api/v1/users/{userId}/address/{addressId}`. 기대는 `204`이고 본문은 없다.
-10. 목록 `GET`. 기대는 `200`이고 8번 `addressId`는 없다. 4번의 기본 배송지는 남는다. Workbench `member.shipping_address`에서 지운 행은 `deleted_at`이 채워져 있고, 목록 응답에는 포함되지 않는다.
-
-거절의 기대:
-
-| 요청 | 기대 |
-|---|---|
-| 토큰 없이 등록·목록·수정·삭제 | `401`. 현재 응답 code는 `4103` |
-| 유효한 토큰으로 다른 회원의 `userId` | `403`. 현재 응답 code는 `4300` |
-| 본인 `userId`에 다른 회원의 `addressId` | `403`. 현재 응답 code는 `4300`. 그 주소의 값과 기본 여부는 유지 |
-| 기본 배송지 `DELETE` | `400`, code `4014`. `deleted_at`은 비어 있고 목록에 남는다 |
-
-Swagger 컨트롤러와 `docs/api-specification-fixed.csv`를 대조했다. 성공 경로·본문 필드·상태는 같다. 등록 `POST /api/v1/users/{userId}/address` `201`, 목록 `GET` 같은 경로 `200`, 수정 `PATCH /api/v1/users/{userId}/address/{addressId}` `200`, 삭제 `DELETE` 같은 경로 `204`. 요청 필드는 `recipientName`, `phoneNumber`, `addressLine`, `addressDetail`, `postcode`, `defaultAddress`다. 응답에는 `addressId`, `userId`가 더 있다. CSV 수정 비고의 400은 입력 오류 또는 기본 배송지 해제이고, 삭제 비고의 기본 배송지는 400이다. 내부 번호 `4014`, `4015`, `4000`은 CSV 비고에 없다.
-
-아래 둘은 현재 구현이다. 합의된 계약이 아니며, 이번 작업에서 응답 코드는 바꾸지 않았다.
-
-- 현재 기본 배송지에 `defaultAddress: false`를 보내면 `400`, code `4015`다. 스키마는 활성 기본 배송지 0건을 허용한다.
-- 없는 `addressId`는 `400`, code `4000`이다. 404 코드 대역이 없어 기존 400을 쓴다.
-
-#### 검증 기록
-
-| 구분 | 결과 |
-|---|---|
-| 자동 테스트 | `AddressServiceTest` 7건, `AddressAccessTest` 3건, `RequestDtoBindingTest` 6건, `UserServiceApplicationTests` 1건 통과. 등록·수정·삭제, 미인증 `401`, 타인 `403`, 다른 회원 `addressId` 거절, 기본 배송지 삭제 `400`/`4014`, 거절 후 값 유지 |
-| MySQL | `./gradlew localMysqlTest --tests AddressLocalMysqlTest` 3건 통과. 대상은 `127.0.0.1:13306` 스키마 `member`. 이번 픽스처만 지웠다 |
-| 수동 Swagger | 이번 확인에서 실행하지 않음 |
-| 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포 |
-
-### 한 줄로 로컬 로그인 테스트
-
-Docker를 켠 뒤 저장소 루트에서 실행한다. Windows는 Git Bash, macOS는 터미널, Linux는 bash다. `.git`이 없어도 되고, 경로에 공백이 있어도 된다. 테스트 MySQL 준비는 가입 명령과 같은 `scripts/local-runtime-common.sh`를 쓴다. 준비물은 위의 가입 명령과 같다.
+`docs/sql/member-schema.sql`만 적용해 `email_verification_limit`이 없는 로컬 스키마는, 그 스키마를 선택한 뒤 `docs/sql/email-verification-limit.sql`을 실행한다. 파일에는 `USE`가 없다. `CREATE TABLE IF NOT EXISTS`로 그 테이블만 추가한다. 회원 행과 약관 행은 넣거나 고치지 않는다. `member-init.sql`은 실행하지 않는다. 같은 이름의 테이블이 있으면 이 파일은 그 테이블을 바꾸지 않는다. 이 파일은 프로시저를 만들지 않으므로 `CREATE`만 있으면 된다.
 
 ```bash
-bash scripts/run-login-local.sh
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member < docs/sql/email-verification-limit.sql
 ```
 
-이미 이 테스트 DB에 가입한 계정으로 로그인만 확인할 때는 메일 설정을 묻지 않는다.
+```powershell
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source docs/sql/email-verification-limit.sql"
+```
+
+`member`는 이미 데이터가 있는 로컬 스키마 이름으로 바꾼다. 공유 Dev·Prod `user`에는 실행하지 않는다.
+
+앱 계정은 대상 스키마에 `SELECT`, `INSERT`, `UPDATE`, `DELETE`가 필요하다. Hibernate는 `ddl-auto: validate`만 하므로 앱 기동은 테이블을 만들거나 고치지 않는다.
+
+### 3. 한 번의 로컬 설정
+
+`.env.example`을 저장소 루트의 `.env`로 복사한다. `.env`는 Git에 올리지 않는다. `local` 프로필이 이 파일을 읽는다. 셸이나 IDE 환경변수가 있으면 그 값이 파일보다 우선한다.
+
+macOS 터미널:
 
 ```bash
-bash scripts/run-login-local.sh --login-only
+cp .env.example .env
 ```
 
-준비되면 백엔드 `http://127.0.0.1:18080`, Swagger `http://127.0.0.1:18080/swagger-ui.html`을 출력한다. MySQL은 `127.0.0.1:13306`이다. 앱과 DB는 로컬 주소로만 연다. 그 포트가 이미 쓰이면 스크립트가 주소와 끄는 방법을 보여주고, 그 프로그램과 데이터는 지우지 않는다.
+Windows PowerShell:
 
-이 명령은 로그인 모드에서만 테스트용 RS256 키를 만든다. 개인키는 PKCS#8 PEM(`BEGIN PRIVATE KEY`), 공개키는 X.509 PEM(`BEGIN PUBLIC KEY`)이다. `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`(`http://127.0.0.1:18080`), `JWT_AUDIENCE`(`respark-local`), `JWT_ACCESS_TOKEN_TTL`(`PT30M`)은 그 실행의 앱 프로세스에만 넘긴다. 키와 Gmail 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다. OpenSSL이 없으면 앱을 시작하기 전에 그 OS의 설치 방법을 안내한다. 재시작하면 키가 바뀌므로 이전 로컬 토큰은 쓸 수 없다.
-
-팀원 Mac에서 이 명령을 확인할 때는 약관 `200`에서 끝내지 않는다. `--login-only` 없이 `bash scripts/run-login-local.sh`를 실행하고, 아래 **Mac에서 실메일로 신규 가입·로그인**까지 본다. 발신 Gmail 주소와 앱 비밀번호는 터미널에 직접 입력한다. 받은 인증번호는 Swagger에 직접 넣는다.
-
-Swagger에서 확인하는 순서는 아래다. 자세한 헤더 구분은 `docs/email-login-access.md`에 있다.
-
-1. 테스트 계정이 없으면 위의 가입 명령으로 만들고, 있으면 그 계정을 쓴다. 가입 `201`은 계정 생성이다. 로그인 토큰은 주지 않는다.
-2. `POST /api/v1/auth/login`이 `200`인지 본다.
-3. Server response의 `Authorization` 헤더와 본문 `userId`를 확인한다.
-4. Swagger Authorize에는 `Bearer`를 뺀 토큰 문자열만 넣는다. 그 `userId`로 `GET /api/v1/users/{userId}`를 실행하면 `200`이다.
-5. 토큰 없이 조회하면 `401`이다. 유효한 토큰으로 다른 회원 UUID를 조회하면 `403`이다.
-
-curl과 프론트의 `Authorization` 헤더에는 `Bearer`를 한 번만 붙인다. 자동 로그인, 갱신, 로그아웃은 이번 범위가 아니다. 종료는 Ctrl+C다. 앱만 멈추고 MySQL과 회원 데이터는 남는다.
-
-### 팀원 수동 테스트 (PR #7 로그인)
-
-이 절은 머지된 로그인 절차다. 배송지 저장 확인은 그 다음 절이다. 프론트 `/login`의 실제 JWT 연동과 Gateway 로컬 오버라이드 통과는 아래 **PR #7 단독과 구분**에 적어 두었다.
-
-#### 공통 준비
-
-| 항목 | 값 |
-|---|---|
-| 브랜치 | `feature/9-shippingAddress` |
-| 셸 | Windows Git Bash, macOS 터미널, Linux bash. 저장소 루트에서 실행 |
-| 기존 계정만 | `bash scripts/run-login-local.sh --login-only` |
-| 신규 가입 포함 | `bash scripts/run-login-local.sh` (Gmail 입력) |
-| Docker | Windows·macOS는 Desktop, Linux는 엔진. 스크립트가 `user-signup-mysql` 준비 |
-| 앱 | `http://127.0.0.1:18080` |
-| Swagger | `http://127.0.0.1:18080/swagger-ui.html` |
-| Workbench 호스트·포트·스키마 | `127.0.0.1` / `13306` / `member` |
-
-
-팀 수동 기동의 `member-mysql`(`127.0.0.1:3306`)과 다르다. 한 줄 스크립트는 `13306`이다. 비밀번호는 Workbench에 직접 넣고 문서·채팅에 적지 않는다.
-
-#### A. 기존 계정으로 로그인만 (`--login-only`)
-
-1. 저장소 루트를 연다. Docker를 켠다. Windows는 Git Bash, macOS는 터미널, Linux는 bash다.
-2. `bash scripts/run-login-local.sh --login-only`를 실행한다. 메일 설정을 묻지 않는다.
-3. 터미널에 앱·Swagger 주소가 나오면 브라우저로 Swagger를 연다.
-4. 태그 **인증** → `POST /api/v1/auth/login` → **Try it out**.
-5. Request body 예시를 로컬에 이미 있는 계정으로 바꾼다. 자리표시자 예:
-
-```json
-{
-  "email": "existing.user@example.com",
-  "password": "ExamplePass1!"
-}
+```powershell
+Copy-Item .env.example .env
 ```
 
-6. **Execute**. 기대: HTTP `200`.
-7. 응답 **본문**의 `userId`(회원 UUID)를 복사한다.
-8. 같은 응답 블록의 **Response headers**에서 `authorization: Bearer ...`를 찾는다. 본문에는 토큰이 없다.
-9. 화면 상단 **Authorize** → Value에 `Bearer`를 **뺀** JWT 문자열만 넣고 **Authorize** → **Close**.
-10. 태그 **회원** → `GET /api/v1/users/{userId}` → **Try it out**. Path의 `userId`에 로그인 본문의 UUID를 넣는다. JWT와 UUID를 바꾸어 넣으면 `401`이 난다.
-11. **Execute**. 기대: `200`, `status`는 `ACTIVE`.
-12. Authorize를 비우거나 토큰 없이 같은 GET을 다시 실행한다. 기대: `401`.
-13. 유효 토큰을 넣은 채 Path `userId`만 다른 UUID로 바꾼다. 기대: `403`.
-14. Workbench에서 `member` 스키마 → 테이블 `member` → `member_uuid`가 로그인 `userId`인 행을 연다. 이메일·닉네임·상태가 응답과 같은지 본다. 비밀번호·토큰은 보지 않는다.
+기본 확인은 복사한 `.env`의 DB 접속값만 맞춘다. `MAIL_HOST`와 JWT 키는 비운다. `local`은 `dev`를 함께 읽지 않는다. `EUREKA_CLIENT_ENABLED`는 `false`로 둔다.
 
-#### B. 새 계정으로 처음부터 (SMTP)
-
-1. 저장소 루트에서 `bash scripts/run-login-local.sh`를 실행한다( `--login-only` 없음).
-2. 터미널의 `발신 Gmail 주소`와 `Gmail 앱 비밀번호`에 시연용 발신 계정만 직접 입력한다. 앱 비밀번호는 화면에 안 보인다. 문서에 적지 않는다.
-3. 앱이 뜨면 프론트가 있으면 `USER_API_URL=http://127.0.0.1:18080`로 프론트를 띄운 뒤 `/signup`에서 수신 이메일로 인증번호 요청·확인 → 가입을 진행한다. 기대: 가입 `201`.
-4. 프론트가 없으면 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송 → 확인 → 가입 순서를 따른다. 세 요청의 `email`은 같은 수신 주소다.
-5. Workbench `member.member`에서 새 `member_uuid` 행이 생겼는지 확인한다.
-6. 이어서 **A**의 4~13과 같이 로그인 `200` → Authorize → 본인 GET `200` → 미인증 `401` → 타인 `403`을 확인한다.
-
-#### C. Mac에서 실메일로 신규 가입·로그인
-
-팀원 Mac의 확인 목표는 약관 `200`이 아니다. 실제 Gmail 수신, 인증 확인 `200`, 신규 가입 `201`, 방금 가입한 계정으로 로그인 `200`과 `Bearer`, 본인 조회 `200`까지다. `--login-only`는 쓰지 않는다.
-
-1. macOS 터미널에서 저장소 루트를 연다. Docker Desktop을 켠다.
-2. `bash scripts/run-login-local.sh`를 실행한다.
-3. 터미널의 `발신 Gmail 주소`와 `Gmail 앱 비밀번호`에 시연용 발신 계정만 직접 입력한다. 앱 비밀번호는 화면에 보이지 않는다. 주소, 앱 비밀번호, 인증번호, 토큰은 문서와 채팅에 적지 않는다.
-4. 터미널에 앱·Swagger 주소가 나오면 `http://127.0.0.1:18080/swagger-ui.html`을 연다.
-5. 태그 **이메일 인증** → `POST /api/v1/email/verifications` → 예시 `1. 인증번호 발송`. `email`은 메일을 받을 실제 주소, `purpose`는 `SIGNUP`이다. **Execute**. 기대: `201`. 이 응답에는 `verificationToken`이 없다.
-6. 그 주소의 Gmail 수신함에서 6자리 인증번호를 확인한다.
-7. 같은 API에서 예시 `2. 인증번호 확인`을 고른다. `email`은 5번과 같고, `verificationCode`만 받은 번호로 Swagger에 직접 넣는다. **Execute**. 기대: `200`. `verificationToken`을 복사한다.
-8. 태그 **인증** → `POST /api/v1/auth/signup` → 예시 `3. 최종 가입`. `email`은 같은 수신 주소다. `verificationToken`은 7번의 확인 `200` 값으로 바꾼다. **Execute**. 기대: `201`. 가입 응답에는 로그인 토큰이 없다. 요청 본문 예시는 [Swagger 가입 가이드](docs/email-signup-api-examples.md)를 본다.
-9. `POST /api/v1/auth/login`에 방금 가입한 `email`과 비밀번호를 넣는다. **Execute**. 기대: `200`. Response headers의 `authorization: Bearer ...`와 본문 `userId`를 확인한다. 본문에는 토큰이 없다.
-10. **Authorize**에는 `Bearer`를 뺀 JWT 문자열만 넣는다. `GET /api/v1/users/{userId}`의 Path `userId`는 로그인 본문의 UUID다. **Execute**. 기대: `200`, `status`는 `ACTIVE`.
-
-#### PR #7 단독과 구분
-
-| 확인 | 이 PR 단독 | 비고 |
-|---|---|---|
-| Swagger 로그인·본인 GET·401·403 | 재현 가능 | 위 A/B |
-| 프론트 `/login` → `POST /api/v1/auth/login` | 이 PR만으로 보장하지 않음 | 프론트는 로컬 `TEST_ACCOUNT` 목업일 수 있음 |
-| Gateway 로컬 오버라이드(`Path=/api/v1/**` → `18080`) | 팀 기본 Gateway와 다름 | 통합 검증용. 팀 기본 라우트 통과로 기록하지 않음 |
-
-#### 실제 통과 기록
-
-| 구분 | 상태 |
-|---|---|
-| PR 단독 배송지 | 등록·목록·수정·삭제·401·403은 자동 테스트로 확인. Swagger 수동은 이번 확인에서 실행하지 않음 |
-| 로컬 통합본 | 이전 통합 worktree 기록과 구분. 이번 PR HEAD에 인가와 수정·삭제를 넣음 |
-| 아직 미검증 | 가입 201, 팀원 PC 재현, 실제 Dev 배포, Swagger 수동 클릭 |
-| Mac 실메일·신규 가입·로그인 | 팀원 Mac 실메일·신규 가입·로그인 확인 대기 |
-
-### 수동 실행 (참고)
-
-아래는 스크립트 없이 직접 띄울 때의 참고다. 위 한 줄 명령과 컨테이너, 포트가 다르다. `.git`이 있는 저장소에서 수동 실행할 때 브랜치를 확인한다.
-
-bash에서 저장소 루트를 연다. Windows는 Git Bash, macOS는 터미널, Linux는 bash다. 가입 브랜치인지 먼저 확인한다.
-
-```bash
-git branch --show-current
-git status -sb
+```text
+DB_URL=jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+DB_USERNAME=root
+DB_PASSWORD=<로컬 DB 비밀번호>
+EUREKA_CLIENT_ENABLED=false
 ```
 
-출력의 브랜치는 `feature/4-emailSignUp`이어야 한다. 다른 작업 트리의 변경은 이 절차에 넣지 않는다.
+`DB_URL`의 호스트, 포트, 데이터베이스 이름은 이미 초기 SQL을 적용한 스키마와 같다. 그 스키마에 SQL을 다시 실행하지 않는다. 비밀번호 기본값은 없다. 실메일 가입이나 로그인을 이 기본 확인에 넣지 않는다.
 
-기본 기동은 `standalone` 프로필이다. 아래만 실행하면 Swagger 화면은 열린다. `application-standalone.yml`이 데이터소스 자동 설정을 끄므로, 실제 가입에 필요한 DB 연결은 없다.
+IntelliJ 실행 구성은 `com.spark.user.UserServiceApplication`, JDK 17, Active profiles `local`, Working directory 저장소 루트다. Run 한 번으로 그 구성에 넣은 환경변수가 적용된다. 터미널 `bootRun`은 IntelliJ Run 구성의 환경변수를 받지 않는다. 약관 조회에 쓰는 DB 접속값, 실메일 가입에 추가하는 SMTP, 로그인·본인 조회에 추가하는 JWT는 저장소 루트 `.env`에 둔다.
+
+Gradle은 저장소 루트에서 추가 인자 없이 실행한다.
 
 ```bash
 ./gradlew bootRun
 ```
 
-- Swagger UI: `http://127.0.0.1:8080/swagger-ui.html`
-- OpenAPI: `http://127.0.0.1:8080/v3/api-docs`
-
-실제 가입은 로컬 MySQL과 Gmail SMTP를 쓴 뒤 `local` 프로필로 실행한다. `local`은 `dev`와 같다. 공유 Dev·Prod DB와 저장소 Secret은 쓰지 않는다. 앱 비밀번호는 셸 변수로만 두고, 명령과 이 문서에 실제 값을 넣지 않는다.
-
-```bash
-export DB_URL='jdbc:mysql://127.0.0.1:3306/member'
-export DB_USERNAME='root'
-export DB_PASSWORD='로컬_비밀번호'
+```powershell
+.\gradlew.bat bootRun
 ```
 
-`로컬_비밀번호`는 로컬 `member-mysql`의 root 비밀번호로 바꾼다. 파일로 커밋하지 않는다.
+기본 프로필이 `local`이라 프로필 인자는 필요 없다. `local`은 `dev` 프로필을 켜지 않는다. datasource는 `application-local.yml`이 읽고, Eureka 기본값은 꺼짐이다. `.env`의 `EUREKA_CLIENT_ENABLED=true`일 때만 `http://localhost:8761/eureka/`로 등록한다. `DB_PASSWORD`가 없으면 기동하지 않는다. 포트는 `0`이다. 실행마다 로그의 `Tomcat started on port`가 실제 포트다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 프록시가 넘긴 `Forwarded` 헤더는 `server.forward-headers-strategy: framework`로 처리한다.
 
-### 로컬 MySQL
+이 상태로 IDE Run 또는 `bootRun`을 한 번 실행한다. 실제 포트는 로그의 `Tomcat started on port` 뒤 숫자다. 설정값은 `0`이다. `8080`으로 가정하지 않는다.
 
-컨테이너 이름은 `member-mysql`이고 호스트 포트는 3306이다. 먼저 현재 상태를 본다.
+- Swagger: `http://127.0.0.1:<포트>/swagger-ui.html`
+- API 문서: `http://127.0.0.1:<포트>/v3/api-docs`
+- `GET /api/v1/terms`: `200`, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING)
 
-```bash
-docker ps -a --filter name=member-mysql
+실메일 가입만 같은 `.env`에 SMTP를 추가하고 앱을 다시 실행한다.
+
+```text
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=<발신 Gmail 주소>
+MAIL_PASSWORD=<Gmail 앱 비밀번호>
+MAIL_FROM=<발신 Gmail 주소>
+MAIL_SMTP_STARTTLS=true
 ```
 
-목록에 있고 멈춰 있으면 `docker start member-mysql`로 켠다. 컨테이너가 없을 때만 로컬 전용으로 만든다.
+로그인과 본인 조회만 JWT 키 쌍과 발급 설정을 추가하고 앱을 다시 실행한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시는 `PT1H`이고, 예제 만료 3600000ms와 같다. RS256 발급은 그대로다. `JWT_ISSUER`는 `http://user-service.local`처럼 고정하고 기동 포트로 바꾸지 않는다.
 
-```bash
-docker run -d --name member-mysql -p 127.0.0.1:3306:3306 \
-  -e MYSQL_ROOT_PASSWORD="$DB_PASSWORD" \
-  -e MYSQL_DATABASE=member \
-  mysql:8.0
+```text
+JWT_PRIVATE_KEY=<PKCS#8 PEM. 줄바꿈은 \n>
+JWT_PUBLIC_KEY=<X.509 PEM. 줄바꿈은 \n>
+JWT_ISSUER=http://user-service.local
+JWT_AUDIENCE=respark
+JWT_ACCESS_TOKEN_TTL=PT1H
 ```
 
-이미 DB가 있으면 SQL을 다시 넣기 전에 적용 상태를 확인한다.
+#### 로컬 JWT 키 생성
+
+로그인과 본인 조회를 처음 테스트할 때 한 번만 실행한다. OpenSSL이 있는 macOS 터미널 또는 Windows Git Bash에서 아래 블록을 실행하면 임시 폴더에 `.env`에 바로 붙여넣을 두 줄이 생성된다. 약관 조회만 할 때는 이 단계를 건너뛴다.
 
 ```bash
-docker exec -i member-mysql mysql -uroot -p"$DB_PASSWORD" member -e \
-  "SHOW TABLES LIKE 'member'; SHOW TABLES LIKE 'email_challenge'; SHOW TABLES LIKE 'email_verification_limit'; SHOW TABLES LIKE 'terms_document'; SELECT terms_code, required_flag FROM terms_document ORDER BY terms_code;"
+(
+  set -e
+  umask 077
+  jwt_dir="$(mktemp -d)"
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
+    -out "$jwt_dir/private.pem"
+  openssl pkey -in "$jwt_dir/private.pem" -pubout -out "$jwt_dir/public.pem"
+  awk '
+    FNR == 1 {
+      if (NR > 1) printf "\n"
+      printf "%s=", (NR == 1 ? "JWT_PRIVATE_KEY" : "JWT_PUBLIC_KEY")
+    }
+    { sub(/\r$/, ""); printf "%s%s", (FNR == 1 ? "" : "\\n"), $0 }
+    END { printf "\n" }
+  ' "$jwt_dir/private.pem" "$jwt_dir/public.pem" > "$jwt_dir/jwt.env"
+  rm "$jwt_dir/private.pem" "$jwt_dir/public.pem"
+  printf 'JWT 설정 파일: %s\n' "$jwt_dir/jwt.env"
+)
 ```
 
-처음 한 번은 아래 순서다. `member` 테이블이 없을 때만 스키마를 적용한다. 테이블이 있는데 `member-schema.sql`을 다시 실행하면 `CREATE TABLE`에서 실패한다.
+출력된 경로의 `jwt.env`를 편집기로 열고 두 줄을 저장소 루트의 `.env`에 있는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` 줄과 각각 바꾼다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 파일에 들어 있는 `\n` 문자는 그대로 둔다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 `.env.example`의 로컬 예시값을 사용할 수 있다.
 
-```bash
-docker exec -i member-mysql mysql -uroot -p"$DB_PASSWORD" < docs/sql/member-schema.sql
-```
+복사한 뒤 임시 `jwt.env`를 삭제한다. `.env`와 개인키는 로컬에만 보관한다. 이후에는 같은 `.env`로 `bootRun`을 실행하면 된다.
 
-`email_verification_limit` 테이블이 없을 때 한도 SQL을 적용한다. 이 파일은 `CREATE TABLE IF NOT EXISTS`라 로컬에서 다시 실행해도 기존 횟수를 지우지 않는다.
+### 4. 회원 앱만 켜서 테스트
 
-```bash
-docker exec -i member-mysql mysql -uroot -p"$DB_PASSWORD" member < docs/sql/email-verification-limit.sql
-```
+설정과 기본 확인은 [한 번의 로컬 설정](#한-번의-로컬-설정)을 따른다. Eureka는 끈 상태다. 가입 응답에는 토큰이 없다. 키, 앱 비밀번호, 인증번호, 토큰 원문은 로그와 이 문서에 남기지 않는다.
 
-약관 시드를 확인한다. `terms_document`는 4건이고, `SERVICE`, `PRIVACY`, `PAYMENT`의 `required_flag`는 1, `MARKETING`은 0이다. 행이 없으면 `member-schema.sql`의 시드가 적용되지 않은 것이다. 공유 Dev·Prod에는 이 SQL을 실행하지 않는다.
+1. 신규 가입은 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송 → 확인 → 최종 가입이다. 세 요청의 `email`은 메일을 받을 같은 주소다. 발송 `201`, 확인 `200`의 `verificationToken`, `POST /api/v1/auth/signup` `201`.
+2. 가입 요청과 별도로 `POST /api/v1/auth/login`을 호출한다. 기대는 `200`이다. 응답 헤더 `Authorization`은 `Bearer`로 시작하고, 본문에는 토큰이 없다.
+3. Swagger Authorize에는 `Bearer`를 뺀 토큰 문자열만 넣는다. 로그인 본문의 `userId`로 `GET /api/v1/users/{userId}`를 호출한다. 기대는 `200`이다. `swagger-ui.persist-authorization`은 브라우저를 새로 열어도 그 입력이 남는 설정이다. 브라우저에서 토큰이 유지되는지는 이 문서의 확인 항목이 아니다.
 
-### local 프로필
+### 검증 기록
 
-`DB_PASSWORD`가 없으면 기동하지 않는다. 수동 실행도 시작 명령과 같이 Gmail SMTP를 쓴다. `MAIL_USERNAME`은 발신 Gmail 주소, `MAIL_PASSWORD`는 그 계정의 앱 비밀번호, `MAIL_FROM`은 발신 주소와 같다. `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 앱 비밀번호는 아래 명령의 숨김 입력창에 넣는다. Dev SMTP 값과 Config Client는 아직 없다.
+| 구분 | 결과 |
+|---|---|
+| 확인함 | `server.port: 0`, `forward-headers-strategy: framework`, springdoc 경로. 개인 `.env`는 유지하고 DB 접속값만 넣은 별도 실행. 접속 URL에 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 붙였다. 프로필 `local`, Eureka 꺼짐, `127.0.0.1:13306`의 `member_boot_check`. Tomcat `51963`에서 Swagger `200`, `/v3/api-docs` `200`, swagger-config의 `persistAuthorization`은 true. `GET /api/v1/terms` `200`, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING). 브라우저에서 토큰이 유지되는지는 확인하지 않았다. SQL은 다시 적용하지 않았다 |
+| 이전 검증 | 기존 가입 계정 로그인 `200`, `Authorization: Bearer` 발급, 같은 토큰으로 본인 조회 `200`. `./gradlew test` 62건 통과, 실패 0, 건너뜀 0. 관련 코드 변경이 없어 반복하지 않았다 |
+| 미검증 | 신규 가입 `201`, 브라우저에서 Swagger 토큰 유지, 팀원 PC 재현, 이번 변경 뒤의 세 프로필 기동, 실제 Dev·Prod 배포, Prod Eureka 등록, Gateway 호출. Dev·Prod Secret 값 |
+| 배포 담당자 | 이 PR에 이미 포함된 `.github/workflows/gradle.yml` 차이. 주석인 Deploy-Dev와 활성 Deploy-Prod의 MAIL·JWT Secret 요구다. 이 문서 작업에서 워크플로는 바꾸지 않았다 |
 
-```bash
-export DB_URL='jdbc:mysql://127.0.0.1:3306/member'
-export DB_USERNAME='root'
-export DB_PASSWORD='로컬_비밀번호'
-export MAIL_HOST='smtp.gmail.com'
-export MAIL_PORT='587'
-export MAIL_USERNAME='발신_Gmail_주소'
-read -r -s -p 'Gmail 앱 비밀번호: ' MAIL_PASSWORD
-printf '\n'
-export MAIL_PASSWORD="${MAIL_PASSWORD//[[:space:]]/}"
-export MAIL_FROM="$MAIL_USERNAME"
-export MAIL_SMTP_STARTTLS='true'
-export SERVER_PORT='8080'
-./gradlew bootRun --args='--spring.profiles.active=local'
-```
+### 5. Eureka 등록까지 테스트
 
-Swagger에서 약관 조회, 발송, 확인, 가입 순서는 `docs/email-signup-api-examples.md`를 따른다. 인증번호는 발송 요청에 입력한 주소의 실제 이메일함에서 확인한다. 포트를 바꾸려면 `SERVER_PORT`를 지정한다.
+회원 앱만으로 가입과 로그인을 끝낸 뒤 진행한다. 이 단계에서는 메일을 다시 보내지 않고 가입도 반복하지 않는다.
+
+1. 별도 Eureka 서버를 `8761`에 띄운다. 이 저장소는 서버를 포함하지 않는다.
+2. `.env`에서 `EUREKA_CLIENT_ENABLED=true`로 두고 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`은 비우거나 `http://localhost:8761/eureka/`로 둔다. 공유 Dev 주소로 바꾸지 않는다.
+3. 회원 앱을 다시 한 번 실행한다. DB와 JWT는 이전과 같다. SMTP는 이 확인에 쓰지 않는다.
+4. 앱 로그의 `Tomcat started on port` 포트를 적는다.
+5. `http://localhost:8761` 대시보드에서 `USER-SERVICE`가 `UP`인지 본다. 등록 포트가 4번의 Tomcat 포트와 같은지 본다.
+6. 등록된 호스트와 그 포트로 `GET /api/v1/terms`를 호출한다. 기대는 `200`이다.
+
+`JWT_ISSUER`는 이 재실행에서도 `http://user-service.local`이다. 등록 포트와 묶지 않는다.
+
+### 6. Workbench
+
+저장 결과는 새 접속을 만들지 않고, Workbench의 기존 접속에서 `DB_URL`의 스키마를 연다. `member` 테이블의 `member_uuid`를 본다. 비밀번호와 토큰 원문은 보지 않는다.
+
+앱을 멈추면 프로세스는 종료되고 DB의 회원과 약관은 남는다. 다시 Run해도 초기 SQL은 다시 실행되지 않는다.
+
+프론트가 API 주소를 환경변수로 받으면 그 값을 로그의 `Tomcat started on port` 주소로 둔다. Next.js에서 브라우저에 노출하는 값은 `NEXT_PUBLIC_`으로 시작한다. 예: `NEXT_PUBLIC_API_URL=http://127.0.0.1:<port>`. 주소를 바꾼 뒤 프론트 개발 서버를 다시 실행한다.
+
+DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew test`는 그 프로필의 테스트를 실행하고, 개발자가 지정한 회원 DB에는 연결하지 않는다. `localMysqlTest`는 초기 SQL이 이미 적용된 로컬 스키마가 있을 때만 실행한다.
 
 ## 환경변수
 
-로컬 DB 프로필은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정을 사용하는 SMTP는 `MAIL_SMTP_STARTTLS=true`가 필수다. 값이 없거나 `true`가 아니면 애플리케이션이 기동하지 않는다. 시작 명령은 `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_SMTP_STARTTLS=true`를 쓰고, `MAIL_FROM`은 `MAIL_USERNAME`과 같은 발신 주소다. 인증번호는 발송 요청에 입력한 주소의 실제 이메일함에서 확인한다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 예시는 `.env.example`에 있다. 로컬 한 줄 명령은 이 값을 그 실행의 앱 프로세스에만 만든다. Dev 환경의 실제 SMTP 값, JWT 키, Config Client 연결은 아직 없다.
+local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml`, `application-dev.yml`, `application-prod.yml`은 이 포트를 다시 정하지 않는다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `http://eureka:8761/eureka/`에 등록하고 조회하며, 인스턴스 IP를 우선한다. Deploy-Prod는 같은 등록 설정을 컨테이너에 넣는다.
 
-배포 워크플로는 Dev DB Secret `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`와 Prod DB Secret `DB_URL_PROD`, `DB_USERNAME_PROD`, `DB_PASSWORD_PROD`를 컨테이너에 넘긴다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 사용한다.
+로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 확인에는 JWT가 필요 없다.
 
-Secret 값은 이 문서와 소스에 적지 않는다. `prod` 프로필은 아직 데이터소스를 켜지 않는다.
+SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정이 있으면 `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 배포는 `smtp.gmail.com`, `587`, `true`를 컨테이너에 넣고, 계정·발신 주소·앱 비밀번호만 Secret으로 둔다.
+
+JWT 환경변수는 회원 서비스 컨테이너에만 전달한다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다.
+
+Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
+
+| 용도 | Dev Secret | Prod Secret |
+|---|---|---|
+| DB URL | `SPRING_DATASOURCE_URL` | `DB_URL_PROD` |
+| DB 사용자 | `SPRING_DATASOURCE_USERNAME` | `DB_USERNAME_PROD` |
+| DB 비밀번호 | `SPRING_DATASOURCE_PASSWORD` | `DB_PASSWORD_PROD` |
+| 발신 계정 | `MAIL_USERNAME` | `MAIL_USERNAME_PROD` |
+| 앱 비밀번호 | `MAIL_PASSWORD` | `MAIL_PASSWORD_PROD` |
+| 발신 주소 | `MAIL_FROM` | `MAIL_FROM_PROD` |
+| JWT 개인키 | `JWT_PRIVATE_KEY` | `JWT_PRIVATE_KEY_PROD` |
+| JWT 공개키 | `JWT_PUBLIC_KEY` | `JWT_PUBLIC_KEY_PROD` |
+| 발급자 | `JWT_ISSUER` | `JWT_ISSUER_PROD` |
+| 대상 | `JWT_AUDIENCE` | `JWT_AUDIENCE_PROD` |
+| 유효 시간 | `JWT_ACCESS_TOKEN_TTL` | `JWT_ACCESS_TOKEN_TTL_PROD` |
+
+DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱은 외부에서 주입한 전체 JDBC URL을 쓴다. Dev·Prod Secret에는 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 포함한 전체 URL을 넣는다. Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 이 예시를 워크플로 파일에 적지 않는다. 주석인 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 주소는 `http://eureka:8761/eureka/`이고, Deploy-Prod가 등록, 조회, IP 우선을 컨테이너 환경변수로 넣는다.
 
 ## 배포
 
-`Deploy-Dev` job은 워크플로에서 주석 처리되어 있다. `develop` 머지만으로 Dev 자동 배포를 기대할 수 없다. `main` 머지 시 `Deploy-Prod`는 활성이다. `prod` 프로필은 데이터소스를 켜지 않으므로 Prod DB 연결은 별도 배포 작업이다. 이미지는 `user-service`다. 절차 문서는 `docs/cicd-log-guide.md`다. 가이드의 Dev 배포 설명은 주석 처리된 job과 다르다.
+가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. 이 저장소의 `Deploy-Dev` job은 아직 주석이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하거나 이 job을 켜지 않는다. 주석 안의 `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, Gmail SMTP, JWT를 `user-service` 컨테이너에 넣는다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
+
+`Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. 같은 잡은 `EUREKA_CLIENT_ENABLED=true`, 등록·조회, `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/`, `EUREKA_INSTANCE_PREFER_IP_ADDRESS=true`를 넣는다. 컨테이너가 실행 중이면 Gateway `127.0.0.1:8000`의 `GET /api/v1/terms`와 discovery locator 경로 `GET /user-service/api/v1/terms`를 5초 간격으로 최대 3분 확인한다. 둘 중 하나가 `200`이면 배포가 성공한다. 현재 팀 Gateway에는 `/api/v1/terms` 직접 라우트가 없고, locator가 소문자 서비스 이름 `user-service`를 앞에 붙인다. 운영 서버에서 이 호출은 이번 변경으로 실행하지 않았다.
+
+`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 공유 Dev·Prod `user` 스키마에는 초기 SQL과 보완 SQL을 적용하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
+
+이미지는 `user-service`다. 이 저장소에는 Config Server 클라이언트가 없고, 위 Secret을 `docker run -e`로 전달한다.

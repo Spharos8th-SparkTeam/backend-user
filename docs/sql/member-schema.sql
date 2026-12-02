@@ -1,3 +1,7 @@
+-- 설계 추출본이다. 이 파일을 실행하지 않는다.
+-- 아래 USE member, CREATE DATABASE, member_query 는 이 추출본에만 있다.
+-- Dev/Prod 의 user 데이터베이스에 이 파일을 적용하지 않는다.
+-- 빈 스키마에 한 번 실행하는 SQL은 docs/sql/member-init.sql 이다.
 -- user-service schema extracted from docs/ReSpark.sql
 -- member 원장 10개, member_query.profile_card, terms_document 초기 데이터.
 -- 스키마 안팎 모두 외래키 없이 CHAR(36) UUID 값만 가리킨다.

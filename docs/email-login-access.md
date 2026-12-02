@@ -6,23 +6,9 @@
 
 ## 로컬 Swagger
 
-저장소 루트에서 실행한다. Windows는 Git Bash, macOS는 터미널, Linux는 bash다. Docker를 먼저 켠다. `.git`이 없어도 되고, 경로에 공백이 있어도 된다.
+일반 실행은 README의 IDE Run 또는 Gradle `bootRun`이다. 테이블이 있는 스키마에는 `docs/sql/member-init.sql`을 다시 적용하지 않는다. DB, SMTP, JWT는 그 한 번의 실행에 함께 둔다. `JWT_ISSUER`는 기동 포트와 무관하다. Swagger 주소는 로그의 `Tomcat started on port` 포트다. 키와 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다.
 
-Windows와 macOS는 Docker Desktop, Linux는 Docker 엔진이 필요하다. 공통으로 Java 17 이상, curl, Gradle Wrapper가 필요하다. macOS는 포트 확인에 `lsof`, Linux는 `ss` 또는 `lsof`가 필요하다. 로그인 명령은 OpenSSL `genpkey`가 필요하고, 없으면 스크립트가 그 OS의 설치 방법을 안내한다.
-
-```bash
-bash scripts/run-login-local.sh
-```
-
-이미 가입한 계정만 확인할 때는 메일 설정 없이 실행한다.
-
-```bash
-bash scripts/run-login-local.sh --login-only
-```
-
-앱이 준비되면 백엔드 `http://127.0.0.1:18080`, Swagger `http://127.0.0.1:18080/swagger-ui.html`을 출력한다. 테스트 MySQL은 가입 명령과 같은 `127.0.0.1:13306`이다. 로그인 모드에서만 테스트용 RS256 키를 만든다. 개인키 `JWT_PRIVATE_KEY`는 PKCS#8 PEM(`BEGIN PRIVATE KEY`), 공개키 `JWT_PUBLIC_KEY`는 X.509 PEM(`BEGIN PUBLIC KEY`)이다. `JWT_ISSUER`는 `http://127.0.0.1:18080`, `JWT_AUDIENCE`는 `respark-local`, `JWT_ACCESS_TOKEN_TTL`은 `PT30M`이며 그 실행의 앱 프로세스에만 넘긴다. 키와 Gmail 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다. OpenSSL이 없으면 시작 전에 그 OS의 설치 방법을 안내한다. 재시작하면 이전 로컬 토큰은 쓸 수 없다.
-
-1. 테스트 계정이 없으면 `bash scripts/run-signup-local.sh`로 만들고, 있으면 그 계정을 쓴다. 가입 `201`은 계정 생성이다.
+1. 테스트 계정이 없으면 README 순서대로 가입 `201`을 만들고, 있으면 그 계정을 쓴다. 가입 `201`은 계정 생성이다.
 2. `POST /api/v1/auth/login`에서 `200`을 확인한다.
 3. 실제 Server response의 `Authorization` 헤더와 본문 `userId`를 확인한다.
 4. Swagger Authorize에는 토큰 문자열만 넣는다. 로그인에서 받은 `userId`로 `GET /api/v1/users/{userId}`를 실행하면 `200`이다.
