@@ -19,7 +19,7 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.UUID;
 
-final class LoginJwtTestSupport {
+public final class LoginJwtTestSupport {
 
     static final String ISSUER = "http://user-service.test";
     static final String AUDIENCE = "respark-local";
@@ -37,7 +37,7 @@ final class LoginJwtTestSupport {
         registry.add(Rs256LoginAccessToken.TTL, () -> "PT15M");
     }
 
-    static void registerConnected(DynamicPropertyRegistry registry) {
+    public static void registerConnected(DynamicPropertyRegistry registry) {
         registerIssuance(registry);
     }
 
@@ -53,7 +53,7 @@ final class LoginJwtTestSupport {
         return authorization.substring("Bearer ".length());
     }
 
-    static String bearer(UUID memberUuid) {
+    public static String bearer(UUID memberUuid) {
         Instant now = Instant.now();
         return "Bearer " + signed(memberUuid, now.minus(Duration.ofMinutes(1)), now.plus(Duration.ofMinutes(5)), null);
     }

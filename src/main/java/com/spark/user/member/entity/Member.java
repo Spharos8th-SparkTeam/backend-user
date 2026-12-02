@@ -71,6 +71,19 @@ public class Member extends BaseEntity {
         this.emailVerifiedAt = verifiedAt;
     }
 
+    // null인 필드는 요청에 없거나 바꾸지 않는 값으로 보고 기존 값을 유지한다.
+    public void updateProfile(String nickname, String profileImageKey, String preferredLanguage) {
+        if (nickname != null) {
+            this.nickname = nickname;
+        }
+        if (profileImageKey != null) {
+            this.profileImageKey = profileImageKey;
+        }
+        if (preferredLanguage != null) {
+            this.preferredLanguage = preferredLanguage;
+        }
+    }
+
     public boolean isActive() {
         return "ACTIVE".equals(status);
     }

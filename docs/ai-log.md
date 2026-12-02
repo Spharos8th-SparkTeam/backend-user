@@ -284,6 +284,9 @@
 
 ## 2026-12-01
 
+- 이슈 #8, 브랜치 feature/8-profileUpdate. origin/develop(500893d) worktree. #7은 합치지 않았다. 원본 feature/6-emailLogIn의 개인 룰·bin 변경은 그대로 두었다.
+- PATCH /api/v1/users/{userId}가 nickname, profileImageKey, preferredLanguage를 DB에 저장한다. null 필드는 유지한다. GET은 저장 프로필을 반환한다. 닉네임 중복은 409/4010이다. JWT 본인 확인·미인증·타인 수정은 #7 머지 후 연결한다.
+- ./gradlew test 48건 통과, 실패 0. ./gradlew localMysqlTest ProfileUpdateLocalMysqlTest 3건 통과, 실패 0. 대상은 로컬 테스트 MySQL 127.0.0.1:13306이다. 신규 가입·Gmail·배포는 하지 않았다.
 - 이슈 #12, 브랜치 `feature/12-localRunFlyway`, 기준 `origin/develop` `500893d`. #7·#10·#11과 통합 worktree, `feature/6-emailLogIn` 미커밋 변경은 그대로 두었다. 공유 Dev·Prod에는 배포하거나 SQL을 적용하지 않았다.
 - 기본 프로필은 `local`이다. DB 없는 테스트만 `standalone`이다. Flyway 11.14.1이 JDBC URL의 스키마에 V1~V3를 적용하고 Hibernate는 `validate`다. `baseline-on-migrate`는 꺼 두었다. `member_query`는 마이그레이션에 없다. 시작 스크립트 `scripts/run-signup-local.sh`는 제거했다.
 - `prod`는 데이터소스, JPA validate, Flyway를 켠다. `Deploy-Dev`는 Dev `user` 스키마 확인 전이라 주석이다. 주석 안 `docker run`과 활성 `Deploy-Prod`는 프로필, DB, Gmail SMTP, 회원 서비스 JWT를 컨테이너에 넣는다.
@@ -326,6 +329,12 @@
 
 ## 2026-12-02
 
+- 이슈 #8, PR #10, 브랜치 `feature/8-profileUpdate`. `origin/develop`의 #7 인가를 머지했다. 프로필 저장은 유지하고 `GET`·`PATCH /api/v1/users/{userId}`에서 본인만 통과한다. 탈퇴는 저장하지 않고 본인 확인만 한다.
+- `UserServiceUpdateTest` 7, `UserServiceAccessTest` 5 통과. `localMysqlTest`의 `ProfileUpdateLocalMysqlTest` 4건은 `127.0.0.1:13306` `member`에서 통과했다. 본인 수정 후 재조회, 미인증 401, 타인 403, 거절 후 닉네임·언어·이미지 유지를 확인했다. 이번 픽스처만 지웠다. Swagger 수동, 가입, 배포는 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #8, PR #10. README에 이 브랜치의 `bash scripts/run-login-local.sh --login-only`, Swagger `18080`, 로그인 후 Authorize 토큰 문자열, 본인 GET·PATCH·재조회와 401·403·DB 유지를 적었다. 위 자동·MySQL 결과를 그대로 썼다. Swagger 수동은 미실행이다. 앱과 테스트는 다시 실행하지 않았다.
 - 이슈 #12, PR #13, 브랜치 `feature/12-localRunFlyway`. 인계 `48d0d80`을 반영하고 `origin/develop` `9ca155a`(PR #7 머지)와 합쳤다. 일반 실행은 `bootRun`과 `local` 프로필이다. 커스텀 시작 스크립트는 일반 실행 절차에서 뺐다.
 - 캠프 PC의 기존 `user-signup-mysql` `127.0.0.1:13306`에 빈 스키마 `member_boot_check`만 만들고 `docs/sql/member-init.sql`을 한 번 적용했다. 테이블 6개와 약관 4건이다. `member` 11, `member_query` 1, `member_run_check` 7, `member_run_prod` 7은 그대로다. 공유 Dev·Prod는 적용하지 않았다.
 - 인계 커밋 bootRun은 포트 8080에서 `GET /api/v1/terms` 200, 약관 4건, Swagger 200이었다.
@@ -401,3 +410,9 @@
 - `docs/sql/member-init.sql`에서 프로시저 생성 전 `DROP PROCEDURE`를 뺐다. `CALL` 뒤의 `DROP`은 남겼다. 옛 로컬 스키마용 `email-verification-limit.sql`과 초기화 권한 안내는 유지했다.
 - 격리 MySQL 8.0 `127.0.0.1:13327`의 빈 `member_init_check`에 `CREATE`, `CREATE ROUTINE`, `INSERT`만 있는 계정으로 초기 SQL을 한 번 적용했다. `automatic_sp_privileges`는 1이었다. 테이블 6개와 약관 4건이 생겼고 프로시저는 남지 않았다. 확인 후 컨테이너는 지웠다. 공유 DB는 실행하지 않았다.
 - 첫 배포 전에 운영 `user` 스키마의 매핑 테이블 확인은 그대로다. Gateway 호출과 운영 기동은 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #8, PR #10, `feature/8-profileUpdate`. `origin/develop`의 #13 머지 `611cb20`을 반영했다. 프로필 저장과 JWT 본인 확인은 유지했다. README의 프로필 확인은 `.env`와 `bootRun`, 로그 포트의 Swagger, Authorize 토큰 문자열로 바꿨다.
+- 격리 스키마 `member_pr_check`에 `member_boot_check` 회원 1건을 복사하고 복사본 해시만 바꿨다. 원본 회원 1건과 `member` 6건은 그대로다. Tomcat `52193`에서 로그인 200, 본인 PATCH 200, 재조회 GET 200, 미인증 401/4103, 타인 403/4300, 거절 후 저장값 유지를 확인했다. 확인 후 복사 스키마는 삭제했다. 가입·SMTP·Eureka는 반복하지 않았다.
+- `EmailLoginAccessTest`의 재조회 닉네임 기대를 저장값 `changed`로 맞췄다. `./gradlew test` 69건 통과, 실패 0, 건너뜀 0.
