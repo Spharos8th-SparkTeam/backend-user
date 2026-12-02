@@ -381,3 +381,9 @@
 - 이슈 #12, PR #13, `feature/12-localRunFlyway`. `.env.example` 로컬 `DB_URL`에 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 붙였다. README Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 실제 URL은 워크플로 Secret에 둔다. 공통 springdoc 경로와 `persist-authorization`을 YAML로 명시했다. Prod Swagger 비활성화는 유지했다.
 - Dev Eureka 등록·조회, `http://eureka:8761/eureka/`, IP 우선, 인스턴스 id는 이미 요청과 같아 수정하지 않았다. 서비스 이름은 `user-service`다. `JWT_ACCESS_TOKEN_TTL` 로컬 예시는 `PT30M`이다. 1시간 확정 근거는 없었다.
 - 개인 `.env`와 기존 앱은 유지했다. DB 접속값만 넣은 별도 실행은 Tomcat `51963`에서 Swagger 200, `/v3/api-docs` 200, `persistAuthorization` true, 약관 200과 4건이다. 브라우저 토큰 유지는 확인하지 않았다. 로그인 200과 본인 조회 200은 이전 검증이다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `feature/12-localRunFlyway`. `application-local.yml`과 `application-dev.yml`의 기본 JDBC URL에 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 붙였다. 외부 `SPRING_DATASOURCE_URL` 또는 `DB_URL`이 있으면 그 전체 URL이 우선한다. Dev·Prod Secret에는 같은 옵션을 포함한 전체 URL을 넣는다고 README에 적었다. `prod` 기본 URL은 없다.
+- `.env.example`과 README의 `JWT_ACCESS_TOKEN_TTL` 로컬 예시를 `PT1H`로 바꿨다. 예제 만료 3600000ms와 같다. RS256 구현은 유지했다. Dev·Prod도 1시간이면 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다.
+- server, springdoc, Dev Eureka는 유지했다. 개인 `.env`, GitHub Secret, `gradle.yml`은 수정하지 않았다. 앱은 다시 실행하지 않았다.

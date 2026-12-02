@@ -182,14 +182,14 @@ MAIL_FROM=<발신 Gmail 주소>
 MAIL_SMTP_STARTTLS=true
 ```
 
-로그인과 본인 조회만 JWT 키 쌍과 발급 설정을 추가하고 앱을 다시 실행한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시는 `PT30M`이다. `JWT_ISSUER`는 `http://user-service.local`처럼 고정하고 기동 포트로 바꾸지 않는다.
+로그인과 본인 조회만 JWT 키 쌍과 발급 설정을 추가하고 앱을 다시 실행한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시는 `PT1H`이고, 예제 만료 3600000ms와 같다. RS256 발급은 그대로다. `JWT_ISSUER`는 `http://user-service.local`처럼 고정하고 기동 포트로 바꾸지 않는다.
 
 ```text
 JWT_PRIVATE_KEY=<PKCS#8 PEM. 줄바꿈은 \n>
 JWT_PUBLIC_KEY=<X.509 PEM. 줄바꿈은 \n>
 JWT_ISSUER=http://user-service.local
 JWT_AUDIENCE=respark
-JWT_ACCESS_TOKEN_TTL=PT30M
+JWT_ACCESS_TOKEN_TTL=PT1H
 ```
 
 #### 로컬 JWT 키 생성
@@ -235,7 +235,7 @@ JWT_ACCESS_TOKEN_TTL=PT30M
 |---|---|
 | 확인함 | `server.port: 0`, `forward-headers-strategy: framework`, springdoc 경로. 개인 `.env`는 유지하고 DB 접속값만 넣은 별도 실행. 접속 URL에 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 붙였다. 프로필 `local`, Eureka 꺼짐, `127.0.0.1:13306`의 `member_boot_check`. Tomcat `51963`에서 Swagger `200`, `/v3/api-docs` `200`, swagger-config의 `persistAuthorization`은 true. `GET /api/v1/terms` `200`, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING). 브라우저에서 토큰이 유지되는지는 확인하지 않았다. SQL은 다시 적용하지 않았다 |
 | 이전 검증 | 기존 가입 계정 로그인 `200`, `Authorization: Bearer` 발급, 같은 토큰으로 본인 조회 `200`. `./gradlew test` 62건 통과, 실패 0, 건너뜀 0. 관련 코드 변경이 없어 반복하지 않았다 |
-| 미검증 | 신규 가입 `201`, 브라우저에서 Swagger 토큰 유지, 팀원 PC 재현, 실제 Dev 배포. `JWT_ACCESS_TOKEN_TTL` 1시간 확정 |
+| 미검증 | 신규 가입 `201`, 브라우저에서 Swagger 토큰 유지, 팀원 PC 재현, 실제 Dev 배포. Dev·Prod Secret 값 |
 | 배포 담당자 | 이 PR에 이미 포함된 `.github/workflows/gradle.yml` 차이. 주석인 Deploy-Dev와 활성 Deploy-Prod의 MAIL·JWT Secret 요구다. 이 문서 작업에서 워크플로는 바꾸지 않았다 |
 
 ### 5. Eureka 등록까지 테스트
@@ -265,7 +265,7 @@ DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew
 
 앱 포트는 `0`이다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `EUREKA_CLIENT_ENABLED=true`와 주입된 주소가 있을 때만 등록한다.
 
-로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 확인에는 JWT가 필요 없다.
+로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 확인에는 JWT가 필요 없다.
 
 SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정이 있으면 `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 배포는 `smtp.gmail.com`, `587`, `true`를 컨테이너에 넣고, 계정·발신 주소·앱 비밀번호만 Secret으로 둔다.
 
@@ -287,7 +287,7 @@ Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 | 대상 | `JWT_AUDIENCE` | `JWT_AUDIENCE_PROD` |
 | 유효 시간 | `JWT_ACCESS_TOKEN_TTL` | `JWT_ACCESS_TOKEN_TTL_PROD` |
 
-DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. Dev 회원 스키마 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 실제 배포는 이 예시를 워크플로 파일에 적지 않고, 그 환경의 전체 URL을 워크플로가 읽는 Secret에 넣는다. 주석인 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 환경변수는 필요 여부가 확인되기 전에는 넣지 않는다.
+DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱은 외부에서 주입한 전체 JDBC URL을 쓴다. Dev·Prod Secret에는 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 포함한 전체 URL을 넣는다. Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 이 예시를 워크플로 파일에 적지 않는다. 주석인 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 환경변수는 필요 여부가 확인되기 전에는 넣지 않는다.
 
 ## 배포
 
