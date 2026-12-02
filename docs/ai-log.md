@@ -345,3 +345,17 @@
 - Eureka를 끈 `bootRun`은 Tomcat `57614`였다. `GET /api/v1/terms` 200, SERVICE·PRIVACY·PAYMENT·MARKETING, Swagger 200. `8761` 등록 목록에 `USER-SERVICE`는 없었다.
 - 로컬 Eureka를 켠 재실행은 Tomcat `63574`였다. `USER-SERVICE`는 `UP`이고 등록 포트 `63574`, 주소 `http://localhost:63574/`다. 그 주소의 약관은 200이다. 인스턴스 id에는 포트를 넣지 않는다. 키와 토큰은 기록하지 않았다.
 - 가입 201, 로그인 200 Bearer, 본인 조회 200은 Gmail 앱 비밀번호와 인증번호가 없어 아직이다. `./gradlew test`는 62건 중 9건이 `localhost:3306` 연결 거부로 실패했다. `standalone` 테스트는 통과했다. 배포와 `gradle.yml`은 수정하지 않았다.
+
+## 2026-12-02
+
+- `./gradlew test` 실패 9건은 `EmailLoginAccessTest` 5, `EmailLoginNotConnectedTest` 3, `EmailLoginAuthorizationDeliveryTest` 1이다. 활성 프로필이 없어 기본 `local`+`dev`로 떨어졌고, DB 설정은 `application-dev.yml`의 `jdbc:mysql://localhost:3306/member`다. `DB_URL`은 없었다. 3306 연결 거부다. 저장소를 목으로 두는 테스트라 격리 DB로 옮기지 않았다.
+- 같은 조건의 `origin/develop`은 기본 프로필 `standalone`이라 같은 9건이 통과했다. 이번 기본 프로필 변경의 회귀다. 세 클래스에 `@ActiveProfiles("standalone")`만 넣었다.
+- 수정 후 `./gradlew test` 62건 통과, 실패 0, 건너뜀 0이다. 세 클래스 로그는 `standalone`이다.
+- IntelliJ `UserServiceApplication`은 `local`, `member_boot_check`, JWT, Eureka 꺼짐이다. SMTP와 `DB_PASSWORD`는 그 설정과 `.env`에 없다. 실메일 가입, 로그인 200, 본인 조회는 미검증이다. 푸시는 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, 브랜치 `feature/12-localRunFlyway`. 커스텀 시작 스크립트 없이 저장소 루트 `.env`와 `bootRun`으로 띄운 Swagger `http://127.0.0.1:63641/swagger-ui.html`에서 기존 가입 계정으로 로그인 200, `Authorization: Bearer` 발급, 같은 토큰으로 본인 조회 200을 확인했다. 활성 프로필은 `local`이다. 계정과 토큰 값은 기록하지 않았다.
+- README와 `.env.example`은 최종 프로필과 같다. `local`은 `dev`를 켜지 않고 datasource는 `application-local.yml`이다. Eureka 기본값은 꺼짐이고, `JWT_ISSUER`는 `http://user-service.local`이며 포트 기본값은 `0`이다. `.env.example`은 고치지 않았다.
+- `./gradlew test` 62건 통과, 실패 0, 건너뜀 0이다. `.env`는 Git 추적과 diff에 없고, diff에 비밀값은 없다. 63641 앱은 유지했다. 푸시와 머지는 하지 않았다.
+- `gradle.yml`은 수정하지 않았다. develop 대비로 주석인 Deploy-Dev에 MAIL·JWT Secret 이름과 빈 값 검사, Gmail SMTP 고정값을 넣었다. 활성 Deploy-Prod는 같은 항목의 `*_PROD` Secret을 컨테이너에 넣고, 없으면 job이 실패한다. 비밀값 원문은 diff에 없다. Deploy-Dev는 주석이라 공유 Dev는 배포되지 않는다. Prod Secret 존재와 배포 활성화는 팀 검토다. 가입 201, 팀원 PC 재현, 실제 Dev 배포는 이번 확인에 넣지 않았다.

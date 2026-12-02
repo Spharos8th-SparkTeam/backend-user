@@ -150,7 +150,7 @@ EUREKA_CLIENT_ENABLED=false
 
 `DB_URL`의 호스트, 포트, 데이터베이스 이름은 이미 초기 SQL을 적용한 스키마와 같다. 그 스키마에 SQL을 다시 실행하지 않는다. 비밀번호 기본값은 없다. `JWT_ISSUER`는 `http://user-service.local`처럼 고정한다. 기동 포트나 `SERVER_PORT`로 바꾸지 않는다.
 
-IntelliJ 실행 구성은 `com.spark.user.UserServiceApplication`, JDK 17, Active profiles `local`, Working directory 저장소 루트다. Run 한 번으로 위 값이 함께 적용된다.
+IntelliJ 실행 구성은 `com.spark.user.UserServiceApplication`, JDK 17, Active profiles `local`, Working directory 저장소 루트다. Run 한 번으로 그 구성에 넣은 환경변수가 적용된다. 터미널 `bootRun`은 IntelliJ Run 구성의 환경변수를 받지 않는다. DB, SMTP, JWT, `EUREKA_CLIENT_ENABLED`는 저장소 루트 `.env`에 둔다.
 
 Gradle은 저장소 루트에서 추가 인자 없이 실행한다.
 
@@ -162,7 +162,7 @@ Gradle은 저장소 루트에서 추가 인자 없이 실행한다.
 .\gradlew.bat bootRun
 ```
 
-기본 프로필이 `local`이라 프로필 인자는 필요 없다. `local`은 `dev` 프로필을 함께 읽지만, `EUREKA_CLIENT_ENABLED` 기본값은 `false`라 공유 Dev Eureka에는 등록하지 않는다. `DB_PASSWORD`가 없으면 기동하지 않는다. 포트를 고정할 때만 `SERVER_PORT`를 넣는다. 없으면 포트는 `0`이다.
+기본 프로필이 `local`이라 프로필 인자는 필요 없다. `local`은 `dev` 프로필을 켜지 않는다. datasource는 `application-local.yml`이 읽고, Eureka 기본값은 꺼짐이다. `.env`의 `EUREKA_CLIENT_ENABLED=true`일 때만 `http://localhost:8761/eureka/`로 등록한다. `DB_PASSWORD`가 없으면 기동하지 않는다. 포트를 고정할 때만 `SERVER_PORT`를 넣는다. 없으면 포트는 `0`이다.
 
 ### 4. 회원 앱만 켜서 테스트
 
@@ -210,7 +210,7 @@ DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew
 
 ## 환경변수
 
-앱 기본 포트는 `0`이다. `SERVER_PORT`가 있으면 그 고정 포트를 쓴다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`이 `dev`를 함께 읽어도 로컬 문서가 등록을 끈다. Prod는 `EUREKA_CLIENT_ENABLED=true`와 주입된 주소가 있을 때만 등록한다.
+앱 기본 포트는 `0`이다. `SERVER_PORT`가 있으면 그 고정 포트를 쓴다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `EUREKA_CLIENT_ENABLED=true`와 주입된 주소가 있을 때만 등록한다.
 
 로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. URL 기본값은 `jdbc:mysql://localhost:3306/member`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 확인에는 JWT가 필요 없다.
 
