@@ -4,7 +4,7 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 
 로컬 확인은 기존 MySQL과 MySQL Workbench를 쓴다. 새 접속은 만들지 않는다. 빈 스키마는 `docs/sql/member-init.sql`을 최초 한 번만 적용한다. 옛 `member-schema.sql`만 적용해 `email_verification_limit`이 없는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 테이블이 있는 스키마에 `member-init.sql`을 다시 실행하지 않고, 공유 Dev·Prod에도 실행하지 않는다. 가입용·로그인용 시작 스크립트는 쓰지 않는다.
 
-로컬 확인은 두 절차로 나눈다. DB만 쓰는 기본 확인과 선택 SMTP·JWT는 [한 번의 로컬 설정](#한-번의-로컬-설정)에 있다. Eureka 등록은 [Eureka 등록까지 테스트](#eureka-등록까지-테스트)다.
+로컬 확인은 두 절차로 나눈다. DB만 쓰는 기본 확인과 선택 SMTP·JWT는 [환경변수 입력](#환경변수-입력)에 있다. Eureka 등록은 [Eureka 등록까지 테스트](#eureka-등록까지-테스트)다.
 
 - 회원 앱만: 저장소 루트 `.env`와 IDE Run 또는 `bootRun` 한 번이다. `local`은 `dev`를 함께 읽지 않고 Eureka는 기본 꺼짐이다.
 - Eureka까지: 같은 앱을 유지한 채 `EUREKA_CLIENT_ENABLED=true`로 다시 실행하고, 로컬 Eureka `http://localhost:8761/eureka/`에 등록된 주소로 약관을 본다. 이 단계에서는 메일과 가입을 반복하지 않는다.
@@ -74,21 +74,63 @@ src/main/java/com/spark/user/
 
 ## 실행 방법
 
-Mac은 터미널 또는 IntelliJ, Windows는 PowerShell 또는 IntelliJ에서 저장소 루트를 연다. JDK 17이 `java -version`에 보여야 한다. Gradle Wrapper(`gradlew`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties`)가 있으면 별도 Gradle 설치는 필요 없다. 일반 실행은 이미 쓰던 MySQL과 Workbench 접속을 전제로 한다. 커스텀 시작 스크립트와 별도 Docker MySQL은 쓰지 않는다.
+**기존 MySQL 확인 → [로컬 DB 준비](#로컬-db-준비) → [macOS 터미널](#macos-터미널) · [Windows PowerShell](#windows-powershell) 중 하나로 실행 → [Swagger 확인](#swagger-확인)**
 
-준비물:
+MySQL은 평소 쓰던 Workbench 접속을 연다. 접속 정보에서 **호스트·포트·DB 이름**을 확인한다. 예전 시작 스크립트와 IntelliJ에서 서로 다른 MySQL을 썼다면, 이번에 사용할 테스트 계정이 있는 쪽을 선택한다.
 
-| 항목 | 입력 위치 |
+### 로컬 DB 준비
+
+| 내 로컬 DB 상태 | 실행할 파일 |
 |---|---|
-| 기존 MySQL 8.0과 Workbench 접속 | 평소 쓰는 호스트, 포트, 계정. 예시 호스트는 `localhost`, 포트는 `3306` |
-| 빈 회원 DB | Workbench에서 한 번 생성. 로컬 예시 이름은 `member`. Dev·Prod 이름은 `user` |
-| JDK 17 | IDE Project SDK, 또는 터미널 `java -version` |
-| `local` 프로필 | IDE Active profiles. 기본값도 `local` |
-| DB, 선택 SMTP, 선택 JWT | [한 번의 로컬 설정](#한-번의-로컬-설정). 기본 확인은 DB 접속값만 |
-| 포트 | `0`. 로그의 `Tomcat started on port`가 실제 포트다. `.env`로 바꾸지 않는다 |
-| Eureka | 기본 `EUREKA_CLIENT_ENABLED=false`. 등록 테스트만 `true`와 `http://localhost:8761/eureka/` |
+| 처음 테스트해서 회원 DB가 없음 | Workbench에서 빈 회원 DB를 만든 뒤 `docs/sql/member-init.sql` 전체를 한 번 실행한다. |
+| 회원 DB는 있으나 테이블이 하나도 없음 | 해당 DB를 선택하고 `docs/sql/member-init.sql` 전체를 한 번 실행한다. |
+| 예전 `member-schema.sql`만 적용해 `email_verification_limit`이 없음 | `docs/sql/email-verification-limit.sql`을 실행한다. |
+| 회원 DB는 준비됐고 `shipping_address`만 없음 | `docs/sql/shipping-address.sql`을 실행한다. |
+| 회원 DB와 `shipping_address`가 이미 준비됨 | 기존 DB를 사용한다. |
 
-앱 비밀번호는 [Google 계정에서 2단계 인증을 켠 뒤 앱 비밀번호를 생성한다](https://support.google.com/accounts/answer/185833?hl=ko). 실제 비밀번호, 앱 비밀번호, JWT는 저장소와 이 문서에 적지 않는다. 이름과 자리표시는 `.env.example`에 있다.
+Workbench 왼쪽 **Schemas**에서 사용할 DB 이름을 더블 클릭해 기본 스키마로 선택한다. SQL이 필요한 경우 **File → Open SQL Script**에서 위 파일을 연 뒤 전체를 실행한다. 테이블이 있는 DB에는 `member-init.sql`을 다시 실행하지 않는다. 아래 상세 절차는 로컬 DB에만 적용한다.
+
+### OS별 실행
+
+#### macOS 터미널
+
+1. Finder에서 압축을 푼 폴더나 체크아웃한 저장소를 확인한다. 터미널에서 `README.md`, `gradlew`, `.env.example`이 함께 있는 폴더로 이동한다.
+2. `java -version`으로 JDK 17을 확인한다. `.env`가 아직 없으면 아래 명령으로 만들고, 이미 있으면 편집기로 열어 기존 값을 확인한다.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. [환경변수 입력](#환경변수-입력)에 따라 `.env`를 채운 후 같은 폴더에서 실행한다.
+
+   ```bash
+   bash ./gradlew bootRun
+   ```
+
+#### Windows PowerShell
+
+1. 파일 탐색기에서 압축을 푼 폴더나 체크아웃한 저장소를 확인한다. PowerShell에서 `README.md`, `gradlew.bat`, `.env.example`이 함께 있는 폴더로 이동한다.
+2. `java -version`으로 JDK 17을 확인한다. `.env`가 아직 없으면 아래 명령으로 만들고, 이미 있으면 편집기로 열어 기존 값을 확인한다.
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+3. [환경변수 입력](#환경변수-입력)에 따라 `.env`를 채운 후 같은 폴더에서 실행한다.
+
+   ```powershell
+   .\gradlew.bat bootRun
+   ```
+
+IntelliJ로 실행할 경우 `com.spark.user.UserServiceApplication`, JDK 17, 작업 디렉터리 저장소 루트를 사용한다. 프로필은 `local`이다. IntelliJ Run 구성에 넣은 환경변수는 터미널 실행으로 전달되지 않으므로 두 실행 방식에서 같은 값을 쓰려면 루트 `.env`를 사용한다.
+
+### Swagger 확인
+
+터미널이나 IntelliJ Run 콘솔에서 `Tomcat started on port` 뒤 숫자를 찾는다. 예를 들어 `54321`이면 `http://127.0.0.1:54321/swagger-ui.html`을 연다. `GET /api/v1/terms` 실행 결과가 `200`이고 SERVICE, PRIVACY, PAYMENT, MARKETING이 있으면 DB 연결을 확인한 것이다.
+
+이어서 [PR #11 배송지 수동 테스트](#팀원-수동-테스트-pr-11-배송지)를 진행한다.
+
+### DB 준비 상세
 
 ### 1. 빈 회원 스키마
 
@@ -158,21 +200,9 @@ mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source
 
 앱 계정은 대상 스키마에 `SELECT`, `INSERT`, `UPDATE`, `DELETE`가 필요하다. Hibernate는 `ddl-auto: validate`만 하므로 앱 기동은 테이블을 만들거나 고치지 않는다.
 
-### 3. 한 번의 로컬 설정
+### 환경변수 입력
 
-`.env.example`을 저장소 루트의 `.env`로 복사한다. `.env`는 Git에 올리지 않는다. `local` 프로필이 이 파일을 읽는다. 셸이나 IDE 환경변수가 있으면 그 값이 파일보다 우선한다.
-
-macOS 터미널:
-
-```bash
-cp .env.example .env
-```
-
-Windows PowerShell:
-
-```powershell
-Copy-Item .env.example .env
-```
+저장소 루트의 `.env`를 편집기로 연다. `local` 프로필이 이 파일을 읽는다. 셸이나 IDE에 같은 환경변수를 따로 설정했다면 그 값이 우선한다.
 
 기본 확인은 복사한 `.env`의 DB 접속값만 맞춘다. `MAIL_HOST`와 JWT 키는 비운다. `local`은 `dev`를 함께 읽지 않는다. `EUREKA_CLIENT_ENABLED`는 `false`로 둔다.
 
@@ -185,25 +215,7 @@ EUREKA_CLIENT_ENABLED=false
 
 `DB_URL`의 호스트, 포트, 데이터베이스 이름은 이미 초기 SQL을 적용한 스키마와 같다. 그 스키마에 SQL을 다시 실행하지 않는다. 비밀번호 기본값은 없다. 실메일 가입이나 로그인을 이 기본 확인에 넣지 않는다.
 
-IntelliJ 실행 구성은 `com.spark.user.UserServiceApplication`, JDK 17, Active profiles `local`, Working directory 저장소 루트다. Run 한 번으로 그 구성에 넣은 환경변수가 적용된다. 터미널 `bootRun`은 IntelliJ Run 구성의 환경변수를 받지 않는다. 약관 조회에 쓰는 DB 접속값, 실메일 가입에 추가하는 SMTP, 로그인·본인 조회에 추가하는 JWT는 저장소 루트 `.env`에 둔다.
-
-Gradle은 저장소 루트에서 추가 인자 없이 실행한다.
-
-```bash
-./gradlew bootRun
-```
-
-```powershell
-.\gradlew.bat bootRun
-```
-
-기본 프로필이 `local`이라 프로필 인자는 필요 없다. `local`은 `dev` 프로필을 켜지 않는다. datasource는 `application-local.yml`이 읽고, Eureka 기본값은 꺼짐이다. `.env`의 `EUREKA_CLIENT_ENABLED=true`일 때만 `http://localhost:8761/eureka/`로 등록한다. `DB_PASSWORD`가 없으면 기동하지 않는다. 포트는 `0`이다. 실행마다 로그의 `Tomcat started on port`가 실제 포트다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 프록시가 넘긴 `Forwarded` 헤더는 `server.forward-headers-strategy: framework`로 처리한다.
-
-이 상태로 IDE Run 또는 `bootRun`을 한 번 실행한다. 실제 포트는 로그의 `Tomcat started on port` 뒤 숫자다. 설정값은 `0`이다. `8080`으로 가정하지 않는다.
-
-- Swagger: `http://127.0.0.1:<포트>/swagger-ui.html`
-- API 문서: `http://127.0.0.1:<포트>/v3/api-docs`
-- `GET /api/v1/terms`: `200`, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING)
+약관 조회만 하면 위 DB 설정으로 [OS별 실행](#os별-실행)과 [Swagger 확인](#swagger-확인)을 진행한다. 신규 가입과 로그인까지 테스트하려면 아래 SMTP·JWT 값을 먼저 함께 설정하고 실행한다.
 
 실메일 가입만 같은 `.env`에 SMTP를 추가하고 앱을 다시 실행한다.
 
@@ -257,7 +269,7 @@ JWT_ACCESS_TOKEN_TTL=PT1H
 
 ### 4. 회원 앱만 켜서 테스트
 
-설정과 기본 확인은 [한 번의 로컬 설정](#한-번의-로컬-설정)을 따른다. Eureka는 끈 상태다. 가입 응답에는 토큰이 없다. 키, 앱 비밀번호, 인증번호, 토큰 원문은 로그와 이 문서에 남기지 않는다.
+설정과 기본 확인은 [환경변수 입력](#환경변수-입력)을 따른다. Eureka는 끈 상태다. 가입 응답에는 토큰이 없다. 키, 앱 비밀번호, 인증번호, 토큰 원문은 로그와 이 문서에 남기지 않는다.
 
 1. 신규 가입은 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송 → 확인 → 최종 가입이다. 세 요청의 `email`은 메일을 받을 같은 주소다. 발송 `201`, 확인 `200`의 `verificationToken`, `POST /api/v1/auth/signup` `201`.
 2. 가입 요청과 별도로 `POST /api/v1/auth/login`을 호출한다. 기대는 `200`이다. 응답 헤더 `Authorization`은 `Bearer`로 시작하고, 본문에는 토큰이 없다.
@@ -265,7 +277,9 @@ JWT_ACCESS_TOKEN_TTL=PT1H
 
 ### 팀원 수동 테스트 (PR #11 배송지)
 
-실행은 [한 번의 로컬 설정](#한-번의-로컬-설정)과 같다. 빈 스키마는 `docs/sql/member-init.sql`로 배송지 테이블까지 준비한다. `#13`으로 이미 만든 스키마는 [이미 초기화한 로컬 스키마에 배송지 추가](#이미-초기화한-로컬-스키마에-배송지-추가)를 따르고 `member-init.sql`은 다시 실행하지 않는다. 저장소 루트 `.env`를 둔 뒤 Windows는 `.\gradlew.bat bootRun`, macOS는 `./gradlew bootRun`이다. 활성 프로필은 `local`이다. 실제 포트는 로그의 `Tomcat started on port` 뒤 숫자다. Swagger는 `http://127.0.0.1:<포트>/swagger-ui.html`이다.
+[실행 방법](#실행-방법)에 따라 DB를 준비하고, [macOS 터미널](#macos-터미널) · [Windows PowerShell](#windows-powershell) 중 하나로 앱을 실행한다. `.env`에는 DB 접속값과 로그인용 JWT 설정이 있어야 한다.
+
+테스트 계정이 없다면 [이메일 발송 → 인증 확인 → 가입](#4-회원-앱만-켜서-테스트)을 먼저 진행한다. 이때 `.env`에 SMTP 설정도 필요하다. 기존 계정이 있다면 같은 DB에 가입된 테스트 계정으로 로그인한다.
 
 이미 가입된 테스트 계정으로 `POST /api/v1/auth/login`을 호출한다. 기대는 `200`이다. Authorize에는 `Bearer`를 뺀 토큰 문자열만 넣는다. 경로는 Swagger 태그 **배송지**와 `docs/api-specification-fixed.csv`가 같다.
 
