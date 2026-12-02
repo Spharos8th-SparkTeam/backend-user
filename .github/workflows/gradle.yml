@@ -196,7 +196,33 @@ jobs:
               -e JWT_ISSUER \
               -e JWT_AUDIENCE \
               -e JWT_ACCESS_TOKEN_TTL \
+              -e EUREKA_CLIENT_ENABLED=true \
+              -e EUREKA_CLIENT_REGISTER_WITH_EUREKA=true \
+              -e EUREKA_CLIENT_FETCH_REGISTRY=true \
+              -e EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/ \
+              -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=true \
               "$IMAGE"
             test "$(docker inspect -f '{{.State.Running}}' user-service)" = true
             docker ps --filter "name=^/user-service$"
-            docker logs --tail 50 user-service
+            terms_ok=0
+            terms_code=""
+            terms_path=""
+            i=0
+            while [ "$i" -lt 36 ]; do
+              for terms_path in /api/v1/terms /user-service/api/v1/terms; do
+                terms_code="$(curl -sS -o /dev/null -w "%{http_code}" \
+                  "http://127.0.0.1:8000${terms_path}" || true)"
+                if [ "$terms_code" = "200" ]; then
+                  terms_ok=1
+                  break
+                fi
+              done
+              if [ "$terms_ok" = 1 ]; then
+                break
+              fi
+              i=$((i + 1))
+              sleep 5
+            done
+            docker logs --tail 80 user-service
+            echo "gateway terms path: ${terms_path} status: ${terms_code}"
+            test "$terms_ok" = 1

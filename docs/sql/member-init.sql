@@ -7,8 +7,6 @@
 
 SET NAMES utf8mb4;
 
-DROP PROCEDURE IF EXISTS apply_member_init;
-
 DELIMITER $$
 
 CREATE PROCEDURE apply_member_init()

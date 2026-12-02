@@ -126,7 +126,7 @@ mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source
 
 `DB_USERNAME`과 `member`는 실제 계정과 빈 스키마 이름으로 바꾼다. PowerShell에서 `<`는 리다이렉션이라 스키마 이름 앞에 붙이지 않는다.
 
-초기화 계정은 그 빈 스키마에 `CREATE`, `CREATE ROUTINE`, `INSERT`가 필요하다. `CREATE`는 테이블, `CREATE ROUTINE`은 `apply_member_init` 프로시저, `INSERT`는 약관 4건이다. MySQL 기본값은 `automatic_sp_privileges`가 켜진 상태다. 이때 프로시저를 만든 계정에 그 루틴의 `EXECUTE`와 `ALTER ROUTINE`이 자동으로 붙어, 같은 계정이 `CALL`과 마지막 `DROP PROCEDURE`를 실행한다. 이 값이 꺼져 있으면 자동으로 붙지 않으므로, 그 계정에 `EXECUTE`와 `ALTER ROUTINE`이 따로 있어야 `CALL`과 `DROP PROCEDURE`가 된다.
+초기화 계정은 그 빈 스키마에 `CREATE`, `CREATE ROUTINE`, `INSERT`가 필요하다. `CREATE`는 테이블, `CREATE ROUTINE`은 `apply_member_init` 프로시저, `INSERT`는 약관 4건이다. 이 파일은 프로시저를 만들기 전에 `DROP PROCEDURE`를 실행하지 않는다. 프로시저가 없는 빈 스키마에서는 `ALTER ROUTINE`을 미리 검사하지 않는다. MySQL 기본값은 `automatic_sp_privileges`가 켜진 상태다. 이때 프로시저를 만든 계정에 그 루틴의 `EXECUTE`와 `ALTER ROUTINE`이 자동으로 붙어, 같은 계정이 `CALL`과 마지막 `DROP PROCEDURE`를 실행한다. 이 값이 꺼져 있으면 자동으로 붙지 않으므로, 그 계정에 `EXECUTE`와 `ALTER ROUTINE`이 따로 있어야 `CALL`과 `DROP PROCEDURE`가 된다.
 
 #### 기존 로컬 스키마
 
@@ -283,7 +283,7 @@ DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew
 
 ## 환경변수
 
-local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml`, `application-dev.yml`, `application-prod.yml`은 이 포트를 다시 정하지 않는다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `EUREKA_CLIENT_ENABLED=true`와 주입된 주소가 있을 때만 등록한다.
+local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml`, `application-dev.yml`, `application-prod.yml`은 이 포트를 다시 정하지 않는다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `http://eureka:8761/eureka/`에 등록하고 조회하며, 인스턴스 IP를 우선한다. Deploy-Prod는 같은 등록 설정을 컨테이너에 넣는다.
 
 로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 확인에는 JWT가 필요 없다.
 
@@ -307,13 +307,13 @@ Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 | 대상 | `JWT_AUDIENCE` | `JWT_AUDIENCE_PROD` |
 | 유효 시간 | `JWT_ACCESS_TOKEN_TTL` | `JWT_ACCESS_TOKEN_TTL_PROD` |
 
-DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱은 외부에서 주입한 전체 JDBC URL을 쓴다. Dev·Prod Secret에는 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 포함한 전체 URL을 넣는다. Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 이 예시를 워크플로 파일에 적지 않는다. 주석인 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 환경변수는 필요 여부가 확인되기 전에는 넣지 않는다.
+DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱은 외부에서 주입한 전체 JDBC URL을 쓴다. Dev·Prod Secret에는 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 포함한 전체 URL을 넣는다. Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 이 예시를 워크플로 파일에 적지 않는다. 주석인 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 주소는 `http://eureka:8761/eureka/`이고, Deploy-Prod가 등록, 조회, IP 우선을 컨테이너 환경변수로 넣는다.
 
 ## 배포
 
 가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. 이 저장소의 `Deploy-Dev` job은 아직 주석이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하거나 이 job을 켜지 않는다. 주석 안의 `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, Gmail SMTP, JWT를 `user-service` 컨테이너에 넣는다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
 
-`Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. Prod Eureka 등록과 Gateway 호출은 배포 전 확인 항목이다. 운영 서버 기동, Eureka 등록, Gateway 호출은 이 변경에서 확인하지 않았다. 워크플로, Secret, Gateway, 실제 배포는 바꾸지 않았다.
+`Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. 같은 잡은 `EUREKA_CLIENT_ENABLED=true`, 등록·조회, `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/`, `EUREKA_INSTANCE_PREFER_IP_ADDRESS=true`를 넣는다. 컨테이너가 실행 중이면 Gateway `127.0.0.1:8000`의 `GET /api/v1/terms`와 discovery locator 경로 `GET /user-service/api/v1/terms`를 5초 간격으로 최대 3분 확인한다. 둘 중 하나가 `200`이면 배포가 성공한다. 현재 팀 Gateway에는 `/api/v1/terms` 직접 라우트가 없고, locator가 소문자 서비스 이름 `user-service`를 앞에 붙인다. 운영 서버에서 이 호출은 이번 변경으로 실행하지 않았다.
 
 `docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 공유 Dev·Prod `user` 스키마에는 초기 SQL과 보완 SQL을 적용하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
 

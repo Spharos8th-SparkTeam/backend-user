@@ -98,7 +98,7 @@ PR 작성 시 아래 조건에 따라 검증을 수행하고, `.github/PULL_REQU
 - 예금주는 `holder_name` 하나만 둔다. 영문 전용 컬럼을 추가하지 않는다.
 - 통관번호 컬럼을 회원 스키마에 추가하지 않는다.
 - 결제 승인, 결제 수단 선택은 payment 범위다. 회원 서비스에 두지 않는다.
-- Prod Eureka 환경변수는 필요 여부가 확인되기 전에는 워크플로에 추가하지 않는다.
+- Prod는 `http://eureka:8761/eureka/`에 등록한다. Deploy-Prod는 같은 등록 설정을 넣고, Gateway `127.0.0.1:8000`의 `GET /api/v1/terms` 또는 `GET /user-service/api/v1/terms`가 200일 때만 성공한다.
 - 위 스키마와 범위 밖의 컬럼, 테이블, 파일은 만들지 않는다.
 
 ## 로컬 실행
