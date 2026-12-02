@@ -1,3 +1,7 @@
+# 공통 port 0은 local·dev에 남긴다. prod만 기존 8080 접근을 유지한다.
+server:
+  port: 8080
+
 spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:${DB_URL}}

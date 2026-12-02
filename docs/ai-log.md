@@ -387,3 +387,10 @@
 - 이슈 #12, PR #13, `feature/12-localRunFlyway`. `application-local.yml`과 `application-dev.yml`의 기본 JDBC URL에 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 붙였다. 외부 `SPRING_DATASOURCE_URL` 또는 `DB_URL`이 있으면 그 전체 URL이 우선한다. Dev·Prod Secret에는 같은 옵션을 포함한 전체 URL을 넣는다고 README에 적었다. `prod` 기본 URL은 없다.
 - `.env.example`과 README의 `JWT_ACCESS_TOKEN_TTL` 로컬 예시를 `PT1H`로 바꿨다. 예제 만료 3600000ms와 같다. RS256 구현은 유지했다. Dev·Prod도 1시간이면 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다.
 - server, springdoc, Dev Eureka는 유지했다. 개인 `.env`, GitHub Secret, `gradle.yml`은 수정하지 않았다. 앱은 다시 실행하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13. 공통 `server.port: 0`은 유지했다. `application-prod.yml`만 `8080`이다. 활성 Deploy-Prod는 `SERVER_PORT`를 넘기지 않고 Prod Eureka 기본은 꺼짐이다. `gradle.yml`과 운영 배포는 바꾸지 않았다.
+- 옛 로컬 스키마용 `docs/sql/email-verification-limit.sql`을 추가했다. `CREATE TABLE IF NOT EXISTS`만 있고 회원·약관 INSERT는 없다.
+- 격리 컨테이너 `127.0.0.1:13316`의 `member_patch`에 회원 2행, 약관 2행을 넣은 뒤 보완 SQL을 두 번 적용했다. 테이블은 `email_verification_limit`만 늘었고 행 수는 그대로다. 같은 이름인데 컬럼이 `id`뿐인 테이블은 바뀌지 않았다. 확인 후 컨테이너는 지웠다. 공유 DB는 실행하지 않았다.
+- 프로필 기동: `prod`는 Tomcat 초기 포트 `8080`이었고, 이미 쓰이던 `8080` 때문에 뜨지 못했다. `local`은 초기 포트 `0`, 실제 포트 `53131`이었다. `dev`는 초기 포트 `0`까지 보고 JPA 초기화에서 끝났다. 운영 서버는 기동하지 않았다.

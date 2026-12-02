@@ -2,7 +2,7 @@
 
 ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산 계좌, 프로필 카드, 신고, 월간 멤버십, 관리자 계정을 다룬다.
 
-로컬 확인은 기존 MySQL과 MySQL Workbench를 쓴다. 새 접속은 만들지 않는다. 초기 SQL `docs/sql/member-init.sql`은 빈 회원 스키마에 최초 한 번만 적용한다. 테이블이 있는 스키마와 공유 Dev·Prod에는 다시 실행하지 않는다. 가입용·로그인용 시작 스크립트는 쓰지 않는다.
+로컬 확인은 기존 MySQL과 MySQL Workbench를 쓴다. 새 접속은 만들지 않는다. 빈 스키마는 `docs/sql/member-init.sql`을 최초 한 번만 적용한다. 옛 `member-schema.sql`만 적용해 `email_verification_limit`이 없는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 테이블이 있는 스키마에 `member-init.sql`을 다시 실행하지 않고, 공유 Dev·Prod에도 실행하지 않는다. 가입용·로그인용 시작 스크립트는 쓰지 않는다.
 
 로컬 확인은 두 절차로 나눈다. DB만 쓰는 기본 확인과 선택 SMTP·JWT는 [한 번의 로컬 설정](#한-번의-로컬-설정)에 있다. Eureka 등록은 [Eureka 등록까지 테스트](#eureka-등록까지-테스트)다.
 
@@ -22,7 +22,7 @@ SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 
 - 공개 이메일 인증은 `SIGNUP`만 처리한다. `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`는 `400`/`4012`로 거절하고 메일을 보내지 않는다.
 - 신규 이메일 가입 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(`! ~ - * ^`) 중 3종류 이상이어야 한다. 규칙에 맞지 않으면 해시하기 전에 `400`/`4013`로 거절한다. UTF-8 기준 72바이트를 넘으면 해시하기 전에 `400`/`4011`로 거절한다. 로그인, 비밀번호 변경, 재설정에는 이 규칙을 적용하지 않는다.
 
-제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 빈 회원 스키마에는 `docs/sql/member-init.sql`이 만든다. 테이블이 있는 스키마와 공유 Dev·Prod `user`에는 그 SQL을 적용하지 않는다. 로그인 코드는 develop의 PR #7 머지를 이 브랜치에 반영했다. 일반 실행은 `bootRun`이다.
+제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 빈 회원 스키마에는 `docs/sql/member-init.sql`이 만든다. 옛 추출본만 있는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 테이블이 있는 스키마에 `member-init.sql`을 다시 적용하지 않고, 공유 Dev·Prod `user`에도 적용하지 않는다. 로그인 코드는 develop의 PR #7 머지를 이 브랜치에 반영했다. 일반 실행은 `bootRun`이다.
 
 ## 주요 기능
 
@@ -70,7 +70,7 @@ src/main/java/com/spark/user/
 
 각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
-빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
+빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
 
 ## 실행 방법
 
@@ -104,7 +104,11 @@ CREATE DATABASE member
 
 `USE member`, `CREATE DATABASE`, `member_query`가 들어 있는 `docs/sql/member-schema.sql`은 설계 추출본이라 실행하지 않는다. `member_query.profile_card`는 현재 회원 앱이 읽지 않는다. 나중에 그 스키마가 필요하면 DBA가 `member_query`를 따로 만들고, 앱 DB 사용자에게 그 스키마 권한을 준다.
 
-### 2. 초기 SQL 한 번
+### 2. 초기 SQL
+
+빈 스키마와 이미 테이블이 있는 로컬 스키마는 다른 파일을 쓴다. 공유 Dev·Prod `user`에는 둘 다 실행하지 않는다.
+
+#### 빈 스키마
 
 Workbench에서 1번의 빈 스키마를 선택한 뒤 `docs/sql/member-init.sql` 전체를 실행한다. 파일에는 `USE`가 없다. 선택한 스키마에 회원, 자격 증명, 약관, 약관 동의, 이메일 인증, 인증 제한 테이블과 약관 4건을 만든다. 스키마를 선택하지 않았거나 베이스 테이블이 하나라도 있으면 실행은 중단된다. 같은 파일은 다시 실행하지 않는다.
 
@@ -122,7 +126,23 @@ mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source
 
 `DB_USERNAME`과 `member`는 실제 계정과 빈 스키마 이름으로 바꾼다. PowerShell에서 `<`는 리다이렉션이라 스키마 이름 앞에 붙이지 않는다.
 
-앱 계정은 대상 스키마에 `SELECT`, `INSERT`, `UPDATE`, `DELETE`가 필요하다. 초기 SQL을 실행하는 계정은 그 빈 스키마에 `CREATE`가 필요하다. Hibernate는 `ddl-auto: validate`만 하므로 앱 기동은 테이블을 만들거나 고치지 않는다.
+초기화 계정은 그 빈 스키마에 `CREATE`, `CREATE ROUTINE`, `INSERT`가 필요하다. `CREATE`는 테이블, `CREATE ROUTINE`은 `apply_member_init` 프로시저, `INSERT`는 약관 4건이다. MySQL 기본값은 `automatic_sp_privileges`가 켜진 상태다. 이때 프로시저를 만든 계정에 그 루틴의 `EXECUTE`와 `ALTER ROUTINE`이 자동으로 붙어, 같은 계정이 `CALL`과 마지막 `DROP PROCEDURE`를 실행한다. 이 값이 꺼져 있으면 자동으로 붙지 않으므로, 그 계정에 `EXECUTE`와 `ALTER ROUTINE`이 따로 있어야 `CALL`과 `DROP PROCEDURE`가 된다.
+
+#### 기존 로컬 스키마
+
+`docs/sql/member-schema.sql`만 적용해 `email_verification_limit`이 없는 로컬 스키마는, 그 스키마를 선택한 뒤 `docs/sql/email-verification-limit.sql`을 실행한다. 파일에는 `USE`가 없다. `CREATE TABLE IF NOT EXISTS`로 그 테이블만 추가한다. 회원 행과 약관 행은 넣거나 고치지 않는다. `member-init.sql`은 실행하지 않는다. 같은 이름의 테이블이 있으면 이 파일은 그 테이블을 바꾸지 않는다. 이 파일은 프로시저를 만들지 않으므로 `CREATE`만 있으면 된다.
+
+```bash
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member < docs/sql/email-verification-limit.sql
+```
+
+```powershell
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source docs/sql/email-verification-limit.sql"
+```
+
+`member`는 이미 데이터가 있는 로컬 스키마 이름으로 바꾼다. 공유 Dev·Prod `user`에는 실행하지 않는다.
+
+앱 계정은 대상 스키마에 `SELECT`, `INSERT`, `UPDATE`, `DELETE`가 필요하다. Hibernate는 `ddl-auto: validate`만 하므로 앱 기동은 테이블을 만들거나 고치지 않는다.
 
 ### 3. 한 번의 로컬 설정
 
@@ -263,7 +283,7 @@ DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew
 
 ## 환경변수
 
-앱 포트는 `0`이다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `EUREKA_CLIENT_ENABLED=true`와 주입된 주소가 있을 때만 등록한다.
+local·dev 포트는 공통 `server.port: 0`이다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. `prod` 프로필은 `application-prod.yml`의 `8080`을 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `EUREKA_CLIENT_ENABLED=true`와 주입된 주소가 있을 때만 등록한다.
 
 로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 확인에는 JWT가 필요 없다.
 
@@ -293,8 +313,8 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱�
 
 가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. 이 저장소의 `Deploy-Dev` job은 아직 주석이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하거나 이 job을 켜지 않는다. 주석 안의 `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, Gmail SMTP, JWT를 `user-service` 컨테이너에 넣는다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
 
-`Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. Prod Eureka 환경변수는 넣지 않는다.
+`Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않는다. `application-prod.yml`의 포트는 `8080`이다. Prod Eureka는 기본 꺼짐이고, 잡은 등록 변수를 넣지 않는다. 운영 서버에서 이 포트를 기동 확인하지는 않았다.
 
-`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 공유 Dev·Prod `user` 스키마에는 초기 SQL을 적용하지 않는다.
+`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 공유 Dev·Prod `user` 스키마에는 초기 SQL과 보완 SQL을 적용하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
 
 이미지는 `user-service`다. 이 저장소에는 Config Server 클라이언트가 없고, 위 Secret을 `docker run -e`로 전달한다.
