@@ -2,13 +2,32 @@ spring:
   application:
     name: user-service
   profiles:
-    default: standalone
-    group:
-      local:
-        - dev
+    default: local
+  cloud:
+    service-registry:
+      auto-registration:
+        fail-fast: false
 
 server:
-  port: ${SERVER_PORT:8080}
+  port: 0
+  forward-headers-strategy: framework
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    persist-authorization: true
+
+# 기본은 등록하지 않는다. dev와 prod 프로필이 켠다. local 은 이 값을 유지한다.
+# server.port 가 0이면 기본 인스턴스 id가 포트 0으로 남는다. id에는 포트를 넣지 않는다.
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+  instance:
+    instance-id: ${spring.application.name}:${random.value}
 
 # 팀 합의 전 로컬 검증용 임시값. SIGNUP에만 적용한다.
 user:

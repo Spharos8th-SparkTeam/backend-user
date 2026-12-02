@@ -278,6 +278,8 @@ Repository → Settings → Secrets and variables → Actions → New repository
 
 JDBC URL 예시는 `jdbc:mysql://<DB_HOST>:3306/member_db`다. `<DB_HOST>`와 스키마 이름은 팀이 지정한 값으로 바꾼다. Dev와 Prod 각각 스키마가 있고, DB 사용자에게 접근 권한이 있는지 확인한다.
 
+user-service의 Dev·Prod 스키마 이름은 `user`다. 위 표의 `member_db` 예시를 이 서비스에 쓰지 않는다. Secret의 JDBC URL은 컨테이너에서 도달하는 주소이고 데이터베이스 이름은 `user`다. 앱 기동과 배포 잡은 스키마 SQL을 실행하지 않는다. `USE member`가 있는 SQL을 `user` 스키마에 실행하지 않는다. `member_query`는 이 앱이 만들지 않는다.
+
 ## 4. 신규 Repository의 공통 시크릿 권한
 
 Organization에 등록된 공통 시크릿을 새 Repository에서 쓰려면 팀장이 접근 목록에 추가한다.

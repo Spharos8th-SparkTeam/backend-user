@@ -284,7 +284,25 @@
 
 ## 2026-12-01
 
-- 이슈 #6, 브랜치 eature/6-emailLogIn. origin/develop(PR #5 머지 500893d)을 merge했다. 가입 worktree는 수정하지 않았다. rebase, cherry-pick, 강제 푸시는 하지 않았다. 가입 후 자동 로그인은 추가하지 않았다.
+- 이슈 #12, 브랜치 `feature/12-localRunFlyway`, 기준 `origin/develop` `500893d`. #7·#10·#11과 통합 worktree, `feature/6-emailLogIn` 미커밋 변경은 그대로 두었다. 공유 Dev·Prod에는 배포하거나 SQL을 적용하지 않았다.
+- 기본 프로필은 `local`이다. DB 없는 테스트만 `standalone`이다. Flyway 11.14.1이 JDBC URL의 스키마에 V1~V3를 적용하고 Hibernate는 `validate`다. `baseline-on-migrate`는 꺼 두었다. `member_query`는 마이그레이션에 없다. 시작 스크립트 `scripts/run-signup-local.sh`는 제거했다.
+- `prod`는 데이터소스, JPA validate, Flyway를 켠다. `Deploy-Dev`는 Dev `user` 스키마 확인 전이라 주석이다. 주석 안 `docker run`과 활성 `Deploy-Prod`는 프로필, DB, Gmail SMTP, 회원 서비스 JWT를 컨테이너에 넣는다.
+- `./gradlew test` 42건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다.
+- 로컬 bootRun은 이미 떠 있던 MySQL 8.0.46의 빈 스키마 `member_run_check`다. 3306은 수신 중이 아니었고 `member-mysql`은 꺼져 있었다. 기존 `member` 회원 6건과 `member_query`는 바꾸지 않았다. 그 스키마에는 `flyway_schema_history`가 없다.
+- 첫 기동에서 V1~V3 적용, 약관 200 4건, Swagger `http://127.0.0.1:8080/swagger-ui.html` 200. 재시작 로그는 `Schema member_run_check is up to date`이고 이력 3건, 회원 0건이 유지됐다.
+- 같은 이미지 `user-service:local-run`의 dev 프로필은 이미 적용된 스키마에서 이력이 늘지 않았고 약관 200, Swagger 200이었다. prod 프로필은 빈 `member_run_prod`에 V1~V3를 적용하고 약관 200, Swagger와 api-docs는 404였다. 확인 후 그 컨테이너와 임시 네트워크는 제거했다. `user-signup-mysql`은 유지했다.
+- 실메일 발송, 인증 확인, 가입, 로그인 Bearer는 아직이다. 로그인은 develop에 없고 #7 변경은 이 브랜치에 넣지 않았다. Mac 실기동과 공유 Dev·Prod 배포는 하지 않았다.
+
+## 2026-12-01
+
+- 집 PC `C:\Users\study\member_repo`. origin은 `Spharos8th-SparkTeam/backend-user`. `feature/4-emailSignUp`은 작업 트리가 깨끗해서 그 자리에서 `feature/12-localRunFlyway`를 원격 추적 브랜치로 받았다. 기준 SHA는 `0ee18eaa35d8465cce4307ec23f39197fdcfb033`이고 원격 후속 커밋은 없었다. 옛 4번 미커밋 변경과 로컬 #13 분기 커밋은 없었다. reset, clean, 브랜치 삭제는 하지 않았다.
+- Flyway 의존성과 dev, prod, standalone의 자동 적용을 제거했다. `ddl-auto: validate`는 유지했다. 빈 스키마용 초기 SQL은 `docs/sql/member-init.sql`이고 `USE`가 없다. `Deploy-Dev`는 주석인 채로 두었다. Dev/Prod `docker run`의 DB, SMTP, JWT 주입은 유지했다. 공유 DB SQL과 배포는 하지 않았다. PR #7은 열려 있어 로그인 코드는 가져오지 않았다.
+- 집 PC의 MySQL84는 원래 중지여서 확인하려고 켰다. `root`와 Workbench에 기억된 `market`은 비밀번호 없이 거부됐다. 앱 환경변수 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`와 `.env`는 없었다. 데이터 디렉터리의 사용자 스키마는 `firstdb`뿐이고 `department`, `professor`, `student`가 있어 초기 SQL을 적용하지 않았다. 빈 회원 스키마는 없었다. bootRun, 약관 200, Swagger는 실행하지 않았다. MySQL84는 켠 상태로 두었다.
+- Gmail 실발송, 전체 테스트, 글로벌 예외 처리는 하지 않았다.
+
+## 2026-12-01
+
+- 이슈 #6, 브랜치 feature/6-emailLogIn. origin/develop(PR #5 머지 500893d)을 merge했다. 가입 worktree는 수정하지 않았다. rebase, cherry-pick, 강제 푸시는 하지 않았다. 가입 후 자동 로그인은 추가하지 않았다.
 - 충돌 해결: AuthService, ErrorCode, AuthServiceSignupTest, README.md, docs/ai-log.md. 가입의 닉네임 생성·비밀번호 규칙·이메일 주소 일치·STARTTLS와 로그인의 RS256·Bearer·본인 권한·JWT 미설정 401을 함께 유지했다.
 - ./gradlew test 61건 통과, 실패 0, 건너뜀 0. ./gradlew localMysqlTest 36건과 ./gradlew localSmtpTest 1건은 DB_PASSWORD 없음과 Docker 데몬 미기동으로 전부 건너뛰었다.
 
@@ -305,3 +323,81 @@
 - 가입 201 다음 프론트가 로그인을 한 번 호출하고, 토큰은 로그인 200의 `Authorization`이다. 가입 토큰 발급은 추가하지 않았다.
 - 정지·탈퇴는 새 로그인만 401/4101·4102로 거절한다. 기존 토큰의 본인 조회는 회원 행이 있으면 상태를 다시 보지 않는다. 이번 코드에서 확정하지 않았다.
 - `bash -n`과 `git diff --check`는 통과했다. `EmailLoginAccessTest` 5건, `EmailLoginNotConnectedTest` 3건 통과. `./gradlew test` 62건 통과, 실패 0, 건너뜀 0. Gmail 실발송, Gateway, 프론트, 배포는 다시 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, 브랜치 `feature/12-localRunFlyway`. 인계 `48d0d80`을 반영하고 `origin/develop` `9ca155a`(PR #7 머지)와 합쳤다. 일반 실행은 `bootRun`과 `local` 프로필이다. 커스텀 시작 스크립트는 일반 실행 절차에서 뺐다.
+- 캠프 PC의 기존 `user-signup-mysql` `127.0.0.1:13306`에 빈 스키마 `member_boot_check`만 만들고 `docs/sql/member-init.sql`을 한 번 적용했다. 테이블 6개와 약관 4건이다. `member` 11, `member_query` 1, `member_run_check` 7, `member_run_prod` 7은 그대로다. 공유 Dev·Prod는 적용하지 않았다.
+- 인계 커밋 bootRun은 포트 8080에서 `GET /api/v1/terms` 200, 약관 4건, Swagger 200이었다.
+- develop 병합 뒤 같은 스키마로 다시 bootRun했다. 포트 8081, `GET /api/v1/terms` 200, SERVICE·PRIVACY·PAYMENT·MARKETING, Swagger 200. Gmail 실발송, 로그인 Bearer, 전체 테스트, 배포는 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `72da45b`. 8080은 인계 `48d0d80`, 8081은 최종 코드다. 둘 다 `127.0.0.1:13306`의 `member_boot_check`를 본다. 기존 프로세스는 종료하지 않았다.
+- 로컬 Run 설정에만 재사용 RS256 키와 `JWT_ISSUER=http://user-service.local`, `JWT_AUDIENCE=respark`, `JWT_ACCESS_TOKEN_TTL=PT30M`을 넣었다. 키와 DB 비밀번호는 커밋하지 않았다.
+- 같은 스키마로 일반 `bootRun`을 포트 8082에 띄웠다. `GET /api/v1/terms` 200, 약관 4건, Swagger 200. 회원 0건이라 로그인 200과 본인 조회는 실행하지 않았다. 앱 로그에 키는 없다.
+- README 상단에 DB만 확인과 실제 로그인 경로를 나눴다. 전체 테스트, 배포, PR 갱신은 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `feature/12-localRunFlyway`. 다른 worktree와 `feature/6-emailLogIn` 미커밋은 그대로 뒀다. 기본 포트는 `0`이고 `SERVER_PORT`로 고정할 수 있다. `local`은 `dev`를 읽지만 Eureka 기본값은 꺼짐이다. `EUREKA_CLIENT_ENABLED=true`와 `http://localhost:8761/eureka/`일 때만 로컬 등록한다. Spring Cloud `2025.1.5`의 Eureka Client를 Boot `4.0.10`에 맞췄다. `JWT_ISSUER`는 `http://user-service.local`로 포트와 분리했다.
+- 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 재사용했다. 테이블 6, 회원 0, 약관 4다. SQL은 다시 적용하지 않았다. `member` 11, `member_run_check` 7, `member_run_prod` 7은 그대로다.
+- Eureka를 끈 `bootRun`은 Tomcat `57614`였다. `GET /api/v1/terms` 200, SERVICE·PRIVACY·PAYMENT·MARKETING, Swagger 200. `8761` 등록 목록에 `USER-SERVICE`는 없었다.
+- 로컬 Eureka를 켠 재실행은 Tomcat `63574`였다. `USER-SERVICE`는 `UP`이고 등록 포트 `63574`, 주소 `http://localhost:63574/`다. 그 주소의 약관은 200이다. 인스턴스 id에는 포트를 넣지 않는다. 키와 토큰은 기록하지 않았다.
+- 가입 201, 로그인 200 Bearer, 본인 조회 200은 Gmail 앱 비밀번호와 인증번호가 없어 아직이다. `./gradlew test`는 62건 중 9건이 `localhost:3306` 연결 거부로 실패했다. `standalone` 테스트는 통과했다. 배포와 `gradle.yml`은 수정하지 않았다.
+
+## 2026-12-02
+
+- `./gradlew test` 실패 9건은 `EmailLoginAccessTest` 5, `EmailLoginNotConnectedTest` 3, `EmailLoginAuthorizationDeliveryTest` 1이다. 활성 프로필이 없어 기본 `local`+`dev`로 떨어졌고, DB 설정은 `application-dev.yml`의 `jdbc:mysql://localhost:3306/member`다. `DB_URL`은 없었다. 3306 연결 거부다. 저장소를 목으로 두는 테스트라 격리 DB로 옮기지 않았다.
+- 같은 조건의 `origin/develop`은 기본 프로필 `standalone`이라 같은 9건이 통과했다. 이번 기본 프로필 변경의 회귀다. 세 클래스에 `@ActiveProfiles("standalone")`만 넣었다.
+- 수정 후 `./gradlew test` 62건 통과, 실패 0, 건너뜀 0이다. 세 클래스 로그는 `standalone`이다.
+- IntelliJ `UserServiceApplication`은 `local`, `member_boot_check`, JWT, Eureka 꺼짐이다. SMTP와 `DB_PASSWORD`는 그 설정과 `.env`에 없다. 실메일 가입, 로그인 200, 본인 조회는 미검증이다. 푸시는 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, 브랜치 `feature/12-localRunFlyway`. 커스텀 시작 스크립트 없이 저장소 루트 `.env`와 `bootRun`으로 띄운 Swagger `http://127.0.0.1:63641/swagger-ui.html`에서 기존 가입 계정으로 로그인 200, `Authorization: Bearer` 발급, 같은 토큰으로 본인 조회 200을 확인했다. 활성 프로필은 `local`이다. 계정과 토큰 값은 기록하지 않았다.
+- README와 `.env.example`은 최종 프로필과 같다. `local`은 `dev`를 켜지 않고 datasource는 `application-local.yml`이다. Eureka 기본값은 꺼짐이고, `JWT_ISSUER`는 `http://user-service.local`이며 포트 기본값은 `0`이다. `.env.example`은 고치지 않았다.
+- `./gradlew test` 62건 통과, 실패 0, 건너뜀 0이다. `.env`는 Git 추적과 diff에 없고, diff에 비밀값은 없다. 63641 앱은 유지했다. 푸시와 머지는 하지 않았다.
+- `gradle.yml`은 수정하지 않았다. develop 대비로 주석인 Deploy-Dev에 MAIL·JWT Secret 이름과 빈 값 검사, Gmail SMTP 고정값을 넣었다. 활성 Deploy-Prod는 같은 항목의 `*_PROD` Secret을 컨테이너에 넣고, 없으면 job이 실패한다. 비밀값 원문은 diff에 없다. Deploy-Dev는 주석이라 공유 Dev는 배포되지 않는다. Prod Secret 존재와 배포 활성화는 팀 검토다. 가입 201, 팀원 PC 재현, 실제 Dev 배포는 이번 확인에 넣지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13. README에 기존 MySQL, `member-init.sql` 한 번, `.env.example` 복사, Windows·macOS `bootRun`, 기동 로그 포트의 Swagger, 약관 → 가입 → 별도 로그인 → 본인 조회 순서를 적었다. 기록은 기존 계정 로그인 200·Bearer·본인 조회 200과 `./gradlew test` 62건이다. 신규 가입 201, 팀원 PC, Dev는 미검증이다. `gradle.yml` 차이는 배포 담당자 확인으로 적고 파일은 바꾸지 않았다. 앱과 테스트는 다시 실행하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `feature/12-localRunFlyway`. `.env.example`의 `MAIL_HOST` 기본값을 비웠다. 약관 조회는 기존 MySQL 접속값만, 실메일 가입은 `MAIL_HOST=smtp.gmail.com`과 SMTP, 로그인·본인 조회는 JWT 키 쌍과 발급 설정이다.
+- 개인 `.env`와 기존 앱은 유지했다. 별도 실행만 example을 복사해 `127.0.0.1:13306`의 `member_boot_check` 접속값을 채웠다. SQL은 다시 적용하지 않았다. 프로세스·사용자·시스템 환경변수에 SMTP·JWT는 없었고 IDE Run 구성은 쓰지 않았다.
+- `bootRun` Tomcat `56109`의 `GET /api/v1/terms`는 200, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING)이다. 로그에 SMTP 호스트와 개인키 헤더는 없었다. 로그인 200·Bearer·본인 조회 200과 `./gradlew test` 62건은 이전 검증이라 반복하지 않았다. `gradle.yml`은 바꾸지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `feature/12-localRunFlyway`. 공통 `server.port`를 `0`, `forward-headers-strategy`를 `framework`로 맞췄다. `SERVER_PORT` 자리표시는 뺐다. Dev Eureka, `user-service` 이름, RS256 `JWT_*`, 회원 DB 설정은 유지했다. `gradle.yml`, Gateway, 공유 DB, Dev·Prod 배포는 수정하지 않았다.
+- 개인 `.env`와 기존 앱은 유지했다. DB 접속값만 넣은 별도 `bootRun`은 프로필 `local`, Eureka 꺼짐, `127.0.0.1:13306`의 `member_boot_check`다. Tomcat `65364`의 `GET /api/v1/terms`는 200, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING)이다. 로그인 200·본인 조회 200은 이전 검증이다.
+- 작업 디렉터리 `.env`의 `SERVER_PORT=59992`는 포트로 쓰이지 않았고 Tomcat은 `60606`이었다. 약관 확인에는 쓰지 않았다. 이 PC의 프로세스·사용자·시스템 환경에는 `SERVER_PORT`가 없었다. 푸시와 머지는 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `feature/12-localRunFlyway`. `.env.example` 로컬 `DB_URL`에 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 붙였다. README Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 실제 URL은 워크플로 Secret에 둔다. 공통 springdoc 경로와 `persist-authorization`을 YAML로 명시했다. Prod Swagger 비활성화는 유지했다.
+- Dev Eureka 등록·조회, `http://eureka:8761/eureka/`, IP 우선, 인스턴스 id는 이미 요청과 같아 수정하지 않았다. 서비스 이름은 `user-service`다. `JWT_ACCESS_TOKEN_TTL` 로컬 예시는 `PT30M`이다. 1시간 확정 근거는 없었다.
+- 개인 `.env`와 기존 앱은 유지했다. DB 접속값만 넣은 별도 실행은 Tomcat `51963`에서 Swagger 200, `/v3/api-docs` 200, `persistAuthorization` true, 약관 200과 4건이다. 브라우저 토큰 유지는 확인하지 않았다. 로그인 200과 본인 조회 200은 이전 검증이다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `feature/12-localRunFlyway`. `application-local.yml`과 `application-dev.yml`의 기본 JDBC URL에 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 붙였다. 외부 `SPRING_DATASOURCE_URL` 또는 `DB_URL`이 있으면 그 전체 URL이 우선한다. Dev·Prod Secret에는 같은 옵션을 포함한 전체 URL을 넣는다고 README에 적었다. `prod` 기본 URL은 없다.
+- `.env.example`과 README의 `JWT_ACCESS_TOKEN_TTL` 로컬 예시를 `PT1H`로 바꿨다. 예제 만료 3600000ms와 같다. RS256 구현은 유지했다. Dev·Prod도 1시간이면 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다.
+- server, springdoc, Dev Eureka는 유지했다. 개인 `.env`, GitHub Secret, `gradle.yml`은 수정하지 않았다. 앱은 다시 실행하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13. 공통 `server.port: 0`은 유지했다. `application-prod.yml`만 `8080`이다. 활성 Deploy-Prod는 `SERVER_PORT`를 넘기지 않고 Prod Eureka 기본은 꺼짐이다. `gradle.yml`과 운영 배포는 바꾸지 않았다.
+- 옛 로컬 스키마용 `docs/sql/email-verification-limit.sql`을 추가했다. `CREATE TABLE IF NOT EXISTS`만 있고 회원·약관 INSERT는 없다.
+- 격리 컨테이너 `127.0.0.1:13316`의 `member_patch`에 회원 2행, 약관 2행을 넣은 뒤 보완 SQL을 두 번 적용했다. 테이블은 `email_verification_limit`만 늘었고 행 수는 그대로다. 같은 이름인데 컬럼이 `id`뿐인 테이블은 바뀌지 않았다. 확인 후 컨테이너는 지웠다. 공유 DB는 실행하지 않았다.
+- 프로필 기동: `prod`는 Tomcat 초기 포트 `8080`이었고, 이미 쓰이던 `8080` 때문에 뜨지 못했다. `local`은 초기 포트 `0`, 실제 포트 `53131`이었다. `dev`는 초기 포트 `0`까지 보고 JPA 초기화에서 끝났다. 운영 서버는 기동하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13. 공통 포트 `0`은 유지했다. `application-prod.yml`은 Eureka 등록·조회를 켜고 `http://eureka:8761/eureka/`와 IP 우선을 적었다. Deploy-Prod는 같은 값을 주입하고, Gateway `127.0.0.1:8000`의 `GET /api/v1/terms` 또는 `GET /user-service/api/v1/terms`가 200일 때만 성공한다. 운영 배포는 실행하지 않았다.
+- `docs/sql/member-init.sql`에서 프로시저 생성 전 `DROP PROCEDURE`를 뺐다. `CALL` 뒤의 `DROP`은 남겼다. 옛 로컬 스키마용 `email-verification-limit.sql`과 초기화 권한 안내는 유지했다.
+- 격리 MySQL 8.0 `127.0.0.1:13327`의 빈 `member_init_check`에 `CREATE`, `CREATE ROUTINE`, `INSERT`만 있는 계정으로 초기 SQL을 한 번 적용했다. `automatic_sp_privileges`는 1이었다. 테이블 6개와 약관 4건이 생겼고 프로시저는 남지 않았다. 확인 후 컨테이너는 지웠다. 공유 DB는 실행하지 않았다.
+- 첫 배포 전에 운영 `user` 스키마의 매핑 테이블 확인은 그대로다. Gateway 호출과 운영 기동은 하지 않았다.
