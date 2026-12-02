@@ -359,3 +359,7 @@
 - README와 `.env.example`은 최종 프로필과 같다. `local`은 `dev`를 켜지 않고 datasource는 `application-local.yml`이다. Eureka 기본값은 꺼짐이고, `JWT_ISSUER`는 `http://user-service.local`이며 포트 기본값은 `0`이다. `.env.example`은 고치지 않았다.
 - `./gradlew test` 62건 통과, 실패 0, 건너뜀 0이다. `.env`는 Git 추적과 diff에 없고, diff에 비밀값은 없다. 63641 앱은 유지했다. 푸시와 머지는 하지 않았다.
 - `gradle.yml`은 수정하지 않았다. develop 대비로 주석인 Deploy-Dev에 MAIL·JWT Secret 이름과 빈 값 검사, Gmail SMTP 고정값을 넣었다. 활성 Deploy-Prod는 같은 항목의 `*_PROD` Secret을 컨테이너에 넣고, 없으면 job이 실패한다. 비밀값 원문은 diff에 없다. Deploy-Dev는 주석이라 공유 Dev는 배포되지 않는다. Prod Secret 존재와 배포 활성화는 팀 검토다. 가입 201, 팀원 PC 재현, 실제 Dev 배포는 이번 확인에 넣지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13. README에 기존 MySQL, `member-init.sql` 한 번, `.env.example` 복사, Windows·macOS `bootRun`, 기동 로그 포트의 Swagger, 약관 → 가입 → 별도 로그인 → 본인 조회 순서를 적었다. 기록은 기존 계정 로그인 200·Bearer·본인 조회 200과 `./gradlew test` 62건이다. 신규 가입 201, 팀원 PC, Dev는 미검증이다. `gradle.yml` 차이는 배포 담당자 확인으로 적고 파일은 바꾸지 않았다. 앱과 테스트는 다시 실행하지 않았다.

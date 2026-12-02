@@ -6,7 +6,7 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 
 로컬 확인은 두 절차로 나눈다. 설정값과 기대 응답은 [회원 앱만 켜서 테스트](#회원-앱만-켜서-테스트)와 [Eureka 등록까지 테스트](#eureka-등록까지-테스트)에 있다.
 
-- 회원 앱만: `.env`에 DB, SMTP, JWT를 함께 넣고 IDE Run 또는 `bootRun`을 한 번 실행한다. Eureka는 꺼져 있다.
+- 회원 앱만: 저장소 루트 `.env`와 IDE Run 또는 `bootRun` 한 번이다. 약관 조회는 DB, 신규 가입은 SMTP, 로그인은 JWT가 더 필요하다. `local`은 `dev`를 함께 읽지 않고 Eureka는 기본 꺼짐이다.
 - Eureka까지: 같은 앱을 유지한 채 `EUREKA_CLIENT_ENABLED=true`로 다시 실행하고, 로컬 Eureka `http://localhost:8761/eureka/`에 등록된 주소로 약관을 본다. 이 단계에서는 메일과 가입을 반복하지 않는다.
 
 로컬 실행은 기존 MySQL에 빈 회원 DB를 한 번 만든 뒤, IDE 또는 저장소 루트의 Gradle `bootRun`으로 `local` 프로필을 실행한다. Mac과 Windows 모두 같다. 준비물, 입력 위치, Swagger와 Workbench 확인은 아래 실행 방법에 있다. 커스텀 시작 스크립트와 별도 Docker MySQL은 일반 실행 절차가 아니다.
@@ -128,7 +128,21 @@ mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source
 
 ### 3. 한 번의 로컬 설정
 
-`.env.example`을 저장소 루트의 `.env`로 복사하고 DB, SMTP, JWT를 같은 파일에 채운다. `.env`는 Git에 올리지 않는다. `local` 프로필이 이 파일을 읽는다. 셸이나 IDE 환경변수가 있으면 그 값이 파일보다 우선한다.
+`.env.example`을 저장소 루트의 `.env`로 복사한다. `.env`는 Git에 올리지 않는다. `local` 프로필이 이 파일을 읽는다. 셸이나 IDE 환경변수가 있으면 그 값이 파일보다 우선한다.
+
+macOS 터미널:
+
+```bash
+cp .env.example .env
+```
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+약관 조회만 할 때는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 초기 SQL을 적용한 스키마에 맞춘다. 신규 가입을 같은 실행에서 보려면 SMTP를 추가한다. 로그인과 본인 조회를 보려면 JWT를 추가한다. 세 묶음을 한 파일에 같이 두어도 된다. `local`은 `dev`를 함께 읽지 않는다. `EUREKA_CLIENT_ENABLED`는 `false`로 둔다.
 
 ```text
 DB_URL=jdbc:mysql://localhost:3306/member
@@ -172,18 +186,28 @@ Eureka는 끈 상태다. `EUREKA_CLIENT_ENABLED=false`이거나 그 변수를 �
 2. 실제 포트는 로그의 `Tomcat started on port` 뒤 숫자다. `SERVER_PORT`를 넣었다면 그 숫자와 같다.
 3. Swagger는 `http://127.0.0.1:<그 포트>/swagger-ui.html` 이다. `8080`으로 가정하지 않는다.
 
-같은 프로세스에서 아래를 확인한다.
+필요한 설정은 호출마다 다르다. `local`은 `dev` 프로필을 함께 읽지 않는다. Eureka 기본값은 꺼짐이다.
 
-| 호출 | 기대 |
+| 확인 | 필요한 설정 |
 |---|---|
-| `GET /api/v1/terms` | `200`, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING) |
-| `POST /api/v1/email/verifications` 발송 | `201`. 인증번호는 수신 메일함에서 확인 |
-| `POST /api/v1/email/verifications` 확인 | `200`과 `verificationToken` |
-| `POST /api/v1/auth/signup` | `201`. 토큰은 없다 |
-| `POST /api/v1/auth/login` | `200`. `Authorization: Bearer` 발급. 본문에 토큰은 없다 |
-| `GET /api/v1/users/{userId}` | 로그인 본문의 `userId`와 그 Bearer로 `200` |
+| 약관 조회 | DB. 빈 스키마에 `docs/sql/member-init.sql`을 최초 한 번 적용하고 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` |
+| 신규 가입 | 위 DB에 SMTP를 추가. `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS=true` |
+| 로그인과 본인 조회 | 위 설정에 JWT를 추가. `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL` |
 
-가입 순서는 [Swagger 가입 가이드](docs/email-signup-api-examples.md)다. 세 요청의 `email`은 메일을 받을 같은 주소다. 키, 앱 비밀번호, 인증번호, 토큰 원문은 로그와 이 문서에 남기지 않는다.
+요청 순서는 약관 `200`과 4건, 신규 가입의 이메일 인증과 가입 `201`, 그와 별도인 로그인 `200`과 Bearer, 같은 토큰의 본인 조회 `200`이다. 가입 응답에는 토큰이 없다. 키, 앱 비밀번호, 인증번호, 토큰 원문은 로그와 이 문서에 남기지 않는다.
+
+4. `GET /api/v1/terms`. 기대는 `200`이고 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING)이다.
+5. 신규 가입은 [Swagger 가입 가이드](docs/email-signup-api-examples.md)의 발송 → 확인 → 최종 가입이다. 세 요청의 `email`은 메일을 받을 같은 주소다. 발송 `201`, 확인 `200`의 `verificationToken`, `POST /api/v1/auth/signup` `201`.
+6. 가입 요청과 별도로 `POST /api/v1/auth/login`을 호출한다. 기대는 `200`이다. 응답 헤더 `Authorization`은 `Bearer`로 시작하고, 본문에는 토큰이 없다.
+7. Swagger Authorize에는 `Bearer`를 뺀 토큰 문자열만 넣는다. 로그인 본문의 `userId`로 `GET /api/v1/users/{userId}`를 호출한다. 기대는 `200`이다.
+
+### 검증 기록
+
+| 구분 | 결과 |
+|---|---|
+| 확인함 | 기존 가입 계정으로 로그인 `200`, `Authorization: Bearer` 발급, 같은 토큰으로 본인 조회 `200`. `./gradlew test` 62건 통과, 실패 0, 건너뜀 0 |
+| 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포 |
+| 배포 담당자 | 이 PR에 이미 포함된 `.github/workflows/gradle.yml` 차이. 주석인 Deploy-Dev와 활성 Deploy-Prod의 MAIL·JWT 전달이다. 이 문서 작업에서 워크플로는 바꾸지 않았다 |
 
 ### 5. Eureka 등록까지 테스트
 
