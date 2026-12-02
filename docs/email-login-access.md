@@ -6,7 +6,7 @@
 
 ## 로컬 Swagger
 
-일반 실행은 README의 Gradle `bootRun`이다. 빈 회원 스키마에 `docs/sql/member-init.sql`을 한 번 적용하고, `local` 프로필과 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`로 저장소 루트에서 실행한다. 로그의 `Tomcat started on port` 포트로 Swagger `http://127.0.0.1:<port>/swagger-ui.html`을 연다. 약관 조회와 Swagger 확인에는 Gmail과 JWT가 필요 없다. 로그인 확인을 할 때만 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`을 그 실행의 프로세스에 넣는다. 키와 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다.
+일반 실행은 README의 IDE Run 또는 Gradle `bootRun`이다. 테이블이 있는 스키마에는 `docs/sql/member-init.sql`을 다시 적용하지 않는다. DB, SMTP, JWT는 그 한 번의 실행에 함께 둔다. `JWT_ISSUER`는 기동 포트와 무관하다. Swagger 주소는 로그의 `Tomcat started on port` 포트다. 키와 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다.
 
 1. 테스트 계정이 없으면 README 순서대로 가입 `201`을 만들고, 있으면 그 계정을 쓴다. 가입 `201`은 계정 생성이다.
 2. `POST /api/v1/auth/login`에서 `200`을 확인한다.

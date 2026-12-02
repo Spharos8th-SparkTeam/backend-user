@@ -6,9 +6,23 @@ spring:
     group:
       local:
         - dev
+  cloud:
+    service-registry:
+      auto-registration:
+        fail-fast: false
 
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${SERVER_PORT:0}
+
+# 기본은 등록하지 않는다. dev 프로필이 켜고, local 프로필이 다시 끈다.
+# server.port 가 0이면 기본 인스턴스 id가 포트 0으로 남는다. id에는 포트를 넣지 않는다.
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+  instance:
+    instance-id: ${spring.application.name}:${random.value}
 
 # 팀 합의 전 로컬 검증용 임시값. SIGNUP에만 적용한다.
 user:

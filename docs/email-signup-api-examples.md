@@ -22,7 +22,7 @@ SIGNUP만 발송·확인 횟수를 제한한다. 아래 수는 팀 합의 전 �
 
 ## Swagger에서 가입하는 순서
 
-[README의 로컬 실행](../README.md#실행-방법)대로 빈 회원 스키마에 `docs/sql/member-init.sql`을 한 번 적용하고 `local` 프로필로 앱을 띄운다. Swagger 주소는 앱 로그의 포트다. 기본 포트면 `http://127.0.0.1:8080/swagger-ui.html`이다. 인증 메일은 Gmail SMTP `smtp.gmail.com:587`로 발송 요청에 입력한 주소의 실제 이메일함에 도착한다. 발신 주소와 앱 비밀번호는 IDE 실행 설정 또는 셸 환경변수에만 두고, 이 문서와 Swagger 예시에 적지 않는다.
+[README의 회원 앱만 켜서 테스트](../README.md#회원-앱만-켜서-테스트)대로 이미 초기 SQL이 적용된 스키마에 `local` 프로필로 앱을 한 번 띄운다. Swagger 주소는 앱 로그 `Tomcat started on port`의 포트다. `http://127.0.0.1:<port>/swagger-ui.html` 이다. 인증 메일은 Gmail SMTP `smtp.gmail.com:587`로 발송 요청에 입력한 주소의 실제 이메일함에 도착한다. 발신 주소와 앱 비밀번호는 IDE 실행 설정 또는 셸 환경변수에만 두고, 이 문서와 Swagger 예시에 적지 않는다.
 
 요청 순서는 `1. 인증번호 발송`, `2. 인증번호 확인`, `3. 최종 가입`이다. 이메일 인증의 기본 예시는 `1. 인증번호 발송`이다. 두 예시 모두 `email`은 `user@example.com`, `purpose`는 `SIGNUP`이다. `user@example.com`은 예시 값이다. 발송·확인·최종 가입 세 요청의 `email`을 모두 인증 메일을 받을 동일한 주소로 바꾼다.
 

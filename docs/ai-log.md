@@ -330,3 +330,18 @@
 - 캠프 PC의 기존 `user-signup-mysql` `127.0.0.1:13306`에 빈 스키마 `member_boot_check`만 만들고 `docs/sql/member-init.sql`을 한 번 적용했다. 테이블 6개와 약관 4건이다. `member` 11, `member_query` 1, `member_run_check` 7, `member_run_prod` 7은 그대로다. 공유 Dev·Prod는 적용하지 않았다.
 - 인계 커밋 bootRun은 포트 8080에서 `GET /api/v1/terms` 200, 약관 4건, Swagger 200이었다.
 - develop 병합 뒤 같은 스키마로 다시 bootRun했다. 포트 8081, `GET /api/v1/terms` 200, SERVICE·PRIVACY·PAYMENT·MARKETING, Swagger 200. Gmail 실발송, 로그인 Bearer, 전체 테스트, 배포는 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `72da45b`. 8080은 인계 `48d0d80`, 8081은 최종 코드다. 둘 다 `127.0.0.1:13306`의 `member_boot_check`를 본다. 기존 프로세스는 종료하지 않았다.
+- 로컬 Run 설정에만 재사용 RS256 키와 `JWT_ISSUER=http://user-service.local`, `JWT_AUDIENCE=respark`, `JWT_ACCESS_TOKEN_TTL=PT30M`을 넣었다. 키와 DB 비밀번호는 커밋하지 않았다.
+- 같은 스키마로 일반 `bootRun`을 포트 8082에 띄웠다. `GET /api/v1/terms` 200, 약관 4건, Swagger 200. 회원 0건이라 로그인 200과 본인 조회는 실행하지 않았다. 앱 로그에 키는 없다.
+- README 상단에 DB만 확인과 실제 로그인 경로를 나눴다. 전체 테스트, 배포, PR 갱신은 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #12, PR #13, `feature/12-localRunFlyway`. 다른 worktree와 `feature/6-emailLogIn` 미커밋은 그대로 뒀다. 기본 포트는 `0`이고 `SERVER_PORT`로 고정할 수 있다. `local`은 `dev`를 읽지만 Eureka 기본값은 꺼짐이다. `EUREKA_CLIENT_ENABLED=true`와 `http://localhost:8761/eureka/`일 때만 로컬 등록한다. Spring Cloud `2025.1.5`의 Eureka Client를 Boot `4.0.10`에 맞췄다. `JWT_ISSUER`는 `http://user-service.local`로 포트와 분리했다.
+- 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 재사용했다. 테이블 6, 회원 0, 약관 4다. SQL은 다시 적용하지 않았다. `member` 11, `member_run_check` 7, `member_run_prod` 7은 그대로다.
+- Eureka를 끈 `bootRun`은 Tomcat `57614`였다. `GET /api/v1/terms` 200, SERVICE·PRIVACY·PAYMENT·MARKETING, Swagger 200. `8761` 등록 목록에 `USER-SERVICE`는 없었다.
+- 로컬 Eureka를 켠 재실행은 Tomcat `63574`였다. `USER-SERVICE`는 `UP`이고 등록 포트 `63574`, 주소 `http://localhost:63574/`다. 그 주소의 약관은 200이다. 인스턴스 id에는 포트를 넣지 않는다. 키와 토큰은 기록하지 않았다.
+- 가입 201, 로그인 200 Bearer, 본인 조회 200은 Gmail 앱 비밀번호와 인증번호가 없어 아직이다. `./gradlew test`는 62건 중 9건이 `localhost:3306` 연결 거부로 실패했다. `standalone` 테스트는 통과했다. 배포와 `gradle.yml`은 수정하지 않았다.

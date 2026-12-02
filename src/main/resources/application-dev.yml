@@ -12,3 +12,14 @@ spring:
       hibernate:
         type:
           preferred_uuid_jdbc_type: CHAR
+
+# 배포 Dev는 주입된 Eureka 주소를 쓴다. local 프로필이 이 값을 덮어 기본 로컬 실행은 등록하지 않는다.
+eureka:
+  client:
+    enabled: true
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://eureka:8761/eureka/}
+  instance:
+    prefer-ip-address: ${EUREKA_INSTANCE_PREFER_IP_ADDRESS:true}

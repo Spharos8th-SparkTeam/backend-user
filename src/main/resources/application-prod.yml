@@ -18,3 +18,14 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+# Prod Eureka 주소는 배포 환경이 주입한다. 워크플로에 등록 변수가 확정되기 전에는 켜지 않는다.
+eureka:
+  client:
+    enabled: ${EUREKA_CLIENT_ENABLED:false}
+    register-with-eureka: ${EUREKA_CLIENT_ENABLED:false}
+    fetch-registry: ${EUREKA_CLIENT_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://eureka:8761/eureka/}
+  instance:
+    prefer-ip-address: ${EUREKA_INSTANCE_PREFER_IP_ADDRESS:true}
