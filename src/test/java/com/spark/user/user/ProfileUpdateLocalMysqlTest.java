@@ -1,5 +1,6 @@
 package com.spark.user.user;
 
+import com.spark.user.auth.LoginJwtTestSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
@@ -25,6 +28,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+")
 @Tag("local-mysql")
 class ProfileUpdateLocalMysqlTest {
+
+    @DynamicPropertySource
+    static void jwtProperties(DynamicPropertyRegistry registry) {
+        LoginJwtTestSupport.registerConnected(registry);
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -54,6 +62,7 @@ class ProfileUpdateLocalMysqlTest {
         memberUuid = insertMember("ko", "seednick01", null);
 
         mockMvc.perform(patch("/api/v1/users/" + memberUuid)
+                        .header("Authorization", LoginJwtTestSupport.bearer(memberUuid))
                         .contentType("application/json")
                         .content("""
                                 {
@@ -80,7 +89,8 @@ class ProfileUpdateLocalMysqlTest {
                 "SELECT preferred_language FROM member WHERE member_uuid = ?", String.class, memberUuid.toString()))
                 .isEqualTo("en");
 
-        mockMvc.perform(get("/api/v1/users/" + memberUuid))
+        mockMvc.perform(get("/api/v1/users/" + memberUuid)
+                        .header("Authorization", LoginJwtTestSupport.bearer(memberUuid)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nickname").value("respark_new"))
                 .andExpect(jsonPath("$.profileImageKey").value("profiles/example.png"))
@@ -93,6 +103,7 @@ class ProfileUpdateLocalMysqlTest {
         memberUuid = insertMember("ja", "keepnick01", "profiles/keep.png");
 
         mockMvc.perform(patch("/api/v1/users/" + memberUuid)
+                        .header("Authorization", LoginJwtTestSupport.bearer(memberUuid))
                         .contentType("application/json")
                         .content("""
                                 {
@@ -118,6 +129,7 @@ class ProfileUpdateLocalMysqlTest {
         otherUuid = insertMember("ko", "takenNick1", null);
 
         mockMvc.perform(patch("/api/v1/users/" + memberUuid)
+                        .header("Authorization", LoginJwtTestSupport.bearer(memberUuid))
                         .contentType("application/json")
                         .content("""
                                 {
@@ -130,6 +142,44 @@ class ProfileUpdateLocalMysqlTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT nickname FROM member WHERE member_uuid = ?", String.class, memberUuid.toString()))
                 .isEqualTo("ownerNick1");
+    }
+
+    @Test
+    void rejectedPatchLeavesStoredProfile() throws Exception {
+        memberUuid = insertMember("ko", "stayNick1", "profiles/stay.png");
+        otherUuid = insertMember("en", "otherNick1", null);
+
+        mockMvc.perform(patch("/api/v1/users/" + memberUuid)
+                        .contentType("application/json")
+                        .content("""
+                                {"nickname":"changed"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4103));
+        mockMvc.perform(get("/api/v1/users/" + memberUuid))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/v1/users/" + memberUuid)
+                        .header("Authorization", LoginJwtTestSupport.bearer(otherUuid))
+                        .contentType("application/json")
+                        .content("""
+                                {"nickname":"changed","preferredLanguage":"ja"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4300));
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT nickname FROM member WHERE member_uuid = ?", String.class, memberUuid.toString()))
+                .isEqualTo("stayNick1");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT preferred_language FROM member WHERE member_uuid = ?",
+                String.class,
+                memberUuid.toString()))
+                .isEqualTo("ko");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT profile_image_key FROM member WHERE member_uuid = ?",
+                String.class,
+                memberUuid.toString()))
+                .isEqualTo("profiles/stay.png");
     }
 
     private UUID insertMember(String language, String nickname, String profileImageKey) {

@@ -1,5 +1,6 @@
 package com.spark.user.user.service;
 
+import com.spark.user.auth.CurrentMember;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
 import com.spark.user.member.entity.Member;
@@ -16,19 +17,23 @@ import java.util.UUID;
 @Service
 public class UserService {
 
+    private final CurrentMember currentMember;
     private final ObjectProvider<MemberRepository> memberRepository;
 
-    public UserService(ObjectProvider<MemberRepository> memberRepository) {
+    public UserService(CurrentMember currentMember, ObjectProvider<MemberRepository> memberRepository) {
+        this.currentMember = currentMember;
         this.memberRepository = memberRepository;
     }
 
     @Transactional(readOnly = true)
     public UserResponseDto getUser(UUID userId) {
+        currentMember.requireOwnUser(userId);
         return toResponse(requireMember(userId));
     }
 
     @Transactional
     public UserResponseDto updateUser(UUID userId, UserUpdateRequestDto request) {
+        currentMember.requireOwnUser(userId);
         Member member = requireMember(userId);
         member.updateProfile(
                 normalizeNickname(request.getNickname()),
@@ -42,8 +47,9 @@ public class UserService {
         return toResponse(member);
     }
 
-    // TODO: 회원 탈퇴 구현
+    // 탈퇴 저장은 아직 없다. 호출 전에 본인만 통과시킨다.
     public void deleteUser(UUID userId) {
+        currentMember.requireOwnUser(userId);
     }
 
     private Member requireMember(UUID userId) {

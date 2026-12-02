@@ -148,6 +148,68 @@
 
 ## 2026-11-29
 
+
+- 이슈 [#6](https://github.com/Spharos8th-SparkTeam/backend-user/issues/6), 브랜치 `feature/6-emailLogIn`. PR #5는 아직 OPEN이라 `develop`이 아니라 `feature/4-emailSignUp`의 `2a043d6` 위에 만들었다. 로그인 변경은 #5에 넣지 않았다.
+- 가입은 `MemberCredential.create`와 `OneWayHasher.hash`로 `password_hash`를 저장한다. 로그인은 `MemberRepository.findByEmail`과 자격 증명 조회로 그 해시를 `OneWayHasher.matches`에 넘긴다.
+- 없는 회원, 틀린 비밀번호, 자격 증명 행이 없는 회원은 `401`/`4100`이다. 자격 증명이 없어도 해시 비교는 한 번 호출한다. `member_social_account`는 보지 않는다. 비밀번호가 맞은 뒤 `SUSPENDED`는 `401`/`4101`, `WITHDRAWN`는 `401`/`4102`다. 정지 회원도 비밀번호가 틀리면 `4100`이다. `suspended_until`이 과거여도 `status`가 `SUSPENDED`이면 거절한다. 403 코드 대역이 없어 401 범위를 썼다.
+- 기존 `POST /api/v1/auth/login`은 비밀번호를 보지 않고 임의 `userId`, 요청 이메일, `ACTIVE`로 200을 반환했다. 지금은 `authenticateEmailLogin`이 끝난 직후가 토큰 발급 연결 지점이다. 그 자리에서 `UserResponseDto`를 만들지 않고 `IllegalStateException`을 던진다. 서명, 쿠키, Bearer, 갱신, 로그아웃은 정하지 않았다. 이 예외를 로그인 계약으로 두지 않는다.
+- 변경 파일: `AuthService`, `AuthController`, `ErrorCode`, `Member`, `MemberRepository`, `AuthServiceLoginTest`, `EmailLoginLocalMysqlTest`, `README.md`, `docs/ai-log.md`.
+- `./gradlew test` 28건 통과. DB를 쓰지 않는다. `./gradlew localMysqlTest --tests com.spark.user.auth.EmailLoginLocalMysqlTest` 5건은 로컬 `member-mysql`에서 통과했다. 가입으로 저장한 해시, 틀린 비밀번호, 없는 회원, 정지·탈퇴, 자격 증명 없음, 성공 프로필을 반환하지 않음을 확인했다. 테스트 행은 지웠다. 커밋·푸시·PR은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #6, 브랜치 `feature/6-emailLogIn`. 비밀번호·회원 상태 검증은 그대로 두고, 발급기가 있을 때만 그 다음에 회원 UUID 토큰을 만든다. 응답 본문은 기존 `UserResponseDto`이고 토큰은 넣지 않는다. 발급기나 전달이 없으면 성공 프로필을 반환하지 않는다.
+- 서명 알고리즘, 쿠키, Bearer는 팀 합의가 없다. 테스트에서만 HMAC으로 발급·검증하고, 그 키와 전달 헤더는 `application-dev.yml`, `application-prod.yml`, `.env.example`, 공유 CSV에 넣지 않았다. 재발급과 로그아웃은 건드리지 않았다.
+- `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로가 같을 때만 저장 프로필을 반환한다. 토큰 없음 `401`/`4103`, 만료 `401`/`4104`, 서명 불일치 `401`/`4105`다. 다른 회원은 `403`이다. 403 코드 대역이 없어 임시 `4300`을 썼다. 404 대역도 없어 원장이 없으면 번호 없는 서버 오류다.
+- 변경 파일: `AuthService`, `AuthController`, `IssuedLogin`, `LoginAccessToken`, `CurrentMember`, `UserService`, `UserController`, `ErrorCode`, 로그인·본인 조회 테스트와 테스트 전용 토큰 설정, `README.md`, `docs/ai-log.md`.
+- 작업 전 `./gradlew test` 28건 통과. 작업 후 `./gradlew test` 38건 통과. DB를 쓰지 않는다. 없는 회원, 틀린 비밀번호, 정지·탈퇴, 자격 증명 없음 테스트는 유지했다. 로컬 MySQL과 `DB_PASSWORD`가 없어 `localMysqlTest` 7건은 건너뛰었다. 저장된 해시로 로그인하는 테스트는 실행하지 못했다. 커밋·푸시·PR은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #6, 브랜치 `feature/6-emailLogIn`. 기존 미커밋 로그인 변경은 유지했다. 가입 worktree와 Draft PR #5는 수정하지 않았다. 새 이슈와 브랜치는 만들지 않았다.
+- 팀 저장소에 확정 JWT 설정이 없어 로컬 검증은 RS256이다. `authenticateEmailLogin`이 통과한 뒤에만 JWT를 발급하고 `sub`는 회원 UUID다. 서명 키, 발급자, 대상, 유효 시간은 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. 개인키는 회원 서비스 발급에만 쓰고, 검증은 공개키로 한다. 실제 앱은 Spring Security가 서명, 만료, 발급자, 대상을 검증한다. 토큰 원문과 키는 로그에 남기지 않는다.
+- 쿠키와 응답 헤더 전달은 미정이라 발급과 전달을 나눴다. 전달 헤더 이름은 Dev/Prod 기본값, `.env.example`, 공유 CSV에 넣지 않았다. 로컬 테스트만 임시 헤더로 토큰을 읽어 `Authorization: Bearer`로 본인 조회를 검증한다. 발급 설정이나 전달 설정이 없으면 로그인 성공 프로필을 반환하지 않는다.
+- `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`은 토큰 없이 열린다. 주소, 계좌, 관리자, 비밀번호 변경, 소셜, 회원 수정·탈퇴는 이번 설정에서 막지 않았다. `GET /api/v1/users/{userId}`만 토큰을 요구한다.
+- 가입 성공 직후 같은 `issue`와 `deliver`를 재사용할 위치는 `AuthService.signup` 반환 직전이다. 자동 로그인, 로그아웃, 재발급은 연결하지 않았다. DB에 없는 본인 UUID의 응답 번호는 정하지 않아 번호 없는 서버 오류로 두었다.
+- 변경 파일: `Rs256LoginAccessToken`, `RsaPem`, `LoginJwtConfig`, `LoginJwtConditions`, `LoginSecurityConfig`, `LoginAuthenticationEntryPoint`, `CurrentMember`, `LoginAccessToken`, `AuthService`, `AuthController`, `UserController`, 로그인 접근 테스트, `README.md`, `.env.example`, `docs/email-login-access.md`, `docs/ai-log.md`. 테스트용 HMAC 필터는 삭제했다.
+- `./gradlew test` 39건 통과, 실패 0, 건너뜀 0. DB와 공유 Secret을 쓰지 않는다. 정상 로그인 후 Bearer 본인 조회 200, 토큰 없음 `401`/`4103`, 만료 `401`/`4104`, 잘못된 서명 `401`/`4105`, 타인 조회 `403`을 확인했다. 전달 설정이 없으면 성공 프로필을 반환하지 않는다. 약관·가입 경로는 토큰 없이 통과한다.
+- `./gradlew localMysqlTest` 31건 통과, 실패 0, 건너뜀 0. 로컬 `member-mysql`만 사용했다. 저장된 해시로 로그인 200 뒤 Bearer 본인 조회 200, 만료·서명 오류 401, 타인 403, 틀린 비밀번호·정지·탈퇴는 토큰 없이 401이다. 테스트 행은 지웠다. 회원·챌린지·한도 행은 0건이다.
+- 미검증: Dev·Prod JWT 키 실주입, Gateway 실제 연동, 쿠키 전달, 로그아웃, 재발급, 가입 후 자동 로그인. 커밋·푸시·PR은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #6, 브랜치 `feature/6-emailLogIn`. 미커밋 RS256 발급·검증은 유지했다. 가입 worktree와 PR #5는 수정하지 않았다. 공유 명세에 토큰 전달 방식이 없어, 이 브랜치의 1차 연동은 로그인 200의 `Authorization: Bearer <accessToken>`이다. 응답 본문은 기존 프로필이다. 테스트 전용 헤더 `X-Test-Access-Token`은 뺐다.
+- 프론트는 그 헤더 값 전체를 다음 요청의 `Authorization`에 그대로 보낸다. 다른 출처에서 응답 헤더를 읽으려면 Gateway가 `Access-Control-Expose-Headers: Authorization`을 붙여야 한다. 이 서비스는 CORS 헤더를 만들지 않는다. 계약은 `docs/email-login-access.md`다.
+- 가입 저장이 끝난 뒤 자동 로그인을 붙일 위치는 `AuthService.signup`의 `issue`와 `AuthController.signup`의 `deliver`다. 새로고침 복원, 갱신, 로그아웃, 자동 로그인은 연결하지 않았다.
+- `./gradlew test` 39건 통과, 실패 0, 건너뜀 0. DB와 공유 Secret을 쓰지 않는다. 로그인 200의 `Authorization` 값으로 본인 조회 200, 없음 `401`/`4103`, 만료 `401`/`4104`, 잘못된 서명 `401`/`4105`, 타인 `403`을 확인했다.
+- `./gradlew localMysqlTest` 31건 통과, 실패 0, 건너뜀 0. 로컬 `member-mysql`만 사용했다. 저장 해시로 로그인 200 뒤 같은 헤더로 본인 조회 200이다. 틀린 비밀번호·정지·탈퇴는 토큰 없이 401이다. 이번 테스트 행은 지웠다.
+- 실제 HTTP는 포트 8096의 로컬 앱이다. 가입 worktree의 8080·8081은 건드리지 않았다. 로컬 Mailpit로 가입한 테스트 계정으로 로그인 200, 그 `Authorization`으로 본인 조회 200을 확인했다. 없음 4103, 만료 4104, 잘못된 서명 4105, 타인 403이다. 틀린 비밀번호 4100, 정지 4101, 탈퇴 4102에는 `Authorization`이 없다. 약관 200, 인증·가입·로그인 빈 본문은 400이라 보안 설정에 막히지 않았다. 앱 로그에 키·토큰·인증번호는 없다. 테스트 계정 행은 지웠다. 기존 회원 3건은 그대로다.
+- 아직 공개인 API는 오늘 완료로 보지 않는다. 토큰 없이 `PATCH /api/v1/users/{userId}` 200, `DELETE` 204, 주소·계좌·관리자 조회 200, 로그아웃 204, 비밀번호 변경·재설정·소셜 로그인 빈 본문 400이다.
+- 미검증: Dev·Prod 키 실주입, Gateway CORS와 검증 실연동, 갱신, 로그아웃, 가입 후 자동 로그인. 커밋·푸시·PR은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #6, 브랜치 `feature/6-emailLogIn`. 기존 RS256 발급과 `Authorization: Bearer` 전달은 유지했다. 가입 PR #5와 다른 저장소는 수정하지 않았다. 로그아웃, 갱신, 가입 후 자동 로그인은 이번 접근 제어에 넣지 않았다.
+- 토큰 없이 열리는 경로는 `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`이다. `/api/v1/auth/**` 전체는 열지 않는다. 회원 수정·탈퇴, 배송지, 정산 계좌는 인증과 본인 UUID가 필요하다. 관리자 조회는 권한 계약이 없어 열지 않고, 토큰의 역할 값은 보지 않는다. 403 대역이 없어 관리자 거절은 임시 `4301`이다. 공유 명세에는 넣지 않았다.
+- 수정·탈퇴·배송지·정산 계좌·소셜·비밀번호 변경·재설정은 아직 저장하지 않는다. 인증과 소유 확인을 통과하면 기존 뼈대 응답이다. 비밀번호 재설정은 증표가 생기기 전에는 공개하지 않는다. 로그인 토큰이 있어도 비밀번호는 바꾸지 않는다.
+- `./gradlew test` 41건 통과, 실패 0, 건너뜀 0. DB와 공유 Secret을 쓰지 않는다. `./gradlew localMysqlTest` 32건 통과, 실패 0, 건너뜀 0. 로컬 `member-mysql`만 사용했다.
+- 실제 HTTP는 포트 8096이다. 가입 worktree의 8080·8081은 그대로다. 약관 200, 인증·가입·로그인 빈 본문 400, 가입 201, 로그인 200의 `Authorization`으로 본인 조회 200이다. 토큰 없이 수정·탈퇴·주소·계좌·관리자·비밀번호 변경·재설정·소셜 로그인은 `401`/`4103`이다. 타인 수정·주소·계좌는 `403`/`4300`, 일반 회원 관리자 조회는 `403`/`4301`이다. 본인 수정 200 뒤 저장 닉네임은 그대로고, 본인 탈퇴 204 뒤 상태는 `ACTIVE`다. 재설정 비밀번호로는 로그인 `401`/`4100`이고 기존 비밀번호 로그인은 200이다. 로그아웃은 이번 범위 밖이라 토큰 없이 204다. 앱 로그에 키·토큰·비밀번호는 없다. 이번 테스트 행은 지웠다. 회원 3건, 챌린지 6건, 한도 4건은 시작과 같다.
+- 미검증: Dev·Prod 키 실주입, Gateway CORS와 검증 실연동, 갱신, 로그아웃 구현, 가입 후 자동 로그인. 커밋·푸시·PR은 하지 않았다.
+
+## 2026-11-30
+
+- 이슈 #6, 브랜치 `feature/6-emailLogIn`. 가입 worktree와 PR #5는 수정하지 않았다. `bin/`, `.env`, 실제 키와 토큰은 넣지 않았다. README와 `docs/email-login-access.md`의 403 설명을 임시 `4300`/`4301`에 맞췄다.
+- 위 기록의 `test` 41건, `localMysqlTest` 32건, 포트 8096 HTTP는 이전 결과다. 이번 실행은 기존 `member-mysql`에서 `./gradlew test localMysqlTest --rerun-tasks`다. `test` 41건 통과, 실패 0, 건너뜀 0. `localMysqlTest` 32건 통과, 실패 0, 건너뜀 0. 로그인 200의 Bearer로 본인 조회 200, 미인증 `401`/`4103`, 타인 `403`/`4300`, 약관 `200`, 가입 빈 본문 `400`을 포함한다.
+- 그 다음 JWT 설정이 없는 `EmailLoginNotConnectedTest`에 가입 공개 경로 확인을 추가하고 그 클래스만 실행했다. 3건 통과, 실패 0. 보호 경로와 비밀번호 재설정은 `401`/`4103`이고, 발급 설정이 없으면 로그인 성공 프로필을 반환하지 않는다. 인증 발송·가입·로그인 빈 본문은 `400`이다.
+- 공통 파일은 가입 브랜치와 합치지 않았다. #5는 아직 머지 전이다.
+
+## 2026-11-30
+
+- 이슈 #6, 브랜치 `feature/6-emailLogIn`. 가입 worktree와 PR #5는 수정하지 않았다. 자동 로그인, 갱신, 로그아웃은 추가하지 않았다. RS256 발급과 로그인 200의 Bearer 본인 조회는 유지했다.
+- JWT 검증 설정이 없으면 보호 필터 체인이 빠지고 `permitAll`로 내려갔다. 보호 경로는 설정이 없어도 그 필터에서 `401`/`4103`이다. 약관 조회, 가입용 이메일 인증, 가입, 로그인은 공개다.
+- 이번 실행은 `EmailLoginNotConnectedTest` 3건, `EmailLoginAccessTest` 4건이다. 실패 0, 건너뜀 0. 설정 누락 시 회원 조회는 서비스에 들어가지 않는다. 정상 JWT의 본인 조회 200과 타인 403은 `EmailLoginAccessTest`다. 전체 `./gradlew test`와 실메일은 이번 실행에 없다.
+- #5는 머지 전이라 develop 대상 PR은 열지 않았다.
+
 - 이슈 #4, 브랜치 `feature/4-emailSignUp`, Draft PR #5. SMTP 리뷰를 반영했다. `feature/6-emailLogIn`은 작업 트리가 깨끗해서 변경 없이 이 브랜치로 전환했다.
 - `MAIL_USERNAME`이 있으면 `MAIL_PASSWORD`와 `MAIL_SMTP_STARTTLS=true`가 필수다. STARTTLS가 없거나 `false`이거나 `true`가 아니면 기동 오류를 낸다. 오류에는 설정 이름 `MAIL_SMTP_STARTTLS`만 담고, 입력값과 계정, 비밀번호는 메시지와 로그에 넣지 않는다.
 - STARTTLS를 쓰면 `mail.smtp.starttls.enable`과 `mail.smtp.starttls.required`를 모두 `true`로 둔다. 계정이 있으면 `mail.smtp.auth`도 `true`다. `MAIL_HOST`가 없으면 기존처럼 `UnconfiguredEmailSender`다.
@@ -225,3 +287,29 @@
 - 이슈 #8, 브랜치 feature/8-profileUpdate. origin/develop(500893d) worktree. #7은 합치지 않았다. 원본 feature/6-emailLogIn의 개인 룰·bin 변경은 그대로 두었다.
 - PATCH /api/v1/users/{userId}가 nickname, profileImageKey, preferredLanguage를 DB에 저장한다. null 필드는 유지한다. GET은 저장 프로필을 반환한다. 닉네임 중복은 409/4010이다. JWT 본인 확인·미인증·타인 수정은 #7 머지 후 연결한다.
 - ./gradlew test 48건 통과, 실패 0. ./gradlew localMysqlTest ProfileUpdateLocalMysqlTest 3건 통과, 실패 0. 대상은 로컬 테스트 MySQL 127.0.0.1:13306이다. 신규 가입·Gmail·배포는 하지 않았다.
+- 이슈 #6, 브랜치 feature/6-emailLogIn. origin/develop(PR #5 머지 500893d)을 merge했다. 가입 worktree는 수정하지 않았다. rebase, cherry-pick, 강제 푸시는 하지 않았다. 가입 후 자동 로그인은 추가하지 않았다.
+- 충돌 해결: AuthService, ErrorCode, AuthServiceSignupTest, README.md, docs/ai-log.md. 가입의 닉네임 생성·비밀번호 규칙·이메일 주소 일치·STARTTLS와 로그인의 RS256·Bearer·본인 권한·JWT 미설정 401을 함께 유지했다.
+- ./gradlew test 61건 통과, 실패 0, 건너뜀 0. ./gradlew localMysqlTest 36건과 ./gradlew localSmtpTest 1건은 DB_PASSWORD 없음과 Docker 데몬 미기동으로 전부 건너뛰었다.
+
+## 2026-12-01
+
+- 이슈 #6, 브랜치 feature/6-emailLogIn. origin/develop는 PR #5 머지 500893d를 포함한다. 시작 시 작업 트리는 푸시된 0acfbb2와 같았고 그 이후 변경은 없었다. 새 이슈는 만들지 않았다. Dockerfile, GitHub Actions, Dev·Prod 설정, 공유 DB는 바꾸지 않았다.
+- `scripts/run-login-local.sh`를 추가했다. 테스트 MySQL 준비, SQL 재실행 검사, Gmail 입력은 `scripts/local-runtime-common.sh`로 모았고 가입 명령도 그 파일을 쓴다. 로그인 모드에서만 RS256 키를 만들어 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`을 그 실행의 앱 프로세스에만 넘긴다. `--login-only`는 메일 없이 기존 계정으로 로그인만 확인한다. 키와 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다.
+- Swagger에 HTTP Bearer `bearerAuth`를 넣었다. Authorize에는 토큰 문자열만 넣는다. 가입 201은 계정 생성이고 토큰은 로그인 200에서 받는다.
+- `bash -n`과 `git diff --check`는 통과했다. `./gradlew test` 61건 통과, 실패 0, 건너뜀 0. `./gradlew localMysqlTest` 36건 통과, 실패 0, 건너뜀 0. 대상은 로컬 테스트 MySQL `127.0.0.1:13306`이고 기존 회원 2건과 약관 4건은 유지됐다.
+- `.git`이 없고 경로에 공백이 있는 복사본에서 `bash scripts/run-login-local.sh --login-only`를 실행했다. 앱 `127.0.0.1:18080`, MySQL `127.0.0.1:13306`만 열렸다. 기존 로컬 회원으로 로그인 200과 Bearer, 본인 조회 200, 토큰 없음 401/4103, 타인 UUID 403/4300을 확인했다. 계정, 인증번호, 토큰 값은 기록하지 않았다. Gmail 실발송은 하지 않았다. 포트 사용 중 분기는 실행하지 않았다.
+
+## 2026-12-01
+
+- 이슈 #6, PR #7, 브랜치 `feature/6-emailLogIn`. 원격 HEAD `543821c`와 같았다. 로컬 개인 룰, 교차검증 기록, 통합 worktree는 커밋하지 않았다. #10·#11과 다른 레포는 수정하지 않았다.
+- 앱 출력은 boot.log에 쓰기 전에 `BEGIN`부터 대응 `END`까지 제거한다. 여러 줄 PEM, 리터럴 `\n` PEM, END 전 중단은 가짜 키로 확인했고 정상 로그는 남았다. 실제 키는 쓰지 않았다.
+- `.env.example`의 JWT 키 값은 비웠다. PEM 형식은 주석에 두었다. 키 없는 기동은 가입 공개 경로가 열리고 보호 GET·HEAD가 401임을 테스트로 확인했다.
+- 보호된 GET의 HEAD를 같은 인증 체인에 넣었다. 본인 토큰의 GET·HEAD는 200, 토큰 없는 HEAD는 401이다. 공개 약관 HEAD와 가입 경로는 유지했다.
+- 가입 201 다음 프론트가 로그인을 한 번 호출하고, 토큰은 로그인 200의 `Authorization`이다. 가입 토큰 발급은 추가하지 않았다.
+- 정지·탈퇴는 새 로그인만 401/4101·4102로 거절한다. 기존 토큰의 본인 조회는 회원 행이 있으면 상태를 다시 보지 않는다. 이번 코드에서 확정하지 않았다.
+- `bash -n`과 `git diff --check`는 통과했다. `EmailLoginAccessTest` 5건, `EmailLoginNotConnectedTest` 3건 통과. `./gradlew test` 62건 통과, 실패 0, 건너뜀 0. Gmail 실발송, Gateway, 프론트, 배포는 다시 하지 않았다.
+
+## 2026-12-02
+
+- 이슈 #8, PR #10, 브랜치 `feature/8-profileUpdate`. `origin/develop`의 #7 인가를 머지했다. 프로필 저장은 유지하고 `GET`·`PATCH /api/v1/users/{userId}`에서 본인만 통과한다. 탈퇴는 저장하지 않고 본인 확인만 한다.
+- `UserServiceUpdateTest` 7, `UserServiceAccessTest` 5 통과. `localMysqlTest`의 `ProfileUpdateLocalMysqlTest` 4건은 `127.0.0.1:13306` `member`에서 통과했다. 본인 수정 후 재조회, 미인증 401, 타인 403, 거절 후 닉네임·언어·이미지 유지를 확인했다. 이번 픽스처만 지웠다. Swagger 수동, 가입, 배포는 하지 않았다.

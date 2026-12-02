@@ -83,4 +83,16 @@ public class Member extends BaseEntity {
             this.preferredLanguage = preferredLanguage;
         }
     }
+
+    public boolean isActive() {
+        return "ACTIVE".equals(status);
+    }
+
+    public boolean isSuspended() {
+        return "SUSPENDED".equals(status);
+    }
+
+    public boolean isWithdrawn() {
+        return "WITHDRAWN".equals(status);
+    }
 }
