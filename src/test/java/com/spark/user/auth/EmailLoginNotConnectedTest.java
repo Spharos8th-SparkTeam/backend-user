@@ -14,6 +14,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +39,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("standalone")
 @Import(NonDatabaseTransactionConfig.class)
 class EmailLoginNotConnectedTest {
+
+    @DynamicPropertySource
+    static void legacyRsaProperties(DynamicPropertyRegistry registry) {
+        registry.add("JWT_PRIVATE_KEY", () -> "legacy-private");
+        registry.add("JWT_PUBLIC_KEY", () -> "legacy-public");
+        registry.add(Hs256LoginAccessToken.ISSUER, () -> "http://user-service.test");
+        registry.add(Hs256LoginAccessToken.AUDIENCE, () -> "respark-local");
+        registry.add(Hs256LoginAccessToken.TTL, () -> "PT15M");
+    }
 
     private static final String EMAIL = "login-not-connected@example.com";
     private static final String PASSWORD = "Password123!";

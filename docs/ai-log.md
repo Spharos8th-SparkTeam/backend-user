@@ -425,3 +425,10 @@
 - 토큰과 경로가 같아도 회원 행이 없으면 배송지 API는 `BusinessException` `404`/`4200`이다. 404 대역은 합의 전 제안이라 공유 CSV에는 넣지 않았다. 없는 배송지 `400`/`4000`과 기본 해제 `400`/`4015`는 유지했다. 프로필 조회의 회원 부재는 번호 없는 서버 오류 그대로다.
 - 격리 컨테이너 MySQL 8.0.46 `127.0.0.1:13316`의 빈 `member_addr_lock`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건, 프로시저 없음. `./gradlew test` 80건 통과, 실패 0, 건너뜀 0. 배송지 로컬 MySQL 7건 통과, 실패 0, 건너뜀 0. PATCH와 DELETE는 회원 행 잠금 대기 1, DELETE `204`, PATCH `400`/`4000`, `deleted_at` 유지, 목록 0건. 기본 배송지 POST 두 건은 잠금 대기 1, 둘 다 `201`, 활성 행 2건, 활성 기본 1건. 확인 후 컨테이너는 삭제했다. `bootRun`은 반복하지 않았다.
 - `localMysqlTest` 절차에 로컬 전용 계정의 `performance_schema.data_locks` `SELECT`를 적었다. 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`에서 그 스키마 CRUD와 이 `SELECT`만 가진 계정으로 `AddressOverlapLocalMysqlTest` 2건이 통과했다. 픽스처만 지우고 계정은 삭제했다. `member` 회원 6건과 기존 회원 1건은 그대로다. 배송지 로직과 Dev·Prod 권한은 바꾸지 않았다.
+
+## 2026-12-03
+
+- 이슈 #14, 브랜치 `feature/14-hs256AccessToken`. 액세스 토큰 발급과 Spring Security 검증을 HS256으로 바꿨다. 비밀값은 `JWT_SECRET_BASE64`다. Base64가 아니거나 디코딩 결과가 32바이트보다 짧으면 원문 없이 기동하지 않는다. 로그인 URL, Bearer, 본문 userId, sub, issuer, audience, TTL은 유지했다. RSA 발급 클래스와 PEM 파서는 제거했다. `gradle.yml` 활성 실행, Gateway, 배포 Secret, 개인 `.env`는 수정하지 않았다.
+- `./gradlew test` 85건 통과, 실패 0, 건너뜀 0. 로그인 200과 기존 본문, HS256 Bearer로 본인 조회와 배송지, 미인증 401/4103, 타인 403/4300, 만료 4104, 다른 키와 RS256 4105를 확인했다. 비밀값이 없거나 예전 RSA 환경변수만 있으면 보호 API는 401이다.
+- 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 다시 시작했다. 새 컨테이너는 만들지 않았고 SQL은 다시 적용하지 않았다. 로그인 로컬 MySQL 2건과 배송지 로컬 MySQL 5건이 통과했다. `protectedResourcesRejectAnonymousOtherMembersAndAdmin`은 프로필 PATCH 뒤 닉네임이 `changed`로 남아 실패했다. 이 기대는 이번 HS256 변경과 무관하다. 픽스처는 삭제 후 0건이다.
+- 같은 DB로 `bootRun` Tomcat `55408`. Swagger UI가 열렸고 약관 200, 4건이다. 임시 회원 로그인 200, 본문에 토큰 없음, 헤더 alg는 HS256, 본인 조회 200, 배송지 빈 목록 200, 미인증 401/4103, 타인 403/4300, 다른 키와 RS256은 401/4105. 임시 회원은 삭제했다. 개인 `.env`에는 RSA 값만 있고 `JWT_SECRET_BASE64`는 넣지 않았다. 이번 실행만 프로세스 환경변수로 넘겼다. 확인 후 앱과 기존 MySQL 컨테이너는 멈췄다. Dev·Prod의 HS256 Secret 전달은 아직 없다.

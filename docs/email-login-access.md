@@ -8,11 +8,13 @@
 
 일반 실행은 README의 IDE Run 또는 Gradle `bootRun`이다. 테이블이 있는 스키마에는 `docs/sql/member-init.sql`을 다시 적용하지 않는다. DB, SMTP, JWT는 그 한 번의 실행에 함께 둔다. `JWT_ISSUER`는 기동 포트와 무관하다. Swagger 주소는 로그의 `Tomcat started on port` 포트다. 키와 앱 비밀번호는 화면, 로그, 저장소에 남기지 않는다.
 
-1. 테스트 계정이 없으면 README 순서대로 가입 `201`을 만들고, 있으면 그 계정을 쓴다. 가입 `201`은 계정 생성이다.
-2. `POST /api/v1/auth/login`에서 `200`을 확인한다.
-3. 실제 Server response의 `Authorization` 헤더와 본문 `userId`를 확인한다.
-4. Swagger Authorize에는 토큰 문자열만 넣는다. 로그인에서 받은 `userId`로 `GET /api/v1/users/{userId}`를 실행하면 `200`이다.
-5. 토큰 없이 조회하면 `401`이다. 유효한 토큰으로 다른 회원 UUID를 조회하면 `403`이다.
+1. README의 실행으로 앱을 켠다. 로그의 `Tomcat started on port` 포트로 Swagger를 연다.
+2. 테스트 계정이 없으면 README 순서대로 가입 `201`을 만들고, 있으면 그 계정을 쓴다. 가입 `201`은 계정 생성이다.
+3. `POST /api/v1/auth/login`에서 `200`을 확인한다.
+4. 실제 Server response의 `Authorization` 헤더와 본문 `userId`를 확인한다. 토큰 알고리즘은 `HS256`이다.
+5. Swagger Authorize에는 토큰 문자열만 넣는다. 로그인에서 받은 `userId`로 `GET /api/v1/users/{userId}`를 실행하면 `200`이다.
+6. 같은 Bearer로 `GET /api/v1/users/{userId}/address`를 확인한다. 배송지가 없으면 빈 목록 `200`이다.
+7. 토큰 없이 조회하면 `401`이다. 유효한 토큰으로 다른 회원 UUID를 조회하면 `403`이다. 만료, 다른 비밀값, 기존 RS256 토큰은 `401`이다.
 
 Swagger Authorize에는 `Bearer`를 붙이지 않는다. Swagger가 헤더에 `Bearer`를 한 번 붙인다. 프론트와 curl의 `Authorization`에는 `Bearer`를 한 번만 붙인다.
 
@@ -80,10 +82,12 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 - `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.
 - `POST /api/v1/auth/logout`, 토큰 갱신, 가입 후 자동 로그인은 이 접근 제어에 포함하지 않았다.
 - 로그인 200의 `Authorization` 응답 헤더를 브라우저까지 전달하고, 위 CORS 노출 헤더를 붙인다.
-- 알고리즘: `RS256`
-- 검증에 넘길 값: `JWT_PUBLIC_KEY`(X.509 PEM), `JWT_ISSUER`, `JWT_AUDIENCE`. 만료는 토큰의 `exp`다.
-- 예시 검증: 공개키로 RS256 서명을 확인하고, `iss`는 `JWT_ISSUER`, `aud`는 `JWT_AUDIENCE`, `exp`는 현재 시각 이후, `sub`는 회원 UUID다.
-- `JWT_PRIVATE_KEY`는 회원 서비스 발급용이다. Gateway에 전달하지 않는다.
+- 알고리즘: `HS256`. Spring Security 검증도 HS256만 허용한다.
+- 검증에 넘길 값: 회원 서비스와 같은 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`. 만료는 토큰의 `exp`다.
+- `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64다. 기본 비밀값은 없다.
+- 예시 검증: 그 비밀값으로 HS256 서명을 확인하고, `iss`는 `JWT_ISSUER`, `aud`는 `JWT_AUDIENCE`, `exp`는 현재 시각 이후, `sub`는 회원 UUID다.
+- Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값과 issuer, audience가 필요하다. 이 저장소는 Gateway 설정과 배포 Secret을 바꾸지 않는다.
+- 전환 후 기존 RS256 토큰은 거절된다. 사용자는 다시 로그인한다.
 
 ## 가입 뒤 로그인
 

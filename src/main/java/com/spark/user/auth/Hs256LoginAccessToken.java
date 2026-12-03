@@ -1,30 +1,26 @@
 package com.spark.user.auth;
 
-import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
-import com.nimbusds.jose.jwk.source.JWKSource;
-import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
+import javax.crypto.SecretKey;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-final class Rs256LoginAccessToken implements LoginAccessToken {
+final class Hs256LoginAccessToken implements LoginAccessToken {
 
-    static final String PRIVATE_KEY = "JWT_PRIVATE_KEY";
-    static final String PUBLIC_KEY = "JWT_PUBLIC_KEY";
+    static final String SECRET = "JWT_SECRET_BASE64";
     static final String ISSUER = "JWT_ISSUER";
     static final String AUDIENCE = "JWT_AUDIENCE";
     static final String TTL = "JWT_ACCESS_TOKEN_TTL";
@@ -35,16 +31,13 @@ final class Rs256LoginAccessToken implements LoginAccessToken {
     private final Duration ttl;
     private final Clock clock;
 
-    Rs256LoginAccessToken(
-            RSAPrivateKey privateKey,
-            RSAPublicKey publicKey,
+    Hs256LoginAccessToken(
+            SecretKey secretKey,
             String issuer,
             String audience,
             Duration ttl,
             Clock clock) {
-        RSAKey jwk = new RSAKey.Builder(publicKey).privateKey(privateKey).build();
-        JWKSource<SecurityContext> jwkSource = new ImmutableJWKSet<>(new com.nimbusds.jose.jwk.JWKSet(jwk));
-        this.encoder = new NimbusJwtEncoder(jwkSource);
+        this.encoder = new NimbusJwtEncoder(new ImmutableSecret<>(secretKey));
         this.issuer = issuer;
         this.audience = audience;
         this.ttl = ttl;
@@ -61,7 +54,7 @@ final class Rs256LoginAccessToken implements LoginAccessToken {
                 .issuedAt(issuedAt)
                 .expiresAt(issuedAt.plus(ttl))
                 .build();
-        JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).type("JWT").build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
 

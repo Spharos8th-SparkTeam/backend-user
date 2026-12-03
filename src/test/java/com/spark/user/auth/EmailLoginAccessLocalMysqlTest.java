@@ -119,6 +119,7 @@ class EmailLoginAccessLocalMysqlTest {
         String authorization = LoginJwtTestSupport.authorization(login);
         String token = LoginJwtTestSupport.accessToken(authorization);
         assertThat(token).isNotBlank();
+        assertThat(LoginJwtTestSupport.algorithm(token)).isEqualTo("HS256");
         assertThat(login.getResponse().getContentAsString())
                 .doesNotContain(token)
                 .doesNotContain(PASSWORD);

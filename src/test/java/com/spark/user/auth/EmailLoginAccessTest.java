@@ -113,6 +113,7 @@ class EmailLoginAccessTest {
         String token = LoginJwtTestSupport.accessToken(authorization);
         assertThat(token).isNotBlank();
         assertThat(token.split("\\.")).hasSize(3);
+        assertThat(LoginJwtTestSupport.algorithm(token)).isEqualTo("HS256");
         assertThat(login.getResponse().getContentAsString())
                 .doesNotContain(token)
                 .doesNotContain(PASSWORD);
@@ -188,6 +189,24 @@ class EmailLoginAccessTest {
                         .contentType("application/json")
                         .content("{}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsWrongKeyAndRs256Tokens() throws Exception {
+        mockMvc.perform(get("/api/v1/users/" + member.getMemberUuid())
+                        .header("Authorization", LoginJwtTestSupport.bearerWithOtherSecret(member.getMemberUuid())))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.code").value(4105));
+        mockMvc.perform(get("/api/v1/users/" + member.getMemberUuid())
+                        .header("Authorization", LoginJwtTestSupport.rs256Bearer(member.getMemberUuid())))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.code").value(4105));
+        mockMvc.perform(get("/api/v1/users/" + member.getMemberUuid() + "/address")
+                        .header("Authorization", LoginJwtTestSupport.rs256Bearer(member.getMemberUuid())))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4105));
     }
 
     @Test

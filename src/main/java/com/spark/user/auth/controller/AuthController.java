@@ -85,7 +85,7 @@ public class AuthController {
     @PostMapping("/login")
     @Operation(
             summary = "로그인",
-            description = "이메일과 비밀번호 해시, 회원 상태를 확인한 뒤에만 RS256 JWT를 발급한다. "
+            description = "이메일과 비밀번호 해시, 회원 상태를 확인한 뒤에만 HS256 JWT를 발급한다. "
                     + "sub는 회원 UUID다. 응답 본문에는 비밀번호와 토큰을 넣지 않는다. "
                     + "액세스 토큰은 Authorization 응답 헤더의 Bearer 값이다. "
                     + "Swagger Authorize에는 그 Bearer를 뺀 토큰 문자열만 넣는다. "

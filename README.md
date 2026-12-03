@@ -11,7 +11,7 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 
 로컬 실행은 기존 MySQL에 빈 회원 DB를 한 번 만든 뒤, IDE 또는 저장소 루트의 Gradle `bootRun`으로 `local` 프로필을 실행한다. Mac과 Windows 모두 같다. 준비물, 입력 위치, Swagger와 Workbench 확인은 아래 실행 방법에 있다. 커스텀 시작 스크립트와 별도 Docker MySQL은 일반 실행 절차가 아니다.
 
-`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 RS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 키, 발급자, 대상, 유효 시간은 외부 설정 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. 개인키는 회원 서비스에만 둔다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`과 `POST /api/v1/auth/login`뿐이다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Gmail은 `smtp.gmail.com:587`과 STARTTLS를 쓰고, 발신 계정·발신 주소·앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
+`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 HS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 비밀값, 발급자, 대상, 유효 시간은 외부 설정 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. `JWT_SECRET_BASE64`는 32바이트 이상을 표준 Base64로 인코딩한 값이고 기본 비밀값은 없다. 발급과 Spring Security 검증이 그 값을 함께 쓴다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값과 issuer, audience가 필요하다. 이미 발급된 RS256 토큰은 거절되므로 다시 로그인한다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`과 `POST /api/v1/auth/login`뿐이다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Gmail은 `smtp.gmail.com:587`과 STARTTLS를 쓰고, 발신 계정·발신 주소·앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
 
 SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 로컬 검증용 임시값이다.
 
@@ -128,7 +128,7 @@ IntelliJ로 실행할 경우 `com.spark.user.UserServiceApplication`, JDK 17, �
 
 터미널이나 IntelliJ Run 콘솔에서 `Tomcat started on port` 뒤 숫자를 찾는다. 예를 들어 `54321`이면 `http://127.0.0.1:54321/swagger-ui.html`을 연다. `GET /api/v1/terms` 실행 결과가 `200`이고 SERVICE, PRIVACY, PAYMENT, MARKETING이 있으면 DB 연결을 확인한 것이다.
 
-이어서 [PR #11 배송지 수동 테스트](#팀원-수동-테스트-pr-11-배송지)를 진행한다.
+로그인 확인은 같은 주소에서 이어간다. `POST /api/v1/auth/login`이 `200`이면 응답 헤더 `Authorization`의 Bearer를 저장한다. Swagger Authorize에는 `Bearer`를 뺀 토큰만 넣는다. 본문 `userId`로 `GET /api/v1/users/{userId}`와 `GET /api/v1/users/{userId}/address`를 확인한다. 토큰이 없으면 `401`이고, 다른 회원 UUID는 `403`이다. 입력 예시는 [회원 앱만 켜서 테스트](#4-회원-앱만-켜서-테스트)와 [PR #11 배송지 수동 테스트](#팀원-수동-테스트-pr-11-배송지)에 있다.
 
 ### DB 준비 상세
 
@@ -204,7 +204,7 @@ mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source
 
 저장소 루트의 `.env`를 편집기로 연다. `local` 프로필이 이 파일을 읽는다. 셸이나 IDE에 같은 환경변수를 따로 설정했다면 그 값이 우선한다.
 
-기본 확인은 복사한 `.env`의 DB 접속값만 맞춘다. `MAIL_HOST`와 JWT 키는 비운다. `local`은 `dev`를 함께 읽지 않는다. `EUREKA_CLIENT_ENABLED`는 `false`로 둔다.
+기본 확인은 복사한 `.env`의 DB 접속값만 맞춘다. `MAIL_HOST`와 `JWT_SECRET_BASE64`는 비운다. `local`은 `dev`를 함께 읽지 않는다. `EUREKA_CLIENT_ENABLED`는 `false`로 둔다.
 
 ```text
 DB_URL=jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
@@ -228,44 +228,43 @@ MAIL_FROM=<발신 Gmail 주소>
 MAIL_SMTP_STARTTLS=true
 ```
 
-로그인과 본인 조회만 JWT 키 쌍과 발급 설정을 추가하고 앱을 다시 실행한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시는 `PT1H`이고, 예제 만료 3600000ms와 같다. RS256 발급은 그대로다. `JWT_ISSUER`는 `http://user-service.local`처럼 고정하고 기동 포트로 바꾸지 않는다.
+로그인, 본인 조회, 배송지 확인만 `JWT_SECRET_BASE64`와 발급 설정을 추가하고 앱을 다시 실행한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시는 `PT1H`이고, 예제 만료 3600000ms와 같다. 서명은 HS256이다. `JWT_ISSUER`는 `http://user-service.local`처럼 고정하고 기동 포트로 바꾸지 않는다. 값은 표준 Base64 한 줄이고 32바이트 미만이거나 형식이 아니면 앱이 기동하지 않는다. 기본 비밀값은 없다.
 
 ```text
-JWT_PRIVATE_KEY=<PKCS#8 PEM. 줄바꿈은 \n>
-JWT_PUBLIC_KEY=<X.509 PEM. 줄바꿈은 \n>
+JWT_SECRET_BASE64=
 JWT_ISSUER=http://user-service.local
 JWT_AUDIENCE=respark
 JWT_ACCESS_TOKEN_TTL=PT1H
 ```
 
-#### 로컬 JWT 키 생성
+#### 로컬 JWT 비밀값
 
-로그인과 본인 조회를 처음 테스트할 때 한 번만 실행한다. OpenSSL이 있는 macOS 터미널 또는 Windows Git Bash에서 아래 블록을 실행하면 임시 폴더에 `.env`에 바로 붙여넣을 두 줄이 생성된다. 약관 조회만 할 때는 이 단계를 건너뛴다.
+로그인과 본인 조회를 처음 테스트할 때 한 번만 만든다. 만든 값은 저장소 루트 `.env`의 `JWT_SECRET_BASE64`에 넣고 이후 실행에서 재사용한다. 다른 줄은 바꾸지 않는다. `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`가 남아 있어도 덮어쓰지 않는다. 앱은 그 두 값을 읽지 않는다. 약관 조회만 할 때는 이 단계를 건너뛴다. 명령은 비밀값을 화면에 출력하지 않고 임시 파일 경로만 보여 준다.
+
+macOS 터미널:
 
 ```bash
 (
   set -e
   umask 077
   jwt_dir="$(mktemp -d)"
-  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
-    -out "$jwt_dir/private.pem"
-  openssl pkey -in "$jwt_dir/private.pem" -pubout -out "$jwt_dir/public.pem"
-  awk '
-    FNR == 1 {
-      if (NR > 1) printf "\n"
-      printf "%s=", (NR == 1 ? "JWT_PRIVATE_KEY" : "JWT_PUBLIC_KEY")
-    }
-    { sub(/\r$/, ""); printf "%s%s", (FNR == 1 ? "" : "\\n"), $0 }
-    END { printf "\n" }
-  ' "$jwt_dir/private.pem" "$jwt_dir/public.pem" > "$jwt_dir/jwt.env"
-  rm "$jwt_dir/private.pem" "$jwt_dir/public.pem"
+  printf 'JWT_SECRET_BASE64=%s\n' "$(openssl rand -base64 32 | tr -d '\n')" > "$jwt_dir/jwt.env"
   printf 'JWT 설정 파일: %s\n' "$jwt_dir/jwt.env"
 )
 ```
 
-출력된 경로의 `jwt.env`를 편집기로 열고 두 줄을 저장소 루트의 `.env`에 있는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` 줄과 각각 바꾼다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 파일에 들어 있는 `\n` 문자는 그대로 둔다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 `.env.example`의 로컬 예시값을 사용할 수 있다.
+Windows PowerShell:
 
-복사한 뒤 임시 `jwt.env`를 삭제한다. `.env`와 개인키는 로컬에만 보관한다. 이후에는 같은 `.env`로 `bootRun`을 실행하면 된다.
+```powershell
+$jwtDir = Join-Path $env:TEMP ("jwt-" + [guid]::NewGuid().ToString("n"))
+New-Item -ItemType Directory -Path $jwtDir | Out-Null
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+Set-Content -Path (Join-Path $jwtDir "jwt.env") -Value ("JWT_SECRET_BASE64=" + [Convert]::ToBase64String($bytes)) -Encoding ascii
+Write-Output ("JWT 설정 파일: " + (Join-Path $jwtDir "jwt.env"))
+```
+
+출력된 `jwt.env`의 `JWT_SECRET_BASE64` 한 줄을 저장소 루트 `.env`의 같은 이름 줄과 바꾼다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 `.env.example`의 로컬 예시값을 사용할 수 있다. 복사한 뒤 임시 `jwt.env`를 삭제한다. `.env`와 비밀값은 로컬에만 보관한다. 이후에는 같은 `.env`로 `bootRun`을 실행하면 된다.
 
 ### 4. 회원 앱만 켜서 테스트
 
@@ -389,11 +388,11 @@ DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew
 
 local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml`, `application-dev.yml`, `application-prod.yml`은 이 포트를 다시 정하지 않는다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `http://eureka:8761/eureka/`에 등록하고 조회하며, 인스턴스 IP를 우선한다. Deploy-Prod는 같은 등록 설정을 컨테이너에 넣는다.
 
-로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급·검증한다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다. 하나라도 없으면 로그인 성공으로 응답하지 않는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 확인에는 JWT가 필요 없다.
+로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급한다. 검증은 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`가 있을 때 Spring Security가 HS256만 허용한다. `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64이고 기본 비밀값은 없다. 형식이 아니거나 32바이트보다 짧으면 기동하지 않으며 값은 로그에 남지 않는다. 발급 설정이 하나라도 없으면 로그인 성공으로 응답하지 않는다. 비밀값이나 발급자, 대상이 없으면 보호 API는 401이다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 화면에는 JWT가 필요 없다. 이미 받은 RS256 토큰은 거절되므로 다시 로그인한다. 활성 `Deploy-Prod`와 주석인 `Deploy-Dev`는 아직 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`를 컨테이너에 넣는다. 앱은 그 값을 읽지 않는다. HS256 배포는 Dev Secret `JWT_SECRET_BASE64`, Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 전달한 뒤에만 가능하다. `gradle.yml`의 활성 실행은 바꾸지 않았고, 그 전달 전에는 배포 가능으로 보지 않는다.
 
 SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정이 있으면 `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 배포는 `smtp.gmail.com`, `587`, `true`를 컨테이너에 넣고, 계정·발신 주소·앱 비밀번호만 Secret으로 둔다.
 
-JWT 환경변수는 회원 서비스 컨테이너에만 전달한다. 개인키는 PKCS#8 PEM, 공개키는 X.509 PEM이다. 줄바꿈은 `\n`으로 한 줄에 넣어도 된다.
+`JWT_SECRET_BASE64`는 회원 서비스 컨테이너에 전달한다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값, `JWT_ISSUER`, `JWT_AUDIENCE`가 필요하다. 이 저장소는 Gateway 설정과 배포 Secret을 바꾸지 않는다.
 
 Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 
@@ -405,8 +404,7 @@ Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 | 발신 계정 | `MAIL_USERNAME` | `MAIL_USERNAME_PROD` |
 | 앱 비밀번호 | `MAIL_PASSWORD` | `MAIL_PASSWORD_PROD` |
 | 발신 주소 | `MAIL_FROM` | `MAIL_FROM_PROD` |
-| JWT 개인키 | `JWT_PRIVATE_KEY` | `JWT_PRIVATE_KEY_PROD` |
-| JWT 공개키 | `JWT_PUBLIC_KEY` | `JWT_PUBLIC_KEY_PROD` |
+| JWT 비밀값 | `JWT_SECRET_BASE64` | `JWT_SECRET_BASE64_PROD` |
 | 발급자 | `JWT_ISSUER` | `JWT_ISSUER_PROD` |
 | 대상 | `JWT_AUDIENCE` | `JWT_AUDIENCE_PROD` |
 | 유효 시간 | `JWT_ACCESS_TOKEN_TTL` | `JWT_ACCESS_TOKEN_TTL_PROD` |
@@ -415,7 +413,7 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱�
 
 ## 배포
 
-가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. 이 저장소의 `Deploy-Dev` job은 아직 주석이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하거나 이 job을 켜지 않는다. 주석 안의 `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, Gmail SMTP, JWT를 `user-service` 컨테이너에 넣는다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
+가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. 이 저장소의 `Deploy-Dev` job은 아직 주석이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하거나 이 job을 켜지 않는다. 주석 안의 `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, Gmail SMTP, RSA 키 이름 `JWT_PRIVATE_KEY`와 `JWT_PUBLIC_KEY`를 `user-service` 컨테이너에 넣는다. 활성 `Deploy-Prod`도 `JWT_PRIVATE_KEY_PROD`, `JWT_PUBLIC_KEY_PROD`를 같은 컨테이너 변수로 넣는다. HS256이 읽는 `JWT_SECRET_BASE64` 전달은 아직 없다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
 
 `Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. 같은 잡은 `EUREKA_CLIENT_ENABLED=true`, 등록·조회, `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/`, `EUREKA_INSTANCE_PREFER_IP_ADDRESS=true`를 넣는다. 컨테이너가 실행 중이면 Gateway `127.0.0.1:8000`의 `GET /api/v1/terms`와 discovery locator 경로 `GET /user-service/api/v1/terms`를 5초 간격으로 최대 3분 확인한다. 둘 중 하나가 `200`이면 배포가 성공한다. 현재 팀 Gateway에는 `/api/v1/terms` 직접 라우트가 없고, locator가 소문자 서비스 이름 `user-service`를 앞에 붙인다. 운영 서버에서 이 호출은 이번 변경으로 실행하지 않았다.
 
