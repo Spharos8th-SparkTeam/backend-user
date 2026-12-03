@@ -63,16 +63,9 @@ class AddressAccessTest {
         rows.clear();
         owner = Member.createForSignup("address-owner@example.com", "owner", "ko");
         other = Member.createForSignup("address-other@example.com", "other", "ko");
-        when(memberRepository.findByMemberUuid(any())).thenAnswer(invocation -> {
-            UUID memberUuid = invocation.getArgument(0);
-            if (memberUuid.equals(owner.getMemberUuid())) {
-                return Optional.of(owner);
-            }
-            if (memberUuid.equals(other.getMemberUuid())) {
-                return Optional.of(other);
-            }
-            return Optional.empty();
-        });
+        when(memberRepository.findByMemberUuid(any())).thenAnswer(invocation -> storedMember(invocation.getArgument(0)));
+        when(memberRepository.findByMemberUuidForUpdate(any()))
+                .thenAnswer(invocation -> storedMember(invocation.getArgument(0)));
         when(addressRepository.saveAndFlush(any(ShippingAddress.class))).thenAnswer(invocation -> {
             ShippingAddress address = invocation.getArgument(0);
             rows.removeIf(existing -> existing.getAddressUuid().equals(address.getAddressUuid()));
@@ -186,6 +179,34 @@ class AddressAccessTest {
         assertThat(foreign.isDefaultAddress()).isTrue();
     }
 
+    @Test
+    void missingMemberReturnsProposedNotFound() throws Exception {
+        UUID missing = UUID.randomUUID();
+        String token = LoginJwtTestSupport.bearer(missing);
+
+        mockMvc.perform(get("/api/v1/users/" + missing + "/address")
+                        .header("Authorization", token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value(4200))
+                .andExpect(jsonPath("$.message").value("회원 정보를 찾을 수 없습니다."));
+        mockMvc.perform(post("/api/v1/users/" + missing + "/address")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "recipientName": "없는회원",
+                                  "phoneNumber": "010-0000-0000",
+                                  "addressLine": "서울시",
+                                  "addressDetail": "1층",
+                                  "postcode": "04524",
+                                  "defaultAddress": true
+                                }
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(4200));
+    }
+
     private String createAddress(Member member, String recipientName, boolean defaultAddress) throws Exception {
         String body = mockMvc.perform(post(list(member))
                         .header("Authorization", LoginJwtTestSupport.bearer(member.getMemberUuid()))
@@ -205,6 +226,16 @@ class AddressAccessTest {
                 .getResponse()
                 .getContentAsString();
         return JsonPath.read(body, "$.addressId");
+    }
+
+    private Optional<Member> storedMember(UUID memberUuid) {
+        if (memberUuid.equals(owner.getMemberUuid())) {
+            return Optional.of(owner);
+        }
+        if (memberUuid.equals(other.getMemberUuid())) {
+            return Optional.of(other);
+        }
+        return Optional.empty();
     }
 
     private List<ShippingAddress> activeFor(UUID memberUuid) {

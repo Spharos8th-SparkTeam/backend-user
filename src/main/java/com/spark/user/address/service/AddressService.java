@@ -45,7 +45,7 @@ public class AddressService {
     @Transactional
     public AddressResponseDto createAddress(UUID userId, AddressCreateRequestDto request) {
         currentMember.requireOwnUser(userId);
-        requireMember(userId);
+        lockOwnMember(userId);
         boolean makeDefault = Boolean.TRUE.equals(request.getDefaultAddress());
         if (makeDefault) {
             clearCurrentDefaults(userId);
@@ -65,7 +65,7 @@ public class AddressService {
     @Transactional
     public AddressResponseDto updateAddress(UUID userId, UUID addressId, AddressUpdateRequestDto request) {
         currentMember.requireOwnUser(userId);
-        requireMember(userId);
+        lockOwnMember(userId);
         ShippingAddress address = requireOwnAddress(userId, addressId);
         if (Boolean.TRUE.equals(request.getDefaultAddress())) {
             clearCurrentDefaults(userId);
@@ -86,7 +86,7 @@ public class AddressService {
     @Transactional
     public void deleteAddress(UUID userId, UUID addressId) {
         currentMember.requireOwnUser(userId);
-        requireMember(userId);
+        lockOwnMember(userId);
         ShippingAddress address = requireOwnAddress(userId, addressId);
         address.markDeleted(LocalDateTime.now());
         addresses().saveAndFlush(address);
@@ -113,11 +113,23 @@ public class AddressService {
         return address;
     }
 
-    private void requireMember(UUID userId) {
-        // 404 코드 대역이 없어, 없는 회원은 클라이언트 오류 번호를 만들지 않는다.
-        if (members().findByMemberUuid(userId).isEmpty()) {
-            throw new IllegalStateException("회원 원장을 찾을 수 없습니다.");
+    // 배송지와 기본 배송지는 이 잠금 다음에 읽는다.
+    // 잠금 없이 수정이 주소를 읽으면, 먼저 커밋된 삭제의 deleted_at을 다시 비울 수 있다.
+    private void lockOwnMember(UUID userId) {
+        if (members().findByMemberUuidForUpdate(userId).isEmpty()) {
+            throw missingMember();
         }
+    }
+
+    private void requireMember(UUID userId) {
+        if (members().findByMemberUuid(userId).isEmpty()) {
+            throw missingMember();
+        }
+    }
+
+    // 토큰과 경로가 같아도 원장 행이 없으면 500이 아니다. 404/4200은 합의 전 제안이다.
+    private static BusinessException missingMember() {
+        return new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
     }
 
     private AddressResponseDto toResponse(ShippingAddress address) {

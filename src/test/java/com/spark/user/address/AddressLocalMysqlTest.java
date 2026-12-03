@@ -215,6 +215,71 @@ class AddressLocalMysqlTest {
         assertThat(column(defaultId, "deleted_at")).isNotNull();
     }
 
+    @Test
+    void missingMemberReturnsProposedNotFound() throws Exception {
+        UUID missing = UUID.randomUUID();
+        String token = LoginJwtTestSupport.bearer(missing);
+        String addressId = UUID.randomUUID().toString();
+
+        mockMvc.perform(get("/api/v1/users/" + missing + "/address")
+                        .header("Authorization", token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value(4200))
+                .andExpect(jsonPath("$.message").value("회원 정보를 찾을 수 없습니다."));
+        mockMvc.perform(post("/api/v1/users/" + missing + "/address")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content(addressJson("없는회원", true)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(4200));
+        mockMvc.perform(patch("/api/v1/users/" + missing + "/address/" + addressId)
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {"recipientName":"없는회원"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(4200));
+        mockMvc.perform(delete("/api/v1/users/" + missing + "/address/" + addressId)
+                        .header("Authorization", token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(4200));
+    }
+
+    @Test
+    void directDefaultClearAndMissingAddressStayCurrentCodes() throws Exception {
+        memberUuid = insertMember("addrOwner4");
+        String token = LoginJwtTestSupport.bearer(memberUuid);
+        String addressId = createdAddressId(memberUuid, token, "유지", true);
+        String missingAddressId = UUID.randomUUID().toString();
+
+        mockMvc.perform(patch("/api/v1/users/" + memberUuid + "/address/" + addressId)
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {"defaultAddress":false}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4015));
+        mockMvc.perform(patch("/api/v1/users/" + memberUuid + "/address/" + missingAddressId)
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {"recipientName":"없는주소"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4000));
+        mockMvc.perform(delete("/api/v1/users/" + memberUuid + "/address/" + missingAddressId)
+                        .header("Authorization", token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4000));
+
+        assertThat(column(addressId, "recipient_name")).isEqualTo("유지");
+        assertThat(flag(column(addressId, "is_default"))).isTrue();
+        assertThat(column(addressId, "deleted_at")).isNull();
+    }
+
     private String createdAddressId(UUID userId, String authorization, String recipientName, boolean defaultAddress)
             throws Exception {
         MvcResult created = mockMvc.perform(post("/api/v1/users/" + userId + "/address")

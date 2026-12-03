@@ -13,6 +13,7 @@ import com.spark.user.member.repository.MemberRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -29,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -50,6 +52,7 @@ class AddressServiceTest {
         member = Member.createForSignup("user@example.com", "respark", "ko");
         authenticate(member.getMemberUuid());
         when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
+        when(memberRepository.findByMemberUuidForUpdate(member.getMemberUuid())).thenReturn(Optional.of(member));
         when(addressRepository.saveAndFlush(any(ShippingAddress.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(addressRepository.saveAllAndFlush(anyList()))
@@ -80,6 +83,11 @@ class AddressServiceTest {
         assertThat(response.getAddressId()).isNotNull();
         assertThat(response.getRecipientName()).isEqualTo("홍길동");
         assertThat(response.getDefaultAddress()).isTrue();
+        InOrder order = inOrder(memberRepository, addressRepository);
+        order.verify(memberRepository).findByMemberUuidForUpdate(member.getMemberUuid());
+        order.verify(addressRepository)
+                .findByMemberUuidAndDefaultAddressTrueAndDeletedAtIsNull(member.getMemberUuid());
+        verify(memberRepository, never()).findByMemberUuid(any());
         verify(addressRepository).saveAndFlush(any(ShippingAddress.class));
     }
 
@@ -122,21 +130,30 @@ class AddressServiceTest {
         assertThat(responses).hasSize(1);
         assertThat(responses.get(0).getUserId()).isEqualTo(member.getMemberUuid());
         assertThat(responses.get(0).getAddressId()).isEqualTo(own.getAddressUuid());
+        verify(memberRepository).findByMemberUuid(member.getMemberUuid());
+        verify(memberRepository, never()).findByMemberUuidForUpdate(any());
     }
 
     @Test
-    void missingMemberDoesNotInventClientErrorCode() {
+    void missingMemberUsesProposedNotFound() {
         UUID missing = UUID.fromString("11111111-1111-4111-8111-111111111111");
         authenticate(missing);
         when(memberRepository.findByMemberUuid(missing)).thenReturn(Optional.empty());
+        when(memberRepository.findByMemberUuidForUpdate(missing)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> addressService.getAddresses(missing))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(ErrorCode.MEMBER_NOT_FOUND);
         assertThatThrownBy(() -> addressService.createAddress(
                         missing,
                         new AddressCreateRequestDto("a", "b", "c", "d", "e", false)))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(ErrorCode.MEMBER_NOT_FOUND);
         verify(addressRepository, never()).saveAndFlush(any());
+        verify(addressRepository, never()).findByMemberUuidAndDeletedAtIsNullOrderByCreatedAtDesc(any());
+        verify(addressRepository, never()).findByMemberUuidAndDefaultAddressTrueAndDeletedAtIsNull(any());
     }
 
     @Test
@@ -178,6 +195,10 @@ class AddressServiceTest {
         assertThat(response.getAddressLine()).isEqualTo("대상주소");
         assertThat(target.isDefaultAddress()).isTrue();
         assertThat(previous.isDefaultAddress()).isFalse();
+        InOrder order = inOrder(memberRepository, addressRepository);
+        order.verify(memberRepository).findByMemberUuidForUpdate(member.getMemberUuid());
+        order.verify(addressRepository).findByAddressUuidAndDeletedAtIsNull(target.getAddressUuid());
+        verify(memberRepository, never()).findByMemberUuid(any());
     }
 
     @Test

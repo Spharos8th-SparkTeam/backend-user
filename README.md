@@ -330,13 +330,17 @@ JWT_ACCESS_TOKEN_TTL=PT1H
 | 유효한 토큰으로 다른 회원의 `userId` | `403`. 현재 응답 code는 `4300` |
 | 본인 `userId`에 다른 회원의 `addressId` | `403`. 현재 응답 code는 `4300`. 그 주소의 값과 기본 여부는 유지 |
 | 기본 배송지 `DELETE` | `400`, code `4014`. `deleted_at`은 비어 있고 목록에 남는다 |
+| 토큰과 경로 `userId`는 같은데 회원 행이 없음 | 제안 `404`, code `4200`. 합의 전이며 공유 CSV에는 없다 |
+
+등록·수정·삭제는 본인 확인 뒤 첫 DB 조회에서 그 회원 행을 `FOR UPDATE`로 잠근다. 잠금을 얻은 다음에 배송지와 기본 배송지를 조회한다. 목록 조회는 잠그지 않는다.
 
 성공 경로·본문 필드·상태는 CSV와 같다. 등록 `201`, 목록 `200`, 수정 `200`, 삭제 `204`. 요청 필드는 `recipientName`, `phoneNumber`, `addressLine`, `addressDetail`, `postcode`, `defaultAddress`다. 응답에는 `addressId`, `userId`가 더 있다.
 
-아래 둘은 현재 구현이다. 합의된 계약이 아니며, 이번 작업에서 응답 코드는 바꾸지 않았다.
+아래는 현재 구현이다. 합의된 계약이 아니며, 이번 작업에서 응답 코드는 바꾸지 않았다.
 
 - 현재 기본 배송지에 `defaultAddress: false`를 보내면 `400`, code `4015`다. 스키마는 활성 기본 배송지 0건을 허용한다.
 - 없는 `addressId`는 `400`, code `4000`이다. 404 코드 대역이 없어 기존 400을 쓴다.
+- 회원 행이 없을 때의 `404`/`4200`은 제안이다. 400은 `4000`, 401은 `4100`, 임시 403은 `4300`이라 비어 있는 404 자리에 `4200`을 두었다. 프로필 조회는 이 번호로 바꾸지 않았고, 회원 행이 없으면 여전히 번호 없는 서버 오류다.
 
 #### 검증 기록
 
@@ -344,8 +348,9 @@ JWT_ACCESS_TOKEN_TTL=PT1H
 |---|---|
 | 이전 자동 테스트 | `AddressServiceTest` 7건, `AddressAccessTest` 3건, `RequestDtoBindingTest` 6건, `UserServiceApplicationTests` 1건. 등록·수정·삭제, 미인증 `401`, 타인 `403`, 다른 회원 `addressId` 거절, 기본 배송지 삭제 `400`/`4014`, 거절 후 값 유지 |
 | 이전 MySQL | `AddressLocalMysqlTest` 3건. `127.0.0.1:13306` 스키마 `member`. 이번 픽스처만 삭제 |
-| 이번 확인 | 빈 `member_pr_check`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, `shipping_address` 포함, 약관 4건, 프로시저 없음. `member_boot_check`에는 `shipping-address.sql`만 적용했다. 회원 1건과 약관 4건은 그대로고 배송지 행은 0이다. `member-init.sql`은 다시 실행하지 않았다. `member` 6건은 그대로다. 같은 복사 계정으로 `local` `bootRun`, Tomcat `55099`, Swagger `200`. 등록 `201`, 목록 `200`, 수정 `200`에서 `addressDetail`은 `2층`이고 나머지 필드는 유지, 재조회 `200`, 기본이 아닌 주소 삭제 `204` 후 목록에서 제외, 기본 배송지는 남음. 기본 삭제 `400`/`4014`, `deleted_at`은 비어 있고 목록에 남음. 미인증 `401`/`4103`. 다른 `userId`와 다른 회원 `addressId`는 `403`/`4300`이고 그 주소 값과 기본 여부는 유지. 확인 후 복사 스키마는 삭제했다. `member_boot_check.shipping_address` 빈 테이블은 남겼다. 원본 비밀번호는 쓰지 않았다 |
-| 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포 |
+| 이전 확인 | 빈 `member_pr_check`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, `shipping_address` 포함, 약관 4건, 프로시저 없음. `member_boot_check`에는 `shipping-address.sql`만 적용했다. 회원 1건과 약관 4건은 그대로고 배송지 행은 0이다. `member-init.sql`은 다시 실행하지 않았다. `member` 6건은 그대로다. 같은 복사 계정으로 `local` `bootRun`, Tomcat `55099`, Swagger `200`. 등록 `201`, 목록 `200`, 수정 `200`에서 `addressDetail`은 `2층`이고 나머지 필드는 유지, 재조회 `200`, 기본이 아닌 주소 삭제 `204` 후 목록에서 제외, 기본 배송지는 남음. 기본 삭제 `400`/`4014`, `deleted_at`은 비어 있고 목록에 남음. 미인증 `401`/`4103`. 다른 `userId`와 다른 회원 `addressId`는 `403`/`4300`이고 그 주소 값과 기본 여부는 유지. 확인 후 복사 스키마는 삭제했다. `member_boot_check.shipping_address` 빈 테이블은 남겼다. 원본 비밀번호는 쓰지 않았다 |
+| 이번 확인 | 새 컨테이너 MySQL 8.0.46 `127.0.0.1:13316`, 스키마 `member_addr_lock`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건, 프로시저 없음, 배송지 0건. 기존 `user-signup-mysql`은 시작하지 않았다. `./gradlew test` 80건 통과, 실패 0, 건너뜀 0. `./gradlew localMysqlTest --tests com.spark.user.address.AddressLocalMysqlTest --tests com.spark.user.address.AddressOverlapLocalMysqlTest` 7건 통과, 실패 0, 건너뜀 0. `AddressLocalMysqlTest` 5건은 등록 `201`, 목록 `200`, 수정 `200`, 비기본 삭제 `204`와 목록 제외, 기본 삭제 `400`/`4014`, 미인증 `401`/`4103`, 다른 `userId`와 다른 회원 `addressId` `403`/`4300`, 기본 해제 `400`/`4015`, 없는 배송지 `400`/`4000`, 회원 부재 `404`/`4200`이다. `AddressOverlapLocalMysqlTest`는 서로 다른 트랜잭션이다. 첫 배송지 DML 직전에 한쪽을 붙잡고 `performance_schema.data_locks`에서 회원 행 `WAITING`이 1건인 것을 본 뒤에 풀었다. 순차 호출이 아니다. 상태를 남긴 실행은 잠금 대기 1, DELETE `204`, PATCH `400`/`4000`, 수령인 이름 `겹침`, `deleted_at` 유지, 목록 0건이었다. PATCH가 먼저 커밋되어 `200`이어도 DELETE `204` 뒤 `deleted_at`이 남고 목록이 비면 같은 테스트가 통과한다. 출력만 뺀 재실행도 통과했다. 기본 배송지 POST 두 건은 잠금 대기 1, 둘 다 `201`, 활성 행 2건, 활성 기본 배송지 1건이다. 픽스처는 지웠다. 확인 후 컨테이너는 삭제했다 |
+| 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포. 이번 실행에서 `bootRun`과 Swagger는 반복하지 않았다 |
 
 ### 검증 기록
 
