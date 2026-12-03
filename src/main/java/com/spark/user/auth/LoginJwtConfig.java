@@ -23,6 +23,16 @@ import java.util.List;
 @Configuration
 public class LoginJwtConfig {
 
+    // issuer, audience가 없어도 비어 있지 않은 비밀값은 기동 때 검사한다.
+    @Bean
+    Hs256SecretCheck hs256SecretCheck(Environment environment) {
+        String secret = environment.getProperty(Hs256LoginAccessToken.SECRET);
+        if (secret != null && !secret.isBlank()) {
+            Hs256Secret.key(secret);
+        }
+        return new Hs256SecretCheck();
+    }
+
     @Bean
     @Conditional(LoginJwtIssuanceCondition.class)
     LoginAccessToken loginAccessToken(Environment environment, Clock clock) {
@@ -82,4 +92,7 @@ public class LoginJwtConfig {
         }
         return value;
     }
+}
+
+final class Hs256SecretCheck {
 }

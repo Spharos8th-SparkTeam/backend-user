@@ -44,6 +44,7 @@ class EmailLoginNotConnectedTest {
     static void legacyRsaProperties(DynamicPropertyRegistry registry) {
         registry.add("JWT_PRIVATE_KEY", () -> "legacy-private");
         registry.add("JWT_PUBLIC_KEY", () -> "legacy-public");
+        registry.add(Hs256LoginAccessToken.SECRET, () -> "");
         registry.add(Hs256LoginAccessToken.ISSUER, () -> "http://user-service.test");
         registry.add(Hs256LoginAccessToken.AUDIENCE, () -> "respark-local");
         registry.add(Hs256LoginAccessToken.TTL, () -> "PT15M");

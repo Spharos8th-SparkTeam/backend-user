@@ -439,3 +439,9 @@
 - 주석인 Deploy-Dev만 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 `JWT_SECRET_BASE64`로 검사하고 전달하게 바꿨다. job은 켜지 않았다. issuer, audience, TTL은 유지했다. 활성 Deploy-Prod는 RSA 키 검사를 그대로 뒀다. `main` 머지 배포 계약이고 Prod Secret은 만들지 않아서다. 적용할 diff와 배포 담당자 요청은 README에 남겼다.
 - 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 재사용했다. 새 컨테이너와 SQL 재적용은 없다. `protectedResourcesRejectAnonymousOtherMembersAndAdmin` 1건 통과. `./gradlew test` 85건 통과, 실패 0, 건너뜀 0. `loginWithStoredHashReadsOwnProfile` 1건 통과. 로그인 200, 헤더 alg HS256, 본인 조회 200. 픽스처 0건. 확인 후 컨테이너는 멈췄다.
 - 프론트 HS256 대응과 종단 간 로그인은 팀 연동 확인이다. 프론트와 Gateway 저장소는 수정하지 않았다. Dev 잡 활성화, Secret 변경, 배포, 머지는 하지 않았다.
+
+## 2026-12-03
+
+- 이슈 #14, PR #15. 활성 Deploy-Prod가 Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 `JWT_SECRET_BASE64`로 읽게 바꿨다. job 환경변수, SSH `envs`, 필수값 검사, `docker run -e` 네 곳이다. 검사는 `docker rm`보다 먼저다. issuer, audience, TTL은 유지했다. 주석인 Deploy-Dev의 `JWT_SECRET_BASE64` 매핑은 그대로 두고 켜지 않았다.
+- 비어 있지 않은 HS256 비밀값은 issuer, audience 없이 기동 때 형식과 32바이트를 검사한다. 빈 값은 기동을 막지 않는다. `EmailLoginNotConnectedTest`는 비밀값을 빈 문자열로 고정한다.
+- `./gradlew test` 89건 통과, 실패 0, 건너뜀 0. 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`에서 `loginWithStoredHashReadsOwnProfile` 1건 통과. 로그인 200, HS256 Bearer, 본인 조회 200. 새 컨테이너는 없다. 확인 후 기존 컨테이너는 멈췄다. Secret 등록, Dev·Prod 배포, Gateway 경유 호출, `bootRun` 반복, 머지는 하지 않았다.

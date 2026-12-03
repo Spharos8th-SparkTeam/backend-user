@@ -142,8 +142,7 @@ jobs:
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME_PROD }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD_PROD }}
           MAIL_FROM: ${{ secrets.MAIL_FROM_PROD }}
-          JWT_PRIVATE_KEY: ${{ secrets.JWT_PRIVATE_KEY_PROD }}
-          JWT_PUBLIC_KEY: ${{ secrets.JWT_PUBLIC_KEY_PROD }}
+          JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64_PROD }}
           JWT_ISSUER: ${{ secrets.JWT_ISSUER_PROD }}
           JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE_PROD }}
           JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL_PROD }}
@@ -152,7 +151,7 @@ jobs:
           username: ubuntu
           key: ${{ secrets.EC2_KEY }}
           port: 22
-          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,MAIL_FROM,JWT_PRIVATE_KEY,JWT_PUBLIC_KEY,JWT_ISSUER,JWT_AUDIENCE,JWT_ACCESS_TOKEN_TTL
+          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,MAIL_FROM,JWT_SECRET_BASE64,JWT_ISSUER,JWT_AUDIENCE,JWT_ACCESS_TOKEN_TTL
           script: |
             set -eu
             IMAGE="$DOCKER_USERNAME/user-service:$IMAGE_TAG"
@@ -162,8 +161,7 @@ jobs:
             : "${MAIL_USERNAME:?mail username missing}"
             : "${MAIL_PASSWORD:?mail password missing}"
             : "${MAIL_FROM:?mail from missing}"
-            : "${JWT_PRIVATE_KEY:?JWT private key missing}"
-            : "${JWT_PUBLIC_KEY:?JWT public key missing}"
+            : "${JWT_SECRET_BASE64:?JWT secret missing}"
             : "${JWT_ISSUER:?JWT issuer missing}"
             : "${JWT_AUDIENCE:?JWT audience missing}"
             : "${JWT_ACCESS_TOKEN_TTL:?JWT ttl missing}"
@@ -188,8 +186,7 @@ jobs:
               -e MAIL_PASSWORD \
               -e MAIL_FROM \
               -e MAIL_SMTP_STARTTLS=true \
-              -e JWT_PRIVATE_KEY \
-              -e JWT_PUBLIC_KEY \
+              -e JWT_SECRET_BASE64 \
               -e JWT_ISSUER \
               -e JWT_AUDIENCE \
               -e JWT_ACCESS_TOKEN_TTL \
