@@ -85,10 +85,32 @@ class AddressServiceTest {
         assertThat(response.getDefaultAddress()).isTrue();
         InOrder order = inOrder(memberRepository, addressRepository);
         order.verify(memberRepository).findByMemberUuidForUpdate(member.getMemberUuid());
+        order.verify(addressRepository).countByMemberUuidAndDeletedAtIsNull(member.getMemberUuid());
         order.verify(addressRepository)
                 .findByMemberUuidAndDefaultAddressTrueAndDeletedAtIsNull(member.getMemberUuid());
         verify(memberRepository, never()).findByMemberUuid(any());
         verify(addressRepository).saveAndFlush(any(ShippingAddress.class));
+    }
+
+    @Test
+    void createRejectsWhenActiveAddressLimitReached() {
+        when(addressRepository.countByMemberUuidAndDeletedAtIsNull(member.getMemberUuid())).thenReturn(10L);
+
+        assertThatThrownBy(() -> addressService.createAddress(
+                        member.getMemberUuid(),
+                        new AddressCreateRequestDto(
+                                "홍길동",
+                                "010-0000-0000",
+                                "서울시 중구 세종대로 110",
+                                "1층",
+                                "04524",
+                                false)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(ErrorCode.ADDRESS_LIMIT_EXCEEDED);
+        verify(addressRepository, never()).saveAndFlush(any());
+        verify(addressRepository, never())
+                .findByMemberUuidAndDefaultAddressTrueAndDeletedAtIsNull(any());
     }
 
     @Test

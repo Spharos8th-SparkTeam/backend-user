@@ -22,6 +22,7 @@ public enum ErrorCode {
     DEFAULT_ADDRESS_NOT_DELETABLE(400, 4014, "기본 배송지는 삭제할 수 없습니다."),
     // FIXME: 스키마는 활성 기본 배송지 0건을 허용한다. 삭제 4014가 기본을 남기므로 해제는 합의 전 이 번호로 거절한다. (#9)
     DEFAULT_ADDRESS_REQUIRED(400, 4015, "기본 배송지는 다른 배송지로 바꾼 뒤에 해제할 수 있습니다."),
+    ADDRESS_LIMIT_EXCEEDED(400, 4016, "배송지는 최대 10개까지 등록할 수 있습니다."),
 
     // HTTP 401 (4100~4199)
     INVALID_EMAIL_OR_PASSWORD(401, 4100, "이메일 또는 비밀번호가 올바르지 않습니다."),

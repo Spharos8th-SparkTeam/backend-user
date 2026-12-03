@@ -13,5 +13,7 @@ public interface ShippingAddressRepository extends JpaRepository<ShippingAddress
 
     List<ShippingAddress> findByMemberUuidAndDefaultAddressTrueAndDeletedAtIsNull(UUID memberUuid);
 
+    long countByMemberUuidAndDeletedAtIsNull(UUID memberUuid);
+
     Optional<ShippingAddress> findByAddressUuidAndDeletedAtIsNull(UUID addressUuid);
 }

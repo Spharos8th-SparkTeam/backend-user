@@ -20,6 +20,8 @@ import java.util.UUID;
 @Service
 public class AddressService {
 
+    private static final int ADDRESS_LIMIT = 10;
+
     private final CurrentMember currentMember;
     private final ObjectProvider<ShippingAddressRepository> shippingAddressRepository;
     private final ObjectProvider<MemberRepository> memberRepository;
@@ -46,6 +48,10 @@ public class AddressService {
     public AddressResponseDto createAddress(UUID userId, AddressCreateRequestDto request) {
         currentMember.requireOwnUser(userId);
         lockOwnMember(userId);
+        // 동시 등록은 회원 행 잠금 뒤 활성 개수로 막는다.
+        if (addresses().countByMemberUuidAndDeletedAtIsNull(userId) >= ADDRESS_LIMIT) {
+            throw new BusinessException(ErrorCode.ADDRESS_LIMIT_EXCEEDED);
+        }
         boolean makeDefault = Boolean.TRUE.equals(request.getDefaultAddress());
         if (makeDefault) {
             clearCurrentDefaults(userId);
