@@ -1,5 +1,7 @@
 package com.spark.user.auth;
 
+import com.spark.user.address.entity.ShippingAddress;
+import com.spark.user.address.repository.ShippingAddressRepository;
 import com.spark.user.common.crypto.BCryptOneWayHasher;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.entity.MemberCredential;
@@ -19,6 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,6 +31,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -62,6 +66,9 @@ class EmailLoginAccessTest {
     @MockitoBean
     private MemberCredentialRepository credentialRepository;
 
+    @MockitoBean
+    private ShippingAddressRepository shippingAddressRepository;
+
     private Member member;
 
     @BeforeEach
@@ -72,6 +79,17 @@ class EmailLoginAccessTest {
         lenient().when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
         lenient().when(credentialRepository.findById(member.getMemberUuid()))
                 .thenReturn(Optional.of(MemberCredential.create(member.getMemberUuid(), passwordHash)));
+        ShippingAddress address = ShippingAddress.create(
+                member.getMemberUuid(),
+                "홍길동",
+                "010-0000-0000",
+                "서울시 중구 세종대로 110",
+                "1층",
+                "04524",
+                true);
+        lenient().when(shippingAddressRepository
+                        .findByMemberUuidAndDeletedAtIsNullOrderByCreatedAtDesc(any()))
+                .thenReturn(List.of(address));
     }
 
     @Test

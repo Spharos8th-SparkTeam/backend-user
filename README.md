@@ -70,7 +70,7 @@ src/main/java/com/spark/user/
 
 각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
-빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
+빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 테이블도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
 
 ## 실행 방법
 
@@ -85,7 +85,8 @@ MySQL은 평소 쓰던 Workbench 접속을 연다. 접속 정보에서 **호스�
 | 처음 테스트해서 회원 DB가 없음 | Workbench에서 빈 회원 DB를 만든 뒤 `docs/sql/member-init.sql` 전체를 한 번 실행한다. |
 | 회원 DB는 있으나 테이블이 하나도 없음 | 해당 DB를 선택하고 `docs/sql/member-init.sql` 전체를 한 번 실행한다. |
 | 예전 `member-schema.sql`만 적용해 `email_verification_limit`이 없음 | `docs/sql/email-verification-limit.sql`을 실행한다. |
-| #13 기준으로 회원 DB와 약관이 준비됨 | 기존 DB를 사용한다. |
+| 회원 DB는 준비됐고 `shipping_address`만 없음 | `docs/sql/shipping-address.sql`을 실행한다. |
+| 회원 DB와 `shipping_address`가 이미 준비됨 | 기존 DB를 사용한다. |
 
 Workbench 왼쪽 **Schemas**에서 사용할 DB 이름을 더블 클릭해 기본 스키마로 선택한다. SQL이 필요한 경우 **File → Open SQL Script**에서 위 파일을 연 뒤 전체를 실행한다. 테이블이 있는 DB에는 `member-init.sql`을 다시 실행하지 않는다. 아래 상세 절차는 로컬 DB에만 적용한다.
 
@@ -127,7 +128,7 @@ IntelliJ로 실행할 경우 `com.spark.user.UserServiceApplication`, JDK 17, �
 
 터미널이나 IntelliJ Run 콘솔에서 `Tomcat started on port` 뒤 숫자를 찾는다. 예를 들어 `54321`이면 `http://127.0.0.1:54321/swagger-ui.html`을 연다. `GET /api/v1/terms` 실행 결과가 `200`이고 SERVICE, PRIVACY, PAYMENT, MARKETING이 있으면 DB 연결을 확인한 것이다.
 
-이어서 [PR #10 프로필 수동 테스트](#팀원-수동-테스트-pr-10-프로필)를 진행한다.
+이어서 [PR #11 배송지 수동 테스트](#팀원-수동-테스트-pr-11-배송지)를 진행한다.
 
 ### DB 준비 상세
 
@@ -151,7 +152,7 @@ CREATE DATABASE member
 
 #### 빈 스키마
 
-Workbench에서 1번의 빈 스키마를 선택한 뒤 `docs/sql/member-init.sql` 전체를 실행한다. 파일에는 `USE`가 없다. 선택한 스키마에 회원, 자격 증명, 약관, 약관 동의, 이메일 인증, 인증 제한 테이블과 약관 4건을 만든다. 스키마를 선택하지 않았거나 베이스 테이블이 하나라도 있으면 실행은 중단된다. 같은 파일은 다시 실행하지 않는다.
+Workbench에서 1번의 빈 스키마를 선택한 뒤 `docs/sql/member-init.sql` 전체를 실행한다. 파일에는 `USE`가 없다. 선택한 스키마에 회원, 자격 증명, 약관, 약관 동의, 이메일 인증, 인증 제한, 배송지 테이블과 약관 4건을 만든다. 스키마를 선택하지 않았거나 베이스 테이블이 하나라도 있으면 실행은 중단된다. 같은 파일은 다시 실행하지 않는다.
 
 mysql 클라이언트를 쓸 때는 데이터베이스 인자로 그 스키마를 지정한다.
 
@@ -182,6 +183,20 @@ mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source
 ```
 
 `member`는 이미 데이터가 있는 로컬 스키마 이름으로 바꾼다. 공유 Dev·Prod `user`에는 실행하지 않는다.
+
+#### 이미 초기화한 로컬 스키마에 배송지 추가
+
+`docs/sql/member-init.sql`을 이미 적용한 로컬 스키마에는 그 파일을 다시 실행하지 않는다. 배송지 테이블이 없으면 그 스키마를 선택한 뒤 `docs/sql/shipping-address.sql`을 실행한다. 파일에는 `USE`가 없다. `CREATE TABLE IF NOT EXISTS`로 `shipping_address`만 추가한다. 회원 행과 약관 행은 넣거나 고치지 않는다. 같은 이름의 테이블이 있으면 이 파일은 그 테이블을 바꾸지 않는다. 프로시저를 만들지 않으므로 `CREATE`만 있으면 된다. 공유 Dev·Prod `user`에는 실행하지 않는다.
+
+```bash
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member < docs/sql/shipping-address.sql
+```
+
+```powershell
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source docs/sql/shipping-address.sql"
+```
+
+`member`는 `#13`으로 초기화한 로컬 스키마 이름으로 바꾼다.
 
 앱 계정은 대상 스키마에 `SELECT`, `INSERT`, `UPDATE`, `DELETE`가 필요하다. Hibernate는 `ddl-auto: validate`만 하므로 앱 기동은 테이블을 만들거나 고치지 않는다.
 
@@ -260,38 +275,83 @@ JWT_ACCESS_TOKEN_TTL=PT1H
 2. 가입 요청과 별도로 `POST /api/v1/auth/login`을 호출한다. 기대는 `200`이다. 응답 헤더 `Authorization`은 `Bearer`로 시작하고, 본문에는 토큰이 없다.
 3. Swagger Authorize에는 `Bearer`를 뺀 토큰 문자열만 넣는다. 로그인 본문의 `userId`로 `GET /api/v1/users/{userId}`를 호출한다. 기대는 `200`이다. `swagger-ui.persist-authorization`은 브라우저를 새로 열어도 그 입력이 남는 설정이다. 브라우저에서 토큰이 유지되는지는 이 문서의 확인 항목이 아니다.
 
-### 팀원 수동 테스트 (PR #10 프로필)
+### 팀원 수동 테스트 (PR #11 배송지)
 
 [실행 방법](#실행-방법)에 따라 DB를 준비하고, [macOS 터미널](#macos-터미널) · [Windows PowerShell](#windows-powershell) 중 하나로 앱을 실행한다. `.env`에는 DB 접속값과 로그인용 JWT 설정이 있어야 한다.
 
 테스트 계정이 없다면 [이메일 발송 → 인증 확인 → 가입](#4-회원-앱만-켜서-테스트)을 먼저 진행한다. 이때 `.env`에 SMTP 설정도 필요하다. 기존 계정이 있다면 같은 DB에 가입된 테스트 계정으로 로그인한다.
 
-이미 가입된 테스트 계정으로 `POST /api/v1/auth/login`을 호출한다. 기대는 `200`이다. 본문 `userId`를 복사한다. 응답 헤더 `Authorization`은 `Bearer`로 시작하고 본문에는 토큰이 없다. Swagger Authorize에는 `Bearer`를 뺀 토큰 문자열만 넣는다.
+이미 가입된 테스트 계정으로 `POST /api/v1/auth/login`을 호출한다. 기대는 `200`이다. Authorize에는 `Bearer`를 뺀 토큰 문자열만 넣는다. 경로는 Swagger 태그 **배송지**와 `docs/api-specification-fixed.csv`가 같다.
 
-1. 그 `userId`로 `GET /api/v1/users/{userId}`. 기대는 `200`이고 `status`는 `ACTIVE`다.
-2. 같은 `userId`로 `PATCH /api/v1/users/{userId}`. 기대는 `200`이고 응답의 `nickname`, `profileImageKey`, `preferredLanguage`가 요청과 같다. 요청에 없는 필드는 유지된다.
+1. `POST /api/v1/users/{userId}/address`. Path `userId`는 로그인 본문 UUID다. 기대는 `201`이다.
 
 ```json
 {
-  "nickname": "respark_new",
-  "profileImageKey": "profiles/example.png",
-  "preferredLanguage": "en"
+  "recipientName": "홍길동",
+  "phoneNumber": "010-0000-0000",
+  "addressLine": "서울시 중구 세종대로 110",
+  "addressDetail": "1층",
+  "postcode": "04524",
+  "defaultAddress": true
 }
 ```
 
-3. 같은 `userId`로 `GET /api/v1/users/{userId}`를 다시 호출한다. 기대는 `200`이고 2번의 세 값이 그대로다.
-4. Authorize를 비운 뒤 본인 `GET` 또는 `PATCH`는 `401`이고 현재 응답 code는 `4103`이다.
-5. 유효한 토큰으로 Path `userId`만 다른 회원 UUID를 넣으면 `403`이고 현재 응답 code는 `4300`이다.
-6. 4번과 5번 뒤 그 행의 `nickname`, `profile_image_key`, `preferred_language`는 거절 전과 같다.
+2. `GET /api/v1/users/{userId}/address`. 기대는 `200` 배열이다. 방금 등록한 `addressId`를 복사한다. `defaultAddress`는 `true`다.
+3. `PATCH /api/v1/users/{userId}/address/{addressId}`. 기대는 `200`이고 `addressDetail`은 `2층`이다. 보내지 않은 필드는 유지된다.
+
+```json
+{
+  "addressDetail": "2층"
+}
+```
+
+4. 목록 `GET`을 다시 호출한다. 기대는 `200`이고 그 `addressId`의 `addressDetail`이 `2층`이다.
+5. 기본이 아닌 주소를 한 건 더 등록한다. 기대는 `201`이다.
+
+```json
+{
+  "recipientName": "김배송",
+  "phoneNumber": "010-0000-0001",
+  "addressLine": "서울시 중구 세종대로 110",
+  "addressDetail": "별채",
+  "postcode": "04524",
+  "defaultAddress": false
+}
+```
+
+6. 5번의 `addressId`로 `DELETE /api/v1/users/{userId}/address/{addressId}`. 기대는 `204`이고 본문은 없다.
+7. 목록 `GET`. 기대는 `200`이고 5번 `addressId`는 없다. 1번의 기본 배송지는 남는다. 지운 행은 `deleted_at`이 채워져 있다.
+
+거절의 기대:
+
+| 요청 | 기대 |
+|---|---|
+| 토큰 없이 등록·목록·수정·삭제 | `401`. 현재 응답 code는 `4103` |
+| 유효한 토큰으로 다른 회원의 `userId` | `403`. 현재 응답 code는 `4300` |
+| 본인 `userId`에 다른 회원의 `addressId` | `403`. 현재 응답 code는 `4300`. 그 주소의 값과 기본 여부는 유지 |
+| 기본 배송지 `DELETE` | `400`, code `4014`. `deleted_at`은 비어 있고 목록에 남는다 |
+| 토큰과 경로 `userId`는 같은데 회원 행이 없음 | 제안 `404`, code `4200`. 합의 전이며 공유 CSV에는 없다 |
+
+등록·수정·삭제는 본인 확인 뒤 첫 DB 조회에서 그 회원 행을 `FOR UPDATE`로 잠근다. 잠금을 얻은 다음에 배송지와 기본 배송지를 조회한다. 목록 조회는 잠그지 않는다.
+
+성공 경로·본문 필드·상태는 CSV와 같다. 등록 `201`, 목록 `200`, 수정 `200`, 삭제 `204`. 요청 필드는 `recipientName`, `phoneNumber`, `addressLine`, `addressDetail`, `postcode`, `defaultAddress`다. 응답에는 `addressId`, `userId`가 더 있다.
+
+아래는 현재 구현이다. 합의된 계약이 아니며, 이번 작업에서 응답 코드는 바꾸지 않았다.
+
+- 현재 기본 배송지에 `defaultAddress: false`를 보내면 `400`, code `4015`다. 스키마는 활성 기본 배송지 0건을 허용한다.
+- 없는 `addressId`는 `400`, code `4000`이다. 404 코드 대역이 없어 기존 400을 쓴다.
+- 회원 행이 없을 때의 `404`/`4200`은 제안이다. 400은 `4000`, 401은 `4100`, 임시 403은 `4300`이라 비어 있는 404 자리에 `4200`을 두었다. 프로필 조회는 이 번호로 바꾸지 않았고, 회원 행이 없으면 여전히 번호 없는 서버 오류다.
 
 #### 검증 기록
 
 | 구분 | 결과 |
 |---|---|
-| 이전 자동 테스트 | `UserServiceUpdateTest` 7건, `UserServiceAccessTest` 5건. 본인 수정 후 재조회, 미인증 `401`, 타인 `403`, 거절 후 저장값 유지 |
-| 이전 MySQL | `ProfileUpdateLocalMysqlTest` 4건. `127.0.0.1:13306` 스키마 `member`. 이번 픽스처만 삭제 |
-| 이번 확인 | `local` `bootRun`, Eureka 꺼짐. `127.0.0.1:13306`의 빈 `member_pr_check`에 `member_boot_check` 회원 1건을 복사하고 복사본 해시만 바꿨다. 원본 회원 1건과 `member` 6건은 그대로다. 원본 비밀번호는 쓰지 않았다. Tomcat `52193`. `swagger-ui.html`은 `302` 후 `200`. swagger-config의 `persistAuthorization`은 true. 로그인 `200`, `Authorization: Bearer`, 본문에 토큰 없음. 본인 GET `200` `ACTIVE`, PATCH `200`, 재조회 GET `200`에서 `pr10nick`, `profiles/pr10.png`, `en` 유지. 미인증 GET·PATCH `401`/`4103`. 타인 PATCH `403`/`4300`. 거절 뒤 본인 세 값과 타인 닉네임은 유지. 확인 후 복사 스키마는 삭제했다 |
-| 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포 |
+| 이전 자동 테스트 | `AddressServiceTest` 7건, `AddressAccessTest` 3건, `RequestDtoBindingTest` 6건, `UserServiceApplicationTests` 1건. 등록·수정·삭제, 미인증 `401`, 타인 `403`, 다른 회원 `addressId` 거절, 기본 배송지 삭제 `400`/`4014`, 거절 후 값 유지 |
+| 이전 MySQL | `AddressLocalMysqlTest` 3건. `127.0.0.1:13306` 스키마 `member`. 이번 픽스처만 삭제 |
+| 이전 확인 | 빈 `member_pr_check`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, `shipping_address` 포함, 약관 4건, 프로시저 없음. `member_boot_check`에는 `shipping-address.sql`만 적용했다. 회원 1건과 약관 4건은 그대로고 배송지 행은 0이다. `member-init.sql`은 다시 실행하지 않았다. `member` 6건은 그대로다. 같은 복사 계정으로 `local` `bootRun`, Tomcat `55099`, Swagger `200`. 등록 `201`, 목록 `200`, 수정 `200`에서 `addressDetail`은 `2층`이고 나머지 필드는 유지, 재조회 `200`, 기본이 아닌 주소 삭제 `204` 후 목록에서 제외, 기본 배송지는 남음. 기본 삭제 `400`/`4014`, `deleted_at`은 비어 있고 목록에 남음. 미인증 `401`/`4103`. 다른 `userId`와 다른 회원 `addressId`는 `403`/`4300`이고 그 주소 값과 기본 여부는 유지. 확인 후 복사 스키마는 삭제했다. `member_boot_check.shipping_address` 빈 테이블은 남겼다. 원본 비밀번호는 쓰지 않았다 |
+| 이번 확인 | 새 컨테이너 MySQL 8.0.46 `127.0.0.1:13316`, 스키마 `member_addr_lock`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건, 프로시저 없음, 배송지 0건. 기존 `user-signup-mysql`은 시작하지 않았다. `./gradlew test` 80건 통과, 실패 0, 건너뜀 0. `./gradlew localMysqlTest --tests com.spark.user.address.AddressLocalMysqlTest --tests com.spark.user.address.AddressOverlapLocalMysqlTest` 7건 통과, 실패 0, 건너뜀 0. `AddressLocalMysqlTest` 5건은 등록 `201`, 목록 `200`, 수정 `200`, 비기본 삭제 `204`와 목록 제외, 기본 삭제 `400`/`4014`, 미인증 `401`/`4103`, 다른 `userId`와 다른 회원 `addressId` `403`/`4300`, 기본 해제 `400`/`4015`, 없는 배송지 `400`/`4000`, 회원 부재 `404`/`4200`이다. `AddressOverlapLocalMysqlTest`는 서로 다른 트랜잭션이다. 첫 배송지 DML 직전에 한쪽을 붙잡고 `performance_schema.data_locks`에서 회원 행 `WAITING`이 1건인 것을 본 뒤에 풀었다. 순차 호출이 아니다. 상태를 남긴 실행은 잠금 대기 1, DELETE `204`, PATCH `400`/`4000`, 수령인 이름 `겹침`, `deleted_at` 유지, 목록 0건이었다. PATCH가 먼저 커밋되어 `200`이어도 DELETE `204` 뒤 `deleted_at`이 남고 목록이 비면 같은 테스트가 통과한다. 출력만 뺀 재실행도 통과했다. 기본 배송지 POST 두 건은 잠금 대기 1, 둘 다 `201`, 활성 행 2건, 활성 기본 배송지 1건이다. 픽스처는 지웠다. 확인 후 컨테이너는 삭제했다 |
+| 권한 재확인 | 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 재사용했다. SQL은 다시 적용하지 않았다. 로컬 전용 계정은 `member_boot_check`의 `SELECT`, `INSERT`, `UPDATE`, `DELETE`와 `performance_schema.data_locks`의 `SELECT`만 가졌다. `./gradlew localMysqlTest --tests com.spark.user.address.AddressOverlapLocalMysqlTest` 2건 통과, 실패 0, 건너뜀 0. 회원 행 잠금 대기가 있었고 DELETE `204` 뒤 `deleted_at`이 남아 목록이 비었다. 기본 배송지 POST 두 건은 둘 다 `201`이고 활성 기본 배송지는 1건이었다. 이번 픽스처는 지웠다. `member` 회원 6건과 `member_boot_check`의 기존 회원 1건, 약관 4건은 그대로다. 확인 후 그 전용 계정은 지웠다. Dev·Prod 권한은 바꾸지 않았다 |
+| 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포. 이번 실행에서 `bootRun`과 Swagger는 반복하지 않았다 |
 
 ### 검증 기록
 
@@ -323,7 +383,7 @@ JWT_ACCESS_TOKEN_TTL=PT1H
 
 프론트가 API 주소를 환경변수로 받으면 그 값을 로그의 `Tomcat started on port` 주소로 둔다. Next.js에서 브라우저에 노출하는 값은 `NEXT_PUBLIC_`으로 시작한다. 예: `NEXT_PUBLIC_API_URL=http://127.0.0.1:<port>`. 주소를 바꾼 뒤 프론트 개발 서버를 다시 실행한다.
 
-DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew test`는 그 프로필의 테스트를 실행하고, 개발자가 지정한 회원 DB에는 연결하지 않는다. `localMysqlTest`는 초기 SQL이 이미 적용된 로컬 스키마가 있을 때만 실행한다.
+DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew test`는 그 프로필의 테스트를 실행하고, 개발자가 지정한 회원 DB에는 연결하지 않는다. `localMysqlTest`는 초기 SQL이 이미 적용된 로컬 스키마가 있을 때만 실행한다. 이 테스트의 로컬 전용 계정은 그 스키마의 `SELECT`, `INSERT`, `UPDATE`, `DELETE`와 `performance_schema.data_locks`의 `SELECT`가 필요하다. 배송지 동시성 테스트가 앱 데이터소스로 그 테이블의 잠금 대기를 조회한다. Dev·Prod 계정에는 이 조회 권한을 넣지 않는다.
 
 ## 환경변수
 

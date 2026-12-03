@@ -114,6 +114,27 @@ BEGIN
       CONSTRAINT ck_email_verification_limit_count CHECK (failed_attempt_count >= 0)
     ) COMMENT='이메일·용도별 인증번호 실패 횟수. 재발송으로는 초기화하지 않는다';
 
+    CREATE TABLE shipping_address (
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      address_uuid CHAR(36) NOT NULL,
+      member_uuid CHAR(36) NOT NULL,
+      recipient_name VARCHAR(100) NOT NULL,
+      phone_number VARCHAR(30) NOT NULL,
+      address_line VARCHAR(255) NOT NULL,
+      address_detail VARCHAR(150) NOT NULL,
+      postcode VARCHAR(20) NOT NULL,
+      is_default TINYINT(1) NOT NULL DEFAULT 0,
+      deleted_at DATETIME(6) NULL,
+      created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+      updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+      default_marker CHAR(36)
+        GENERATED ALWAYS AS (CASE WHEN is_default = 1 AND deleted_at IS NULL THEN member_uuid ELSE NULL END) STORED,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_address_uuid (address_uuid),
+      UNIQUE KEY uk_address_one_default (default_marker),
+      KEY ix_address_member (member_uuid, deleted_at)
+    ) COMMENT='회원 배송지. 기본 배송지는 회원당 하나이며 삭제를 막는다';
+
     INSERT INTO terms_document (
       terms_uuid, terms_code, version_label, title, content_url, required_flag, effective_at
     ) VALUES

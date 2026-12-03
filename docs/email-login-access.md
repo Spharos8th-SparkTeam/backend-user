@@ -76,7 +76,7 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 - 서비스 이름: `user-service`
 - 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`
 - `/api/v1/auth/**` 전체는 공개가 아니다. 소셜 가입·로그인, 비밀번호 변경·재설정은 토큰 없이 열지 않는다. 비밀번호 재설정의 공개 범위는 재설정 증표와 함께 구현할 때 정한다.
-- 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|POST /api/v1/users/{userId}/account`
+- 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}/address/{addressId}`, `GET|HEAD|POST /api/v1/users/{userId}/account`
 - `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.
 - `POST /api/v1/auth/logout`, 토큰 갱신, 가입 후 자동 로그인은 이 접근 제어에 포함하지 않았다.
 - 로그인 200의 `Authorization` 응답 헤더를 브라우저까지 전달하고, 위 CORS 노출 헤더를 붙인다.

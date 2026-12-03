@@ -35,6 +35,7 @@ class UserServiceApplicationTests {
                 "/api/v1/auth/password",
                 "/api/v1/users/{userId}",
                 "/api/v1/users/{userId}/address",
+                "/api/v1/users/{userId}/address/{addressId}",
                 "/api/v1/users/{userId}/account",
                 "/api/v1/terms",
                 "/api/v1/admin/{userId}");
