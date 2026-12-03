@@ -450,3 +450,9 @@
 
 - 이슈 #14, PR #15. 활성 Deploy-Prod가 기존 컨테이너를 지우기 전에 `JWT_SECRET_BASE64`를 `Hs256Secret`과 같이 검사한다. 공백과 디코딩 실패는 길이 검사 전에 멈추고, 디코딩 결과가 32바이트보다 짧아도 멈춘다. 로그에는 키 원문과 디코딩 결과를 남기지 않는다. 주석인 Deploy-Dev는 그대로다.
 - 로컬 bash와 mawk 1.3.4에서 임시 값만 확인했다. 빈 키, 잘못된 Base64, 디코딩에 실패하는 긴 문자열, 31바이트 키는 `docker rm`·`docker run`에 도달하지 않았다. 32바이트 키는 검사를 통과했다. 운영 Secret과 운영 컨테이너는 쓰지 않았다. 프론트 HS256 대응, 실제 운영 Secret 등록과 배포 검증, Dev 잡 활성화, Gateway 수정, 배포, 머지는 하지 않았다.
+
+## 2026-12-03
+
+- 이슈 #14, PR #15. `LoginJwtSecretStartupTest` 공통 runner가 `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`을 빈 값으로 고정한다. 각 테스트는 필요한 값만 덮어쓴다. 앱, 프론트, Gateway, 배포 설정은 바꾸지 않았다.
+- 프로세스 환경변수 `JWT_ISSUER=http://process-env.test`, `JWT_AUDIENCE=process-env-audience`로 이 클래스 6건을 다시 실행했다. 통과 6, 실패 0, 건너뜀 0. `.env`와 사용자·시스템 환경변수는 바꾸지 않았고 실행 뒤 프로세스 값은 지웠다.
+- 배포 전 확인은 로컬 결과와 구분한다. 팀 `backend-user`에 Secret 이름 `JWT_SECRET_BASE64_PROD`는 있다. 값은 읽지 않았다. 프론트 로그인 후 Gateway 경유 본인 조회 200은 실행하지 않았다.

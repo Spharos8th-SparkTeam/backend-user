@@ -11,7 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LoginJwtSecretStartupTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(LoginJwtConfig.class);
+            .withUserConfiguration(LoginJwtConfig.class)
+            .withPropertyValues("JWT_ISSUER=", "JWT_AUDIENCE=", "JWT_ACCESS_TOKEN_TTL=");
 
     @Test
     void malformedSecretFailsStartupWithoutEchoingValue() {
