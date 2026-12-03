@@ -445,3 +445,8 @@
 - 이슈 #14, PR #15. 활성 Deploy-Prod가 Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 `JWT_SECRET_BASE64`로 읽게 바꿨다. job 환경변수, SSH `envs`, 필수값 검사, `docker run -e` 네 곳이다. 검사는 `docker rm`보다 먼저다. issuer, audience, TTL은 유지했다. 주석인 Deploy-Dev의 `JWT_SECRET_BASE64` 매핑은 그대로 두고 켜지 않았다.
 - 비어 있지 않은 HS256 비밀값은 issuer, audience 없이 기동 때 형식과 32바이트를 검사한다. 빈 값은 기동을 막지 않는다. `EmailLoginNotConnectedTest`는 비밀값을 빈 문자열로 고정한다.
 - `./gradlew test` 89건 통과, 실패 0, 건너뜀 0. 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`에서 `loginWithStoredHashReadsOwnProfile` 1건 통과. 로그인 200, HS256 Bearer, 본인 조회 200. 새 컨테이너는 없다. 확인 후 기존 컨테이너는 멈췄다. Secret 등록, Dev·Prod 배포, Gateway 경유 호출, `bootRun` 반복, 머지는 하지 않았다.
+
+## 2026-12-03
+
+- 이슈 #14, PR #15. 활성 Deploy-Prod가 기존 컨테이너를 지우기 전에 `JWT_SECRET_BASE64`를 `Hs256Secret`과 같이 검사한다. 공백과 디코딩 실패는 길이 검사 전에 멈추고, 디코딩 결과가 32바이트보다 짧아도 멈춘다. 로그에는 키 원문과 디코딩 결과를 남기지 않는다. 주석인 Deploy-Dev는 그대로다.
+- 로컬 bash와 mawk 1.3.4에서 임시 값만 확인했다. 빈 키, 잘못된 Base64, 디코딩에 실패하는 긴 문자열, 31바이트 키는 `docker rm`·`docker run`에 도달하지 않았다. 32바이트 키는 검사를 통과했다. 운영 Secret과 운영 컨테이너는 쓰지 않았다. 프론트 HS256 대응, 실제 운영 Secret 등록과 배포 검증, Dev 잡 활성화, Gateway 수정, 배포, 머지는 하지 않았다.

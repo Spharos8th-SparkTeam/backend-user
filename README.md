@@ -402,7 +402,7 @@ DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew
 
 local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml`, `application-dev.yml`, `application-prod.yml`은 이 포트를 다시 정하지 않는다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `http://eureka:8761/eureka/`에 등록하고 조회하며, 인스턴스 IP를 우선한다. Deploy-Prod는 같은 등록 설정을 컨테이너에 넣는다.
 
-로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급한다. 검증은 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`가 있을 때 Spring Security가 HS256만 허용한다. `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64이고 기본 비밀값은 없다. 형식이 아니거나 32바이트보다 짧으면 기동하지 않으며 값은 로그에 남지 않는다. 발급 설정이 하나라도 없으면 로그인 성공으로 응답하지 않는다. 비밀값이나 발급자, 대상이 없으면 보호 API는 401이다. 비어 있지 않은 `JWT_SECRET_BASE64`는 issuer, audience가 없어도 기동 때 형식과 디코딩 후 32바이트를 검사한다. 값이 비어 있으면 그 검사에서 기동을 막지 않는다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 화면에는 JWT가 필요 없다. 이미 받은 RS256 토큰은 거절되므로 다시 로그인한다. 주석인 `Deploy-Dev`는 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. 그 job은 주석이라 실행되지 않는다. 활성 `Deploy-Prod`는 Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. job 환경변수, SSH `envs`, 필수값 검사, `docker run -e` 네 곳을 바꿨다. 필수값 검사는 `docker rm -f user-service`보다 먼저다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`과 Prod Secret `JWT_ISSUER_PROD`, `JWT_AUDIENCE_PROD`, `JWT_ACCESS_TOKEN_TTL_PROD` 전달은 유지한다. GitHub Secret 등록과 Dev·Prod 배포는 하지 않았다. Secret이 없는 `main` 머지는 운영 배포 검사에서 실패하고, 그때 기존 컨테이너는 지우지 않는다.
+로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급한다. 검증은 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`가 있을 때 Spring Security가 HS256만 허용한다. `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64이고 기본 비밀값은 없다. 형식이 아니거나 32바이트보다 짧으면 기동하지 않으며 값은 로그에 남지 않는다. 발급 설정이 하나라도 없으면 로그인 성공으로 응답하지 않는다. 비밀값이나 발급자, 대상이 없으면 보호 API는 401이다. 비어 있지 않은 `JWT_SECRET_BASE64`는 issuer, audience가 없어도 기동 때 형식과 디코딩 후 32바이트를 검사한다. 값이 비어 있으면 그 검사에서 기동을 막지 않는다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 화면에는 JWT가 필요 없다. 이미 받은 RS256 토큰은 거절되므로 다시 로그인한다. 주석인 `Deploy-Dev`는 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. 그 job은 주석이라 실행되지 않는다. 활성 `Deploy-Prod`는 Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. job 환경변수, SSH `envs`, 필수값 검사, `docker run -e` 네 곳을 바꿨다. 필수값 검사 다음에 `Hs256Secret`과 같은 형식·길이 검사를 둔다. 공백뿐이거나 표준 Base64 디코딩에 실패하면 길이 결과와 관계없이 멈춘다. 디코딩한 길이가 32바이트보다 짧아도 멈춘다. 키 원문과 디코딩 결과는 로그에 남기지 않는다. 두 검사 모두 `docker rm -f user-service`보다 먼저다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`과 Prod Secret `JWT_ISSUER_PROD`, `JWT_AUDIENCE_PROD`, `JWT_ACCESS_TOKEN_TTL_PROD` 전달은 유지한다. GitHub Secret 등록과 Dev·Prod 배포는 하지 않았다. Secret이 없거나 표준 Base64가 아니거나 디코딩한 길이가 32바이트보다 짧으면 `main` 머지는 운영 배포 검사에서 실패하고, 그때 기존 컨테이너는 지우지 않는다.
 
 SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정이 있으면 `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 배포는 `smtp.gmail.com`, `587`, `true`를 컨테이너에 넣고, 계정·발신 주소·앱 비밀번호만 Secret으로 둔다.
 
@@ -442,19 +442,20 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱�
 - job 환경변수: `JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64_PROD }}`
 - SSH `envs`: `JWT_SECRET_BASE64`
 - 필수값 검사: `: "${JWT_SECRET_BASE64:?JWT secret missing}"`. 이 검사는 `docker login`, `docker pull`, `docker rm -f user-service`보다 먼저다. Secret이 없으면 잡은 실패하고 기존 컨테이너는 지우지 않는다.
+- 형식·길이 검사: 필수값 다음에 `Hs256Secret`과 같이 앞뒤 공백을 뺀 표준 Base64인지 보고, 디코딩한 길이가 32바이트 이상인지 본다. 공백뿐이거나 디코딩에 실패하면 `JWT secret format invalid`로 멈추고 길이 검사는 하지 않는다. 32바이트보다 짧으면 `JWT secret too short`로 멈춘다. 키 원문과 디코딩 결과는 출력하지 않는다. 이 검사도 `docker login`, `docker pull`, `docker rm -f user-service`, `docker run`보다 먼저다.
 - `docker run -e JWT_SECRET_BASE64`
 
-주석인 `Deploy-Dev`는 켜지 않았다. 주석 안에 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 매핑하는 job 환경변수, 빈 값 검사, `docker run -e`가 있다. issuer, audience, TTL도 있다.
+주석인 `Deploy-Dev`는 켜지 않았다. 이번 형식·길이 검사는 넣지 않았다. 주석 안에 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 매핑하는 job 환경변수, 빈 값 검사, `docker run -e`가 있다. issuer, audience, TTL도 있다.
 
 Secret 등록과 배포 검증은 하지 않았다.
 
 - GitHub Secret `JWT_SECRET_BASE64`, `JWT_SECRET_BASE64_PROD`는 등록하지 않았다. 값은 32바이트 이상 키의 표준 Base64다. 로컬 `.env`의 키와 분리한다. 저장소와 이 문서에는 값을 적지 않는다.
 - Dev 잡 활성화, Dev 배포, Prod 배포, Gateway 경유 호출, 머지는 하지 않았다. 이 항목은 미검증이다.
-- `JWT_SECRET_BASE64_PROD`가 없는 다음 `main` 머지는 Deploy-Prod 필수값 검사에서 실패한다.
+- `JWT_SECRET_BASE64_PROD`가 없거나, 표준 Base64가 아니거나, 디코딩한 길이가 32바이트보다 짧으면 다음 `main` 머지의 Deploy-Prod는 기존 컨테이너를 지우기 전에 실패한다.
 - Secret을 컨테이너에 넣기 전에는 그 환경의 로그인 발급이 연결되지 않고 보호 API는 401이다.
 - Gateway가 토큰을 직접 검증하면 같은 환경의 HS256 비밀값, issuer, audience가 필요하다. Gateway 저장소와 배포 Secret은 바꾸지 않았다. 강사 예제 필터가 요구하는 `type=access`, `jti`, `loginId`, Redis 폐기 조회, 내부 토큰은 이 토큰에 없다.
 - 기존 RS256 토큰은 거절된다. 사용자는 다시 로그인한다.
-- 프론트 서버도 HS256 검증 대응이 따로 필요하다. 프론트 저장소는 수정하지 않았고 종단 간 로그인은 확인하지 않았다.
+- 남은 항목은 프론트 서버의 HS256 대응, 실제 운영 Secret 등록과 배포 검증이다. 프론트 저장소는 수정하지 않았고 종단 간 로그인은 확인하지 않았다. 운영 키와 운영 컨테이너는 이번 확인에 쓰지 않았다.
 
 ### HS256 검증
 
@@ -464,4 +465,5 @@ Secret 등록과 배포 검증은 하지 않았다.
 | 로컬 MySQL | 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 다시 시작했다. 새 컨테이너와 초기 SQL은 없다. 이번 라운드에서 `protectedResourcesRejectAnonymousOtherMembersAndAdmin`은 반복하지 않았다. 이전 확인은 PATCH `200` 뒤 GET 닉네임 `changed`, 미인증 `401`/`4103`, 타인 `403`/`4300`이다 |
 | HS256 로그인 | 같은 DB에서 `loginWithStoredHashReadsOwnProfile` 1건 통과, 실패 0, 건너뜀 0. 로그인 `200`, 응답 헤더 `Authorization`은 `Bearer`, 본문에 토큰 없음, 헤더 `alg`는 HS256, 본인 조회 `200`. 픽스처 삭제 후 `login-access-it-` 회원은 0건이다. 확인 후 기존 컨테이너는 멈췄다 |
 | 로컬 절차 | macOS는 `bash ./gradlew bootRun`, Windows PowerShell은 `.\gradlew.bat bootRun`이다. 키 생성은 [로컬 JWT 비밀값](#로컬-jwt-비밀값)의 macOS `openssl`과 Windows PowerShell이다. 이번 라운드에서 `bootRun`과 Swagger는 반복하지 않았다 |
-| 미검증 | Dev 잡 활성화, GitHub Secret 등록, Dev·Prod 배포, Gateway 경유 호출, 머지. 프론트 서버의 HS256 대응과 종단 간 로그인도 확인하지 않았다 |
+| 배포 전 키 검사 | 활성 `Deploy-Prod` 스크립트를 로컬 bash와 mawk 1.3.4로 실행했다. 임시 값만 썼고 운영 Secret과 운영 컨테이너는 쓰지 않았다. 빈 키는 종료 코드 1, `JWT secret missing`이고 `docker`는 호출되지 않았다. `not-base64!!!`와 디코딩에 실패하는 긴 문자열은 종료 코드 1, `JWT secret format invalid`이며 `JWT secret too short`는 나오지 않았고 `docker rm`·`docker run`에 도달하지 않았다. 31바이트 표준 Base64는 종료 코드 1, `JWT secret too short`이고 `docker rm`·`docker run`에 도달하지 않았다. 32바이트 표준 Base64는 검사를 통과해 종료 코드 0이었다. 통과 확인은 `docker` 호출 앞에서 멈췄다. stderr에 키 원문과 디코딩 결과는 없었다. 같은 스크립트의 판정은 Java `Base64.getDecoder()`와 `Hs256Secret`의 공백, 표준 Base64, 디코딩 후 32바이트 규칙과 맞았다 |
+| 미검증 | 프론트 서버의 HS256 대응과 종단 간 로그인. 실제 운영 Secret `JWT_SECRET_BASE64_PROD` 등록과 운영 배포 검증. Dev 잡 활성화, Dev 배포, Gateway 경유 호출, 머지 |
