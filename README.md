@@ -350,6 +350,7 @@ JWT_ACCESS_TOKEN_TTL=PT1H
 | 이전 MySQL | `AddressLocalMysqlTest` 3건. `127.0.0.1:13306` 스키마 `member`. 이번 픽스처만 삭제 |
 | 이전 확인 | 빈 `member_pr_check`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, `shipping_address` 포함, 약관 4건, 프로시저 없음. `member_boot_check`에는 `shipping-address.sql`만 적용했다. 회원 1건과 약관 4건은 그대로고 배송지 행은 0이다. `member-init.sql`은 다시 실행하지 않았다. `member` 6건은 그대로다. 같은 복사 계정으로 `local` `bootRun`, Tomcat `55099`, Swagger `200`. 등록 `201`, 목록 `200`, 수정 `200`에서 `addressDetail`은 `2층`이고 나머지 필드는 유지, 재조회 `200`, 기본이 아닌 주소 삭제 `204` 후 목록에서 제외, 기본 배송지는 남음. 기본 삭제 `400`/`4014`, `deleted_at`은 비어 있고 목록에 남음. 미인증 `401`/`4103`. 다른 `userId`와 다른 회원 `addressId`는 `403`/`4300`이고 그 주소 값과 기본 여부는 유지. 확인 후 복사 스키마는 삭제했다. `member_boot_check.shipping_address` 빈 테이블은 남겼다. 원본 비밀번호는 쓰지 않았다 |
 | 이번 확인 | 새 컨테이너 MySQL 8.0.46 `127.0.0.1:13316`, 스키마 `member_addr_lock`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건, 프로시저 없음, 배송지 0건. 기존 `user-signup-mysql`은 시작하지 않았다. `./gradlew test` 80건 통과, 실패 0, 건너뜀 0. `./gradlew localMysqlTest --tests com.spark.user.address.AddressLocalMysqlTest --tests com.spark.user.address.AddressOverlapLocalMysqlTest` 7건 통과, 실패 0, 건너뜀 0. `AddressLocalMysqlTest` 5건은 등록 `201`, 목록 `200`, 수정 `200`, 비기본 삭제 `204`와 목록 제외, 기본 삭제 `400`/`4014`, 미인증 `401`/`4103`, 다른 `userId`와 다른 회원 `addressId` `403`/`4300`, 기본 해제 `400`/`4015`, 없는 배송지 `400`/`4000`, 회원 부재 `404`/`4200`이다. `AddressOverlapLocalMysqlTest`는 서로 다른 트랜잭션이다. 첫 배송지 DML 직전에 한쪽을 붙잡고 `performance_schema.data_locks`에서 회원 행 `WAITING`이 1건인 것을 본 뒤에 풀었다. 순차 호출이 아니다. 상태를 남긴 실행은 잠금 대기 1, DELETE `204`, PATCH `400`/`4000`, 수령인 이름 `겹침`, `deleted_at` 유지, 목록 0건이었다. PATCH가 먼저 커밋되어 `200`이어도 DELETE `204` 뒤 `deleted_at`이 남고 목록이 비면 같은 테스트가 통과한다. 출력만 뺀 재실행도 통과했다. 기본 배송지 POST 두 건은 잠금 대기 1, 둘 다 `201`, 활성 행 2건, 활성 기본 배송지 1건이다. 픽스처는 지웠다. 확인 후 컨테이너는 삭제했다 |
+| 권한 재확인 | 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 재사용했다. SQL은 다시 적용하지 않았다. 로컬 전용 계정은 `member_boot_check`의 `SELECT`, `INSERT`, `UPDATE`, `DELETE`와 `performance_schema.data_locks`의 `SELECT`만 가졌다. `./gradlew localMysqlTest --tests com.spark.user.address.AddressOverlapLocalMysqlTest` 2건 통과, 실패 0, 건너뜀 0. 회원 행 잠금 대기가 있었고 DELETE `204` 뒤 `deleted_at`이 남아 목록이 비었다. 기본 배송지 POST 두 건은 둘 다 `201`이고 활성 기본 배송지는 1건이었다. 이번 픽스처는 지웠다. `member` 회원 6건과 `member_boot_check`의 기존 회원 1건, 약관 4건은 그대로다. 확인 후 그 전용 계정은 지웠다. Dev·Prod 권한은 바꾸지 않았다 |
 | 미검증 | 신규 가입 `201`, 팀원 PC 재현, 실제 Dev 배포. 이번 실행에서 `bootRun`과 Swagger는 반복하지 않았다 |
 
 ### 검증 기록
@@ -382,7 +383,7 @@ JWT_ACCESS_TOKEN_TTL=PT1H
 
 프론트가 API 주소를 환경변수로 받으면 그 값을 로그의 `Tomcat started on port` 주소로 둔다. Next.js에서 브라우저에 노출하는 값은 `NEXT_PUBLIC_`으로 시작한다. 예: `NEXT_PUBLIC_API_URL=http://127.0.0.1:<port>`. 주소를 바꾼 뒤 프론트 개발 서버를 다시 실행한다.
 
-DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew test`는 그 프로필의 테스트를 실행하고, 개발자가 지정한 회원 DB에는 연결하지 않는다. `localMysqlTest`는 초기 SQL이 이미 적용된 로컬 스키마가 있을 때만 실행한다.
+DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew test`는 그 프로필의 테스트를 실행하고, 개발자가 지정한 회원 DB에는 연결하지 않는다. `localMysqlTest`는 초기 SQL이 이미 적용된 로컬 스키마가 있을 때만 실행한다. 이 테스트의 로컬 전용 계정은 그 스키마의 `SELECT`, `INSERT`, `UPDATE`, `DELETE`와 `performance_schema.data_locks`의 `SELECT`가 필요하다. 배송지 동시성 테스트가 앱 데이터소스로 그 테이블의 잠금 대기를 조회한다. Dev·Prod 계정에는 이 조회 권한을 넣지 않는다.
 
 ## 환경변수
 
