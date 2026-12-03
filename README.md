@@ -72,6 +72,20 @@ src/main/java/com/spark/user/
 
 빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 테이블도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
 
+## HS256 로컬 테스트
+
+1. **기존 회원 DB로 준비한다.** 저장소 루트의 `.env`를 열고 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`가 기존 로컬 회원 DB를 가리키는지 확인한다. `.env`가 없으면 `.env.example`을 복사한다. 이미 초기화된 DB는 SQL을 다시 실행하지 않는다. 처음이면 [로컬 DB 준비](#로컬-db-준비)를 먼저 따른다.
+2. **HS256 비밀값을 한 번 설정한다.** [macOS·Windows 키 생성 방법](#로컬-jwt-비밀값)을 따라 `JWT_SECRET_BASE64` 한 줄을 `.env`에 넣는다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 기존 값 또는 `.env.example`의 로컬 예시를 쓴다. 기존 RSA 키 두 줄만으로는 로그인할 수 없다. 가입된 테스트 계정이 있으면 SMTP는 필요 없다. 계정이 없으면 [이메일 가입 절차](#4-회원-앱만-켜서-테스트)를 따른다.
+3. **저장소 루트에서 앱을 실행한다.** IntelliJ는 JDK 17, `local` 프로필, 저장소 루트를 작업 디렉터리로 설정해 Run 한다. 터미널에서 실행할 때는 아래 명령을 사용한다.
+
+   | 환경 | 실행 명령 |
+   |---|---|
+   | macOS 터미널 | `bash ./gradlew bootRun` |
+   | Windows PowerShell | `.\gradlew.bat bootRun` |
+
+4. **Swagger를 열고 로그인한다.** 콘솔의 `Tomcat started on port` 뒤 숫자로 `http://127.0.0.1:<포트>/swagger-ui.html`을 연다. `POST /api/v1/auth/login`이 `200`이면 본문에서 `userId`를 복사하고, 응답 헤더 `Authorization`에서 `Bearer `를 뺀 토큰을 Swagger **Authorize**에 넣는다. 이전 RS256 토큰이 저장돼 있다면 지우고 이번 로그인 토큰을 넣는다.
+5. **같은 회원으로 보호 API를 확인한다.** `GET /api/v1/users/{userId}`와 `GET /api/v1/users/{userId}/address`가 모두 `200`인지 본다. 배송지를 등록하지 않은 계정의 목록은 `[]`다. Authorize를 지우고 다시 호출하면 `401`이다.
+
 ## 실행 방법
 
 **기존 MySQL 확인 → [로컬 DB 준비](#로컬-db-준비) → [macOS 터미널](#macos-터미널) · [Windows PowerShell](#windows-powershell) 중 하나로 실행 → [Swagger 확인](#swagger-확인)**
