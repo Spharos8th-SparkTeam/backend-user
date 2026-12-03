@@ -135,6 +135,27 @@ BEGIN
       KEY ix_address_member (member_uuid, deleted_at)
     ) COMMENT='회원 배송지. 기본 배송지는 회원당 하나이며 삭제를 막는다';
 
+    CREATE TABLE payout_account (
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      account_uuid CHAR(36) NOT NULL,
+      member_uuid CHAR(36) NOT NULL,
+      holder_name VARCHAR(100) NOT NULL,
+      bank_name VARCHAR(100) NOT NULL,
+      bank_code VARCHAR(20) NOT NULL,
+      account_number_cipher VARCHAR(512) NOT NULL,
+      encryption_key_id VARCHAR(64) NOT NULL,
+      is_default TINYINT(1) NOT NULL DEFAULT 0,
+      deleted_at DATETIME(6) NULL,
+      created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+      updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+      default_marker CHAR(36)
+        GENERATED ALWAYS AS (CASE WHEN is_default = 1 AND deleted_at IS NULL THEN member_uuid ELSE NULL END) STORED,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_account_uuid (account_uuid),
+      UNIQUE KEY uk_account_one_default (default_marker),
+      KEY ix_account_member (member_uuid, deleted_at)
+    ) COMMENT='정산 계좌. 계좌번호는 암호문만 저장한다';
+
     INSERT INTO terms_document (
       terms_uuid, terms_code, version_label, title, content_url, required_flag, effective_at
     ) VALUES

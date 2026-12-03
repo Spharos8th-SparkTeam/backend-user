@@ -456,3 +456,10 @@
 - 이슈 #14, PR #15. `LoginJwtSecretStartupTest` 공통 runner가 `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`을 빈 값으로 고정한다. 각 테스트는 필요한 값만 덮어쓴다. 앱, 프론트, Gateway, 배포 설정은 바꾸지 않았다.
 - 프로세스 환경변수 `JWT_ISSUER=http://process-env.test`, `JWT_AUDIENCE=process-env-audience`로 이 클래스 6건을 다시 실행했다. 통과 6, 실패 0, 건너뜀 0. `.env`와 사용자·시스템 환경변수는 바꾸지 않았고 실행 뒤 프로세스 값은 지웠다.
 - 배포 전 확인은 로컬 결과와 구분한다. 팀 `backend-user`에 Secret 이름 `JWT_SECRET_BASE64_PROD`는 있다. 값은 읽지 않았다. 프론트 로그인 후 Gateway 경유 본인 조회 200은 실행하지 않았다.
+
+## 2026-12-03
+
+- 이슈 #18, `feature/18-payoutAccount`. 정산 계좌 등록·목록·수정·삭제를 저장한다. 계좌번호는 JDK AES-GCM과 호출마다 새 nonce로 암호화하고, 암호문과 키 식별자만 둔다. 키는 `ACCOUNT_ENCRYPTION_KEY_BASE64`, `ACCOUNT_ENCRYPTION_KEY_ID`이고 JWT 비밀값과 분리한다. 없거나 잘못되면 평문 저장 없이 오류다.
+- 수정·삭제는 제안 경로 `PATCH`·`DELETE /api/v1/users/{userId}/account/{accountId}`다. PATCH `200`, DELETE `204`. 기본 계좌 삭제는 허용하고 다른 계좌를 기본으로 올리지 않는다. 기본 해제도 허용한다. 둘 다 명세에 없어 확인이 필요하다.
+- 빈 스키마용 `member-init.sql`에 `payout_account`를 넣었다. 기존 로컬 스키마용은 `docs/sql/payout-account.sql`이다. 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`에 보완 SQL만 적용했다. 회원 1건, 약관 4건은 그대로고 확인 후 정산 계좌는 0건이다. `member` 회원 6건과 정산 계좌 0건은 바꾸지 않았다.
+- `./gradlew test` 99건 통과, 실패 0, 건너뜀 0. `AccountLocalMysqlTest` 4건과 `AccountOverlapLocalMysqlTest` 2건 통과. 등록 201, 목록 200, 수정 200, 삭제 204, 목록 제외, 미인증 401/4103, 타인 403/4300, 거절 후 값 유지, 응답과 DB에 평문 계좌번호 없음, 동시 기본 변경 후 활성 기본 1건. 키와 계좌번호 원문은 기록하지 않았다. 배포와 머지는 하지 않았다.

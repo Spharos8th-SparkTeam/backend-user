@@ -1,5 +1,7 @@
 package com.spark.user.auth;
 
+import com.spark.user.account.AccountEncryptionTestSupport;
+import com.spark.user.account.repository.PayoutAccountRepository;
 import com.spark.user.address.entity.ShippingAddress;
 import com.spark.user.address.repository.ShippingAddressRepository;
 import com.spark.user.common.crypto.BCryptOneWayHasher;
@@ -52,6 +54,7 @@ class EmailLoginAccessTest {
     @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
         LoginJwtTestSupport.registerConnected(registry);
+        AccountEncryptionTestSupport.register(registry);
     }
 
     private static final String EMAIL = "login-access@example.com";
@@ -69,6 +72,9 @@ class EmailLoginAccessTest {
     @MockitoBean
     private ShippingAddressRepository shippingAddressRepository;
 
+    @MockitoBean
+    private PayoutAccountRepository payoutAccountRepository;
+
     private Member member;
 
     @BeforeEach
@@ -77,6 +83,12 @@ class EmailLoginAccessTest {
         String passwordHash = new BCryptOneWayHasher().hash(PASSWORD);
         lenient().when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(member));
         lenient().when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
+        lenient().when(memberRepository.findByMemberUuidForUpdate(member.getMemberUuid()))
+                .thenReturn(Optional.of(member));
+        lenient().when(payoutAccountRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(payoutAccountRepository.saveAllAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(payoutAccountRepository.findByMemberUuidAndDefaultAccountTrueAndDeletedAtIsNull(any()))
+                .thenReturn(List.of());
         lenient().when(credentialRepository.findById(member.getMemberUuid()))
                 .thenReturn(Optional.of(MemberCredential.create(member.getMemberUuid(), passwordHash)));
         ShippingAddress address = ShippingAddress.create(
@@ -254,6 +266,16 @@ class EmailLoginAccessTest {
         mockMvc.perform(post("/api/v1/users/" + userId + "/account")
                         .contentType("application/json")
                         .content(accountJson()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4103));
+        mockMvc.perform(patch("/api/v1/users/" + userId + "/account/" + UUID.randomUUID())
+                        .contentType("application/json")
+                        .content("""
+                                {"holderName":"거절"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4103));
+        mockMvc.perform(delete("/api/v1/users/" + userId + "/account/" + UUID.randomUUID()))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(4103));
         mockMvc.perform(get("/api/v1/admin/" + userId))

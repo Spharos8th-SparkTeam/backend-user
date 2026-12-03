@@ -37,6 +37,7 @@ class UserServiceApplicationTests {
                 "/api/v1/users/{userId}/address",
                 "/api/v1/users/{userId}/address/{addressId}",
                 "/api/v1/users/{userId}/account",
+                "/api/v1/users/{userId}/account/{accountId}",
                 "/api/v1/terms",
                 "/api/v1/admin/{userId}");
         assertThat(body).doesNotContain("/api/v1/members");

@@ -29,7 +29,8 @@ SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 
 - `POST /api/v1/email/verifications`
 - `POST /api/v1/auth/signup`, `/login`, `/social/signup`, `/social/login`, `/logout`, `/password/reset`, `PATCH /password`
 - `GET`, `PATCH`, `DELETE /api/v1/users/{userId}`
-- `POST`, `GET /api/v1/users/{userId}/address`, `/account`
+- `POST`, `GET`, `PATCH`, `DELETE /api/v1/users/{userId}/address`
+- `POST`, `GET /api/v1/users/{userId}/account`. 수정·삭제는 제안 경로 `PATCH`, `DELETE /api/v1/users/{userId}/account/{accountId}`
 - `GET /api/v1/terms`, `GET /api/v1/admin/{userId}`
 
 ## 기술 스택
@@ -68,9 +69,9 @@ src/main/java/com/spark/user/
 └── admin/
 ```
 
-각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
+각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증, 배송지, 정산 계좌는 `entity`와 `repository`도 둔다.
 
-빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 테이블도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
+빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지와 정산 계좌 테이블도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 정산 계좌 테이블만 없으면 `docs/sql/payout-account.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
 
 ## HS256 로컬 테스트
 
@@ -166,7 +167,7 @@ CREATE DATABASE member
 
 #### 빈 스키마
 
-Workbench에서 1번의 빈 스키마를 선택한 뒤 `docs/sql/member-init.sql` 전체를 실행한다. 파일에는 `USE`가 없다. 선택한 스키마에 회원, 자격 증명, 약관, 약관 동의, 이메일 인증, 인증 제한, 배송지 테이블과 약관 4건을 만든다. 스키마를 선택하지 않았거나 베이스 테이블이 하나라도 있으면 실행은 중단된다. 같은 파일은 다시 실행하지 않는다.
+Workbench에서 1번의 빈 스키마를 선택한 뒤 `docs/sql/member-init.sql` 전체를 실행한다. 파일에는 `USE`가 없다. 선택한 스키마에 회원, 자격 증명, 약관, 약관 동의, 이메일 인증, 인증 제한, 배송지, 정산 계좌 테이블과 약관 4건을 만든다. 스키마를 선택하지 않았거나 베이스 테이블이 하나라도 있으면 실행은 중단된다. 같은 파일은 다시 실행하지 않는다.
 
 mysql 클라이언트를 쓸 때는 데이터베이스 인자로 그 스키마를 지정한다.
 
@@ -212,6 +213,20 @@ mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source
 
 `member`는 `#13`으로 초기화한 로컬 스키마 이름으로 바꾼다.
 
+#### 이미 초기화한 로컬 스키마에 정산 계좌 추가
+
+`docs/sql/member-init.sql`을 이미 적용한 로컬 스키마에는 그 파일을 다시 실행하지 않는다. `payout_account`가 없으면 그 스키마를 선택한 뒤 `docs/sql/payout-account.sql`을 실행한다. 파일에는 `USE`가 없다. `CREATE TABLE IF NOT EXISTS`로 `payout_account`만 추가한다. 회원 행과 약관 행은 넣거나 고치지 않는다. 같은 이름의 테이블이 있으면 이 파일은 그 테이블을 바꾸지 않는다. 프로시저를 만들지 않으므로 `CREATE`만 있으면 된다. 공유 Dev·Prod `user`에는 실행하지 않는다.
+
+```bash
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member < docs/sql/payout-account.sql
+```
+
+```powershell
+mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source docs/sql/payout-account.sql"
+```
+
+`member`는 이미 초기화한 로컬 스키마 이름으로 바꾼다.
+
 앱 계정은 대상 스키마에 `SELECT`, `INSERT`, `UPDATE`, `DELETE`가 필요하다. Hibernate는 `ddl-auto: validate`만 하므로 앱 기동은 테이블을 만들거나 고치지 않는다.
 
 ### 환경변수 입력
@@ -249,6 +264,13 @@ JWT_SECRET_BASE64=
 JWT_ISSUER=http://user-service.local
 JWT_AUDIENCE=respark
 JWT_ACCESS_TOKEN_TTL=PT1H
+```
+
+정산 계좌 등록·수정만 `ACCOUNT_ENCRYPTION_KEY_BASE64`와 `ACCOUNT_ENCRYPTION_KEY_ID`를 추가한다. 키는 32바이트를 표준 Base64로 인코딩한 값이고 `JWT_SECRET_BASE64`와 다른 값이다. 키 식별자는 64자 이하다. 둘 중 하나만 있거나 형식이 아니면 앱이 기동하지 않는다. 둘 다 비어 있으면 다른 API는 기동하고, 계좌 저장은 평문으로 내려가지 않고 오류가 된다. 값은 로그와 응답에 남기지 않는다.
+
+```text
+ACCOUNT_ENCRYPTION_KEY_BASE64=
+ACCOUNT_ENCRYPTION_KEY_ID=
 ```
 
 #### 로컬 JWT 비밀값
@@ -396,6 +418,31 @@ Write-Output ("JWT 설정 파일: " + (Join-Path $jwtDir "jwt.env"))
 
 프론트가 API 주소를 환경변수로 받으면 그 값을 로그의 `Tomcat started on port` 주소로 둔다. Next.js에서 브라우저에 노출하는 값은 `NEXT_PUBLIC_`으로 시작한다. 예: `NEXT_PUBLIC_API_URL=http://127.0.0.1:<port>`. 주소를 바꾼 뒤 프론트 개발 서버를 다시 실행한다.
 
+### 정산 계좌 확인
+
+계좌번호는 요청에만 있다. 응답과 로그에는 계좌번호, 암호문, 암호화 키를 넣지 않는다. 저장은 JDK `AES/GCM/NoPadding`이고, 암호화마다 12바이트 nonce를 새로 만든다. `account_number_cipher`에는 nonce와 암호문을 Base64로 붙인 값만 두고, `encryption_key_id`에는 키 식별자만 둔다. 외부 계좌 실명 확인과 실제 정산은 하지 않는다.
+
+필요한 환경변수 이름은 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `ACCOUNT_ENCRYPTION_KEY_BASE64`, `ACCOUNT_ENCRYPTION_KEY_ID`다. 수동 Swagger 확인에는 로그인용 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`도 필요하다. 계좌 키와 JWT 비밀값은 분리한다. 배포 워크플로는 계좌 키를 주입하지 않는다. 키가 없는 운영 환경에서는 계좌 저장이 실패하고 평문 저장으로 넘어가지 않는다.
+
+절차는 기존 MySQL 컨테이너를 재사용한다. 새 컨테이너를 만들지 않고, `member-init.sql`로 스키마를 다시 만들지 않는다. `payout_account`가 없는 로컬 스키마에만 `docs/sql/payout-account.sql`을 실행한다. 공유 Dev·Prod `user`에는 실행하지 않는다.
+
+1. 로그인 200의 Bearer로 `GET /api/v1/users/{userId}/account`를 호출한다. 계좌가 없으면 `200`과 `[]`다.
+2. `POST /api/v1/users/{userId}/account`는 `201`이다. 본문에 `accountNumber`가 없고 예금주, 은행, 기본 여부만 있다.
+3. 목록 `GET`은 `200` 배열이고 방금 등록한 `accountId`가 있다. 계좌번호는 없다.
+4. `PATCH /api/v1/users/{userId}/account/{accountId}`는 `200`과 수정된 계좌다. 생략한 필드는 유지한다. 계좌번호를 바꾸면 새 nonce로 다시 암호화한다.
+5. `DELETE /api/v1/users/{userId}/account/{accountId}`는 `204`와 빈 본문이다. 다시 목록을 보면 그 계좌가 없다. 행은 `deleted_at`만 채워진다.
+6. 토큰이 없으면 `401`/`4103`이다. 다른 회원 `userId`나 다른 회원의 `accountId`는 `403`/`4300`이고, 거절 후 저장값은 유지된다.
+
+프론트와 확정할 계약은 아래다. 수정·삭제 경로는 기존 계좌 명세에 없어서 배송지와 같은 형태로 제안한다.
+
+- `PATCH /api/v1/users/{userId}/account/{accountId}`는 `200`과 수정된 계좌다. `DELETE`는 `204`다.
+- `accountNumber`는 등록·변경 요청에만 있고 모든 응답에서 뺀다.
+- 기본 계좌를 삭제해도 다른 계좌를 기본으로 올리지 않는다. 활성 기본 계좌는 0건이 될 수 있다. 명세와 스키마 주석에 삭제 금지가 없어서 이렇게 구현했다. 배송지처럼 `400`으로 막을지 확인이 필요하다.
+- `defaultAccount: false`도 허용한다. 배송지의 기본 해제 `400`/`4015`와 다르다. 이 차이도 확인이 필요하다.
+- 없는 계좌는 `400`/`4000`이다. 토큰의 회원 행이 없으면 `404`/`4200`이며, 이 번호는 합의 전 제안이라 공유 명세의 코드 표에는 넣지 않았다.
+
+이번 확인은 기존 컨테이너 `user-signup-mysql` `127.0.0.1:13306`의 테스트 스키마 `member_boot_check`다. `payout_account`만 추가했고 회원 1건과 약관 4건은 그대로다. `member` 스키마의 회원 6건과 정산 계좌 0건은 바꾸지 않았다. `./gradlew test` 99건 통과, 실패 0, 건너뜀 0. `AccountLocalMysqlTest` 4건은 등록 `201`, 목록 `200`, 수정 `200`, 삭제 `204`, 목록 제외, 미인증 `401`/`4103`, 타인 `userId`와 `accountId` `403`/`4300`, 거절 후 값 유지, DB 암호문이 평문과 다르고 응답에 계좌번호가 없는 것, 기본 해제 후 활성 기본 0건, 기본 삭제 후 활성 기본 0건이다. `AccountOverlapLocalMysqlTest` 2건은 서로 다른 트랜잭션이다. 기본 계좌 POST 두 건과 PATCH 두 건 모두 회원 행 잠금 대기가 1건 이상이고, 둘 다 성공한 뒤 활성 기본 계좌는 1건이다. 픽스처는 삭제해 정산 계좌 0건이다. 키와 계좌번호 원문은 기록하지 않았다. 수동 Swagger와 배포, 머지는 하지 않았다.
+
 DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew test`는 그 프로필의 테스트를 실행하고, 개발자가 지정한 회원 DB에는 연결하지 않는다. `localMysqlTest`는 초기 SQL이 이미 적용된 로컬 스키마가 있을 때만 실행한다. 이 테스트의 로컬 전용 계정은 그 스키마의 `SELECT`, `INSERT`, `UPDATE`, `DELETE`와 `performance_schema.data_locks`의 `SELECT`가 필요하다. 배송지 동시성 테스트가 앱 데이터소스로 그 테이블의 잠금 대기를 조회한다. Dev·Prod 계정에는 이 조회 권한을 넣지 않는다.
 
 ## 환경변수
@@ -407,6 +454,8 @@ local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml
 SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정이 있으면 `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 배포는 `smtp.gmail.com`, `587`, `true`를 컨테이너에 넣고, 계정·발신 주소·앱 비밀번호만 Secret으로 둔다.
 
 `JWT_SECRET_BASE64`는 회원 서비스 컨테이너에 전달한다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값, `JWT_ISSUER`, `JWT_AUDIENCE`가 필요하다. 이 저장소는 Gateway 설정과 배포 Secret을 바꾸지 않는다.
+
+정산 계좌 키 이름은 `ACCOUNT_ENCRYPTION_KEY_BASE64`, `ACCOUNT_ENCRYPTION_KEY_ID`다. `JWT_SECRET_BASE64`와 다른 값이다. 이번 배포 워크플로에는 넣지 않았다. Dev·Prod Secret도 만들지 않았다. 키가 없으면 계좌 저장은 실패하고 평문으로 저장하지 않는다.
 
 Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 
