@@ -53,8 +53,7 @@ jobs:
   #         MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
   #         MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
   #         MAIL_FROM: ${{ secrets.MAIL_FROM }}
-  #         JWT_PRIVATE_KEY: ${{ secrets.JWT_PRIVATE_KEY }}
-  #         JWT_PUBLIC_KEY: ${{ secrets.JWT_PUBLIC_KEY }}
+  #         JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64 }}
   #         JWT_ISSUER: ${{ secrets.JWT_ISSUER }}
   #         JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE }}
   #         JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL }}
@@ -86,8 +85,7 @@ jobs:
   #         if ([string]::IsNullOrWhiteSpace($env:MAIL_USERNAME)) { exit 1 }
   #         if ([string]::IsNullOrWhiteSpace($env:MAIL_PASSWORD)) { exit 1 }
   #         if ([string]::IsNullOrWhiteSpace($env:MAIL_FROM)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:JWT_PRIVATE_KEY)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:JWT_PUBLIC_KEY)) { exit 1 }
+  #         if ([string]::IsNullOrWhiteSpace($env:JWT_SECRET_BASE64)) { exit 1 }
   #         if ([string]::IsNullOrWhiteSpace($env:JWT_ISSUER)) { exit 1 }
   #         if ([string]::IsNullOrWhiteSpace($env:JWT_AUDIENCE)) { exit 1 }
   #         if ([string]::IsNullOrWhiteSpace($env:JWT_ACCESS_TOKEN_TTL)) { exit 1 }
@@ -105,8 +103,7 @@ jobs:
   #           -e "MAIL_PASSWORD=$env:MAIL_PASSWORD" `
   #           -e "MAIL_FROM=$env:MAIL_FROM" `
   #           -e "MAIL_SMTP_STARTTLS=true" `
-  #           -e "JWT_PRIVATE_KEY=$env:JWT_PRIVATE_KEY" `
-  #           -e "JWT_PUBLIC_KEY=$env:JWT_PUBLIC_KEY" `
+  #           -e "JWT_SECRET_BASE64=$env:JWT_SECRET_BASE64" `
   #           -e "JWT_ISSUER=$env:JWT_ISSUER" `
   #           -e "JWT_AUDIENCE=$env:JWT_AUDIENCE" `
   #           -e "JWT_ACCESS_TOKEN_TTL=$env:JWT_ACCESS_TOKEN_TTL" `

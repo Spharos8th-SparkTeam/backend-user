@@ -388,7 +388,7 @@ DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew
 
 local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml`, `application-dev.yml`, `application-prod.yml`은 이 포트를 다시 정하지 않는다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `http://eureka:8761/eureka/`에 등록하고 조회하며, 인스턴스 IP를 우선한다. Deploy-Prod는 같은 등록 설정을 컨테이너에 넣는다.
 
-로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급한다. 검증은 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`가 있을 때 Spring Security가 HS256만 허용한다. `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64이고 기본 비밀값은 없다. 형식이 아니거나 32바이트보다 짧으면 기동하지 않으며 값은 로그에 남지 않는다. 발급 설정이 하나라도 없으면 로그인 성공으로 응답하지 않는다. 비밀값이나 발급자, 대상이 없으면 보호 API는 401이다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 화면에는 JWT가 필요 없다. 이미 받은 RS256 토큰은 거절되므로 다시 로그인한다. 활성 `Deploy-Prod`와 주석인 `Deploy-Dev`는 아직 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`를 컨테이너에 넣는다. 앱은 그 값을 읽지 않는다. HS256 배포는 Dev Secret `JWT_SECRET_BASE64`, Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 전달한 뒤에만 가능하다. `gradle.yml`의 활성 실행은 바꾸지 않았고, 그 전달 전에는 배포 가능으로 보지 않는다.
+로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급한다. 검증은 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`가 있을 때 Spring Security가 HS256만 허용한다. `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64이고 기본 비밀값은 없다. 형식이 아니거나 32바이트보다 짧으면 기동하지 않으며 값은 로그에 남지 않는다. 발급 설정이 하나라도 없으면 로그인 성공으로 응답하지 않는다. 비밀값이나 발급자, 대상이 없으면 보호 API는 401이다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 화면에는 JWT가 필요 없다. 이미 받은 RS256 토큰은 거절되므로 다시 로그인한다. 주석인 `Deploy-Dev`는 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. 그 job은 주석이라 실행되지 않는다. 활성 `Deploy-Prod`는 `JWT_PRIVATE_KEY_PROD`, `JWT_PUBLIC_KEY_PROD`를 컨테이너 변수 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`로 넣는다. 앱은 그 두 값을 읽지 않는다. `main` 머지로 실행되는 활성 잡을 바꾸면 운영 배포 계약이 바뀌고, Prod Secret `JWT_SECRET_BASE64_PROD`는 이 작업에서 만들지 않았다. 활성 잡은 파일에 반영하지 않았다. 배포 담당자가 아래 diff를 합의 후 적용하고 컨테이너 환경변수 `JWT_SECRET_BASE64`로 전달하기 전에는 배포 가능으로 보지 않는다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`과 Prod의 `JWT_ISSUER_PROD`, `JWT_AUDIENCE_PROD`, `JWT_ACCESS_TOKEN_TTL_PROD` 전달은 유지한다.
 
 SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정이 있으면 `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 배포는 `smtp.gmail.com`, `587`, `true`를 컨테이너에 넣고, 계정·발신 주소·앱 비밀번호만 Secret으로 둔다.
 
@@ -413,10 +413,76 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱�
 
 ## 배포
 
-가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. 이 저장소의 `Deploy-Dev` job은 아직 주석이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하거나 이 job을 켜지 않는다. 주석 안의 `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, Gmail SMTP, RSA 키 이름 `JWT_PRIVATE_KEY`와 `JWT_PUBLIC_KEY`를 `user-service` 컨테이너에 넣는다. 활성 `Deploy-Prod`도 `JWT_PRIVATE_KEY_PROD`, `JWT_PUBLIC_KEY_PROD`를 같은 컨테이너 변수로 넣는다. HS256이 읽는 `JWT_SECRET_BASE64` 전달은 아직 없다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
+가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. 이 저장소의 `Deploy-Dev` job은 아직 주석이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하거나 이 job을 켜지 않는다. 주석 안의 `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, Gmail SMTP, Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 유지한다. 활성 `Deploy-Prod`는 `JWT_PRIVATE_KEY_PROD`, `JWT_PUBLIC_KEY_PROD`를 컨테이너 변수 `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`로 넣는다. 앱은 그 값을 읽지 않는다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
 
 `Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. 같은 잡은 `EUREKA_CLIENT_ENABLED=true`, 등록·조회, `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/`, `EUREKA_INSTANCE_PREFER_IP_ADDRESS=true`를 넣는다. 컨테이너가 실행 중이면 Gateway `127.0.0.1:8000`의 `GET /api/v1/terms`와 discovery locator 경로 `GET /user-service/api/v1/terms`를 5초 간격으로 최대 3분 확인한다. 둘 중 하나가 `200`이면 배포가 성공한다. 현재 팀 Gateway에는 `/api/v1/terms` 직접 라우트가 없고, locator가 소문자 서비스 이름 `user-service`를 앞에 붙인다. 운영 서버에서 이 호출은 이번 변경으로 실행하지 않았다.
 
 `docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 공유 Dev·Prod `user` 스키마에는 초기 SQL과 보완 SQL을 적용하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
 
 이미지는 `user-service`다. 이 저장소에는 Config Server 클라이언트가 없고, 위 Secret을 `docker run -e`로 전달한다.
+
+### HS256 배포 전 확인
+
+주석인 `Deploy-Dev`만 바꿨다. Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 검사하고 전달한다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 그대로다. job 주석은 유지한다. Dev 잡은 켜지 않았다.
+
+활성 `Deploy-Prod`는 적용하지 않았다. 이 잡은 `main` 머지 때 실행된다. 검사 대상을 `JWT_SECRET_BASE64_PROD`로 바꾸면 그 Secret이 없는 다음 운영 배포가 실패한다. 이 작업에서는 Secret을 등록하지 않았다. `docs/cicd-log-guide.md`는 JWT Secret 등록을 담당자에게 둔다. 배포 담당자 합의 후에만 아래 diff를 현재 `gradle.yml`에 적용한다. issuer, audience, TTL 줄은 diff에 없다.
+
+```diff
+diff --git a/.github/workflows/gradle.yml b/.github/workflows/gradle.yml
+--- a/.github/workflows/gradle.yml
++++ b/.github/workflows/gradle.yml
+@@ -142,8 +142,7 @@ jobs:
+           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME_PROD }}
+           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD_PROD }}
+           MAIL_FROM: ${{ secrets.MAIL_FROM_PROD }}
+-          JWT_PRIVATE_KEY: ${{ secrets.JWT_PRIVATE_KEY_PROD }}
+-          JWT_PUBLIC_KEY: ${{ secrets.JWT_PUBLIC_KEY_PROD }}
++          JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64_PROD }}
+           JWT_ISSUER: ${{ secrets.JWT_ISSUER_PROD }}
+           JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE_PROD }}
+           JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL_PROD }}
+@@ -154,2 +153,2 @@ jobs:
+           port: 22
+-          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,MAIL_FROM,JWT_PRIVATE_KEY,JWT_PUBLIC_KEY,JWT_ISSUER,JWT_AUDIENCE,JWT_ACCESS_TOKEN_TTL
++          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,MAIL_FROM,JWT_SECRET_BASE64,JWT_ISSUER,JWT_AUDIENCE,JWT_ACCESS_TOKEN_TTL
+@@ -162,8 +161,7 @@ jobs:
+             : "${MAIL_USERNAME:?mail username missing}"
+             : "${MAIL_PASSWORD:?mail password missing}"
+             : "${MAIL_FROM:?mail from missing}"
+-            : "${JWT_PRIVATE_KEY:?JWT private key missing}"
+-            : "${JWT_PUBLIC_KEY:?JWT public key missing}"
++            : "${JWT_SECRET_BASE64:?JWT secret missing}"
+             : "${JWT_ISSUER:?JWT issuer missing}"
+             : "${JWT_AUDIENCE:?JWT audience missing}"
+             : "${JWT_ACCESS_TOKEN_TTL:?JWT ttl missing}"
+@@ -188,8 +186,7 @@ jobs:
+               -e MAIL_PASSWORD \
+               -e MAIL_FROM \
+               -e MAIL_SMTP_STARTTLS=true \
+-              -e JWT_PRIVATE_KEY \
+-              -e JWT_PUBLIC_KEY \
++              -e JWT_SECRET_BASE64 \
+               -e JWT_ISSUER \
+               -e JWT_AUDIENCE \
+               -e JWT_ACCESS_TOKEN_TTL \
+```
+
+배포 담당자 요청:
+
+- Dev Secret `JWT_SECRET_BASE64`와 Prod Secret `JWT_SECRET_BASE64_PROD`를 등록한다. 값은 32바이트 이상 키의 표준 Base64다. 저장소와 이 문서에는 값을 적지 않는다.
+- 컨테이너 환경변수 이름은 Dev와 Prod 모두 `JWT_SECRET_BASE64`다.
+- `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`과 Prod Secret `JWT_ISSUER_PROD`, `JWT_AUDIENCE_PROD`, `JWT_ACCESS_TOKEN_TTL_PROD`의 전달은 유지한다.
+- 위 diff와 Secret 등록 전에는 로그인 발급이 배포 환경에 연결되지 않는다. 보호 API는 401이다.
+- `Deploy-Dev`는 공유 Dev `user` 스키마를 확인하기 전까지 주석으로 둔다. 이 변경으로 켜지 않는다.
+- Gateway가 토큰을 직접 검증하면 같은 환경의 HS256 비밀값, issuer, audience가 필요하다. Gateway 저장소와 배포 Secret은 바꾸지 않았다.
+- 기존 RS256 토큰은 거절된다. 사용자는 다시 로그인한다.
+
+### HS256 검증
+
+| 구분 | 결과 |
+|---|---|
+| 자동 테스트 | `./gradlew test` 85건 통과, 실패 0, 건너뜀 0. 로그인 200, 기존 본문, HS256 Bearer 본인 조회를 포함한다 |
+| 로컬 MySQL | 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 재사용했다. 새 컨테이너와 초기 SQL은 없다. `EmailLoginAccessLocalMysqlTest.protectedResourcesRejectAnonymousOtherMembersAndAdmin` 1건 통과. 본인 프로필 PATCH `200` 뒤 GET 닉네임은 `changed`다. 미인증 `401`/`4103`과 타인 `403`/`4300`은 유지했다. 픽스처 삭제 후 0건 |
+| HS256 로그인 | 같은 DB에서 `loginWithStoredHashReadsOwnProfile` 1건 통과. 로그인 `200`, 응답 헤더 `Authorization`은 `Bearer`, 본문에 토큰 없음, 헤더 `alg`는 HS256, 본인 조회 `200`. 픽스처 삭제 후 0건. 확인 후 컨테이너는 멈췄다 |
+| 팀 연동 확인 | 프론트 서버의 HS256 대응, 프론트와 회원 서비스의 종단 간 로그인. 프론트 저장소와 Gateway 저장소는 수정하지 않았다 |
+| 하지 않음 | Dev 잡 활성화, GitHub Secret 변경, Dev·Prod 배포, 머지, `bootRun` 반복 |

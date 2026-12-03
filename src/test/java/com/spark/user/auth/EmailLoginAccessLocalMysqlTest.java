@@ -266,7 +266,7 @@ class EmailLoginAccessLocalMysqlTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/users/" + memberUuid).header("Authorization", authorization))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nickname").value(org.hamcrest.Matchers.not("changed")));
+                .andExpect(jsonPath("$.nickname").value("changed"));
         mockMvc.perform(get("/api/v1/terms"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/auth/signup")

@@ -432,3 +432,10 @@
 - `./gradlew test` 85건 통과, 실패 0, 건너뜀 0. 로그인 200과 기존 본문, HS256 Bearer로 본인 조회와 배송지, 미인증 401/4103, 타인 403/4300, 만료 4104, 다른 키와 RS256 4105를 확인했다. 비밀값이 없거나 예전 RSA 환경변수만 있으면 보호 API는 401이다.
 - 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 다시 시작했다. 새 컨테이너는 만들지 않았고 SQL은 다시 적용하지 않았다. 로그인 로컬 MySQL 2건과 배송지 로컬 MySQL 5건이 통과했다. `protectedResourcesRejectAnonymousOtherMembersAndAdmin`은 프로필 PATCH 뒤 닉네임이 `changed`로 남아 실패했다. 이 기대는 이번 HS256 변경과 무관하다. 픽스처는 삭제 후 0건이다.
 - 같은 DB로 `bootRun` Tomcat `55408`. Swagger UI가 열렸고 약관 200, 4건이다. 임시 회원 로그인 200, 본문에 토큰 없음, 헤더 alg는 HS256, 본인 조회 200, 배송지 빈 목록 200, 미인증 401/4103, 타인 403/4300, 다른 키와 RS256은 401/4105. 임시 회원은 삭제했다. 개인 `.env`에는 RSA 값만 있고 `JWT_SECRET_BASE64`는 넣지 않았다. 이번 실행만 프로세스 환경변수로 넘겼다. 확인 후 앱과 기존 MySQL 컨테이너는 멈췄다. Dev·Prod의 HS256 Secret 전달은 아직 없다.
+
+## 2026-12-03
+
+- 이슈 #14, PR #15, `feature/14-hs256AccessToken`. 로컬 MySQL 본인 프로필 PATCH `200` 뒤 GET 닉네임 기대를 `changed`로 고쳤다. 미인증 `401`/`4103`과 타인 `403`/`4300`은 유지했다.
+- 주석인 Deploy-Dev만 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 `JWT_SECRET_BASE64`로 검사하고 전달하게 바꿨다. job은 켜지 않았다. issuer, audience, TTL은 유지했다. 활성 Deploy-Prod는 RSA 키 검사를 그대로 뒀다. `main` 머지 배포 계약이고 Prod Secret은 만들지 않아서다. 적용할 diff와 배포 담당자 요청은 README에 남겼다.
+- 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 재사용했다. 새 컨테이너와 SQL 재적용은 없다. `protectedResourcesRejectAnonymousOtherMembersAndAdmin` 1건 통과. `./gradlew test` 85건 통과, 실패 0, 건너뜀 0. `loginWithStoredHashReadsOwnProfile` 1건 통과. 로그인 200, 헤더 alg HS256, 본인 조회 200. 픽스처 0건. 확인 후 컨테이너는 멈췄다.
+- 프론트 HS256 대응과 종단 간 로그인은 팀 연동 확인이다. 프론트와 Gateway 저장소는 수정하지 않았다. Dev 잡 활성화, Secret 변경, 배포, 머지는 하지 않았다.
