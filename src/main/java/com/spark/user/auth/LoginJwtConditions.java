@@ -10,11 +10,10 @@ final class LoginJwtIssuanceCondition implements Condition {
     @Override
     public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
         Environment environment = context.getEnvironment();
-        return present(environment, Rs256LoginAccessToken.PRIVATE_KEY)
-                && present(environment, Rs256LoginAccessToken.PUBLIC_KEY)
-                && present(environment, Rs256LoginAccessToken.ISSUER)
-                && present(environment, Rs256LoginAccessToken.AUDIENCE)
-                && present(environment, Rs256LoginAccessToken.TTL);
+        return present(environment, Hs256LoginAccessToken.SECRET)
+                && present(environment, Hs256LoginAccessToken.ISSUER)
+                && present(environment, Hs256LoginAccessToken.AUDIENCE)
+                && present(environment, Hs256LoginAccessToken.TTL);
     }
 
     private static boolean present(Environment environment, String name) {
@@ -28,9 +27,9 @@ final class LoginJwtVerificationCondition implements Condition {
     @Override
     public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
         Environment environment = context.getEnvironment();
-        return present(environment, Rs256LoginAccessToken.PUBLIC_KEY)
-                && present(environment, Rs256LoginAccessToken.ISSUER)
-                && present(environment, Rs256LoginAccessToken.AUDIENCE);
+        return present(environment, Hs256LoginAccessToken.SECRET)
+                && present(environment, Hs256LoginAccessToken.ISSUER)
+                && present(environment, Hs256LoginAccessToken.AUDIENCE);
     }
 
     private static boolean present(Environment environment, String name) {

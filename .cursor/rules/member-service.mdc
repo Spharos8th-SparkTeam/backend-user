@@ -108,7 +108,7 @@ PR 작성 시 아래 조건에 따라 검증을 수행하고, `.github/PULL_REQU
 - 스키마는 앱이 만들지 않는다. 빈 스키마에 `docs/sql/member-init.sql`을 한 번 적용하고, Hibernate는 `ddl-auto: validate`로 검사한다. 테이블이 있는 스키마와 Dev·Prod `user` 스키마에는 그 SQL을 실행하지 않는다.
 - 커스텀 시작 스크립트와 별도 Docker MySQL을 일반 실행 절차로 두지 않는다.
 - 새 회원 기능이 테이블, 시드, 환경변수, API를 바꾸면 초기 SQL과 README만 필요한 만큼 갱신한다.
-- 인증 메일은 Gmail SMTP `smtp.gmail.com:587`과 STARTTLS다. 앱 비밀번호와 JWT는 IDE 실행 설정에 두고 Git, 로그, 예제 값에 남기지 않는다. JWT 개인키는 회원 서비스에만 둔다.
+- 인증 메일은 Gmail SMTP `smtp.gmail.com:587`과 STARTTLS다. 앱 비밀번호와 JWT는 IDE 실행 설정에 두고 Git, 로그, 예제 값에 남기지 않는다. 액세스 토큰은 HS256이고 비밀값은 `JWT_SECRET_BASE64`다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값과 issuer, audience가 필요하다.
 - 검증 결과는 자동 테스트, 로컬 실메일, Docker 모의, Mac 실기동, 공유 Dev·Prod를 구분해 기록한다.
 
 ## 로그 등록

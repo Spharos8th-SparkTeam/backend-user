@@ -119,6 +119,7 @@ class EmailLoginAccessLocalMysqlTest {
         String authorization = LoginJwtTestSupport.authorization(login);
         String token = LoginJwtTestSupport.accessToken(authorization);
         assertThat(token).isNotBlank();
+        assertThat(LoginJwtTestSupport.algorithm(token)).isEqualTo("HS256");
         assertThat(login.getResponse().getContentAsString())
                 .doesNotContain(token)
                 .doesNotContain(PASSWORD);
@@ -265,7 +266,7 @@ class EmailLoginAccessLocalMysqlTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/users/" + memberUuid).header("Authorization", authorization))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nickname").value(org.hamcrest.Matchers.not("changed")));
+                .andExpect(jsonPath("$.nickname").value("changed"));
         mockMvc.perform(get("/api/v1/terms"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/auth/signup")

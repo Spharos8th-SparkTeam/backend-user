@@ -425,3 +425,34 @@
 - 토큰과 경로가 같아도 회원 행이 없으면 배송지 API는 `BusinessException` `404`/`4200`이다. 404 대역은 합의 전 제안이라 공유 CSV에는 넣지 않았다. 없는 배송지 `400`/`4000`과 기본 해제 `400`/`4015`는 유지했다. 프로필 조회의 회원 부재는 번호 없는 서버 오류 그대로다.
 - 격리 컨테이너 MySQL 8.0.46 `127.0.0.1:13316`의 빈 `member_addr_lock`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건, 프로시저 없음. `./gradlew test` 80건 통과, 실패 0, 건너뜀 0. 배송지 로컬 MySQL 7건 통과, 실패 0, 건너뜀 0. PATCH와 DELETE는 회원 행 잠금 대기 1, DELETE `204`, PATCH `400`/`4000`, `deleted_at` 유지, 목록 0건. 기본 배송지 POST 두 건은 잠금 대기 1, 둘 다 `201`, 활성 행 2건, 활성 기본 1건. 확인 후 컨테이너는 삭제했다. `bootRun`은 반복하지 않았다.
 - `localMysqlTest` 절차에 로컬 전용 계정의 `performance_schema.data_locks` `SELECT`를 적었다. 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`에서 그 스키마 CRUD와 이 `SELECT`만 가진 계정으로 `AddressOverlapLocalMysqlTest` 2건이 통과했다. 픽스처만 지우고 계정은 삭제했다. `member` 회원 6건과 기존 회원 1건은 그대로다. 배송지 로직과 Dev·Prod 권한은 바꾸지 않았다.
+
+## 2026-12-03
+
+- 이슈 #14, 브랜치 `feature/14-hs256AccessToken`. 액세스 토큰 발급과 Spring Security 검증을 HS256으로 바꿨다. 비밀값은 `JWT_SECRET_BASE64`다. Base64가 아니거나 디코딩 결과가 32바이트보다 짧으면 원문 없이 기동하지 않는다. 로그인 URL, Bearer, 본문 userId, sub, issuer, audience, TTL은 유지했다. RSA 발급 클래스와 PEM 파서는 제거했다. `gradle.yml` 활성 실행, Gateway, 배포 Secret, 개인 `.env`는 수정하지 않았다.
+- `./gradlew test` 85건 통과, 실패 0, 건너뜀 0. 로그인 200과 기존 본문, HS256 Bearer로 본인 조회와 배송지, 미인증 401/4103, 타인 403/4300, 만료 4104, 다른 키와 RS256 4105를 확인했다. 비밀값이 없거나 예전 RSA 환경변수만 있으면 보호 API는 401이다.
+- 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 다시 시작했다. 새 컨테이너는 만들지 않았고 SQL은 다시 적용하지 않았다. 로그인 로컬 MySQL 2건과 배송지 로컬 MySQL 5건이 통과했다. `protectedResourcesRejectAnonymousOtherMembersAndAdmin`은 프로필 PATCH 뒤 닉네임이 `changed`로 남아 실패했다. 이 기대는 이번 HS256 변경과 무관하다. 픽스처는 삭제 후 0건이다.
+- 같은 DB로 `bootRun` Tomcat `55408`. Swagger UI가 열렸고 약관 200, 4건이다. 임시 회원 로그인 200, 본문에 토큰 없음, 헤더 alg는 HS256, 본인 조회 200, 배송지 빈 목록 200, 미인증 401/4103, 타인 403/4300, 다른 키와 RS256은 401/4105. 임시 회원은 삭제했다. 개인 `.env`에는 RSA 값만 있고 `JWT_SECRET_BASE64`는 넣지 않았다. 이번 실행만 프로세스 환경변수로 넘겼다. 확인 후 앱과 기존 MySQL 컨테이너는 멈췄다. Dev·Prod의 HS256 Secret 전달은 아직 없다.
+
+## 2026-12-03
+
+- 이슈 #14, PR #15, `feature/14-hs256AccessToken`. 로컬 MySQL 본인 프로필 PATCH `200` 뒤 GET 닉네임 기대를 `changed`로 고쳤다. 미인증 `401`/`4103`과 타인 `403`/`4300`은 유지했다.
+- 주석인 Deploy-Dev만 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 `JWT_SECRET_BASE64`로 검사하고 전달하게 바꿨다. job은 켜지 않았다. issuer, audience, TTL은 유지했다. 활성 Deploy-Prod는 RSA 키 검사를 그대로 뒀다. `main` 머지 배포 계약이고 Prod Secret은 만들지 않아서다. 적용할 diff와 배포 담당자 요청은 README에 남겼다.
+- 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 재사용했다. 새 컨테이너와 SQL 재적용은 없다. `protectedResourcesRejectAnonymousOtherMembersAndAdmin` 1건 통과. `./gradlew test` 85건 통과, 실패 0, 건너뜀 0. `loginWithStoredHashReadsOwnProfile` 1건 통과. 로그인 200, 헤더 alg HS256, 본인 조회 200. 픽스처 0건. 확인 후 컨테이너는 멈췄다.
+- 프론트 HS256 대응과 종단 간 로그인은 팀 연동 확인이다. 프론트와 Gateway 저장소는 수정하지 않았다. Dev 잡 활성화, Secret 변경, 배포, 머지는 하지 않았다.
+
+## 2026-12-03
+
+- 이슈 #14, PR #15. 활성 Deploy-Prod가 Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 `JWT_SECRET_BASE64`로 읽게 바꿨다. job 환경변수, SSH `envs`, 필수값 검사, `docker run -e` 네 곳이다. 검사는 `docker rm`보다 먼저다. issuer, audience, TTL은 유지했다. 주석인 Deploy-Dev의 `JWT_SECRET_BASE64` 매핑은 그대로 두고 켜지 않았다.
+- 비어 있지 않은 HS256 비밀값은 issuer, audience 없이 기동 때 형식과 32바이트를 검사한다. 빈 값은 기동을 막지 않는다. `EmailLoginNotConnectedTest`는 비밀값을 빈 문자열로 고정한다.
+- `./gradlew test` 89건 통과, 실패 0, 건너뜀 0. 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`에서 `loginWithStoredHashReadsOwnProfile` 1건 통과. 로그인 200, HS256 Bearer, 본인 조회 200. 새 컨테이너는 없다. 확인 후 기존 컨테이너는 멈췄다. Secret 등록, Dev·Prod 배포, Gateway 경유 호출, `bootRun` 반복, 머지는 하지 않았다.
+
+## 2026-12-03
+
+- 이슈 #14, PR #15. 활성 Deploy-Prod가 기존 컨테이너를 지우기 전에 `JWT_SECRET_BASE64`를 `Hs256Secret`과 같이 검사한다. 공백과 디코딩 실패는 길이 검사 전에 멈추고, 디코딩 결과가 32바이트보다 짧아도 멈춘다. 로그에는 키 원문과 디코딩 결과를 남기지 않는다. 주석인 Deploy-Dev는 그대로다.
+- 로컬 bash와 mawk 1.3.4에서 임시 값만 확인했다. 빈 키, 잘못된 Base64, 디코딩에 실패하는 긴 문자열, 31바이트 키는 `docker rm`·`docker run`에 도달하지 않았다. 32바이트 키는 검사를 통과했다. 운영 Secret과 운영 컨테이너는 쓰지 않았다. 프론트 HS256 대응, 실제 운영 Secret 등록과 배포 검증, Dev 잡 활성화, Gateway 수정, 배포, 머지는 하지 않았다.
+
+## 2026-12-03
+
+- 이슈 #14, PR #15. `LoginJwtSecretStartupTest` 공통 runner가 `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`을 빈 값으로 고정한다. 각 테스트는 필요한 값만 덮어쓴다. 앱, 프론트, Gateway, 배포 설정은 바꾸지 않았다.
+- 프로세스 환경변수 `JWT_ISSUER=http://process-env.test`, `JWT_AUDIENCE=process-env-audience`로 이 클래스 6건을 다시 실행했다. 통과 6, 실패 0, 건너뜀 0. `.env`와 사용자·시스템 환경변수는 바꾸지 않았고 실행 뒤 프로세스 값은 지웠다.
+- 배포 전 확인은 로컬 결과와 구분한다. 팀 `backend-user`에 Secret 이름 `JWT_SECRET_BASE64_PROD`는 있다. 값은 읽지 않았다. 프론트 로그인 후 Gateway 경유 본인 조회 200은 실행하지 않았다.
