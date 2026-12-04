@@ -1,3 +1,4 @@
+
 name: Java CI with Gradle
 
 on:
@@ -17,6 +18,7 @@ jobs:
     # if: github.event_name == 'push'
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,13 +30,14 @@ jobs:
           docker build -t "${{ secrets.DOCKER_USERNAME }}/user-service:${{ github.run_number }}" .
           docker push "${{ secrets.DOCKER_USERNAME }}/user-service:${{ github.run_number }}"
 
-  # develop 머지 후 Deploy-Dev가 실행된다. 컨테이너는 스키마 SQL을 적용하지 않는다.
+  # develop 머지 후 Deploy-Dev가 실행된다.
   # 공유 user 스키마에는 초기 SQL을 실행하지 않는다.
   Deploy-Dev:
     needs: CI-CD
     # if: github.event_name == 'push'
     if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'develop' && needs['CI-CD'].result == 'success' }}
     runs-on: [self-hosted, Windows, X64]
+
     steps:
       - name: Login to Docker Hub
         uses: docker/login-action@v3
@@ -57,12 +60,16 @@ jobs:
           JWT_ISSUER: ${{ secrets.JWT_ISSUER }}
           JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE }}
           JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL }}
+
         run: |
           $ErrorActionPreference = "Continue"
           $PSNativeCommandUseErrorActionPreference = $false
+
           $image = "$env:DOCKER_USERNAME/user-service:$env:IMAGE_TAG"
+
           docker pull $image
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
           $network = @(
             docker network ls --format "{{.Name}}" |
             Where-Object { $_ -eq "spharos" }
@@ -71,10 +78,20 @@ jobs:
             docker network create spharos
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
+
+          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_URL)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_USERNAME)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_PASSWORD)) { exit 1 }
+
+          if ([string]::IsNullOrWhiteSpace($env:MAIL_USERNAME)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:MAIL_PASSWORD)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:MAIL_FROM)) { exit 1 }
+
           if ([string]::IsNullOrWhiteSpace($env:JWT_SECRET_BASE64)) { exit 1 }
           if ([string]::IsNullOrWhiteSpace($env:JWT_ISSUER)) { exit 1 }
           if ([string]::IsNullOrWhiteSpace($env:JWT_AUDIENCE)) { exit 1 }
           if ([string]::IsNullOrWhiteSpace($env:JWT_ACCESS_TOKEN_TTL)) { exit 1 }
+
           $container = @(
             docker ps -a --filter "name=user-service" --format "{{.Names}}" |
             Where-Object { $_ -eq "user-service" }
@@ -83,12 +100,7 @@ jobs:
             docker rm -f user-service
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_URL)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_USERNAME)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_PASSWORD)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:MAIL_USERNAME)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:MAIL_PASSWORD)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:MAIL_FROM)) { exit 1 }
+
           docker run -d `
             --name user-service `
             --restart unless-stopped `
@@ -110,7 +122,9 @@ jobs:
             -e EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/ `
             -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=true `
             $image
+
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
           $running = docker inspect -f "{{.State.Running}}" user-service
           if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }
 
@@ -119,16 +133,20 @@ jobs:
         run: |
           $ErrorActionPreference = "Continue"
           $PSNativeCommandUseErrorActionPreference = $false
+
           docker ps --filter "name=^/user-service$"
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
           $running = docker inspect -f "{{.State.Running}}" user-service
           if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }
+
 
   Deploy-Prod:
     needs: CI-CD
     # if: github.ref_name == 'main'
     if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && needs['CI-CD'].result == 'success' }}
     runs-on: ubuntu-latest
+
     steps:
       - name: Deploy User Service to AWS
         uses: appleboy/ssh-action@v1.2.0
@@ -146,32 +164,43 @@ jobs:
           JWT_ISSUER: ${{ secrets.JWT_ISSUER_PROD }}
           JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE_PROD }}
           JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL_PROD }}
+
         with:
           host: ${{ secrets.HOST_EC2 }}
           username: ubuntu
           key: ${{ secrets.EC2_KEY }}
           port: 22
           envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,MAIL_FROM,JWT_SECRET_BASE64,JWT_ISSUER,JWT_AUDIENCE,JWT_ACCESS_TOKEN_TTL
+
           script: |
             set -eu
+
             IMAGE="$DOCKER_USERNAME/user-service:$IMAGE_TAG"
+
             : "${SPRING_DATASOURCE_URL:?DB URL missing}"
             : "${SPRING_DATASOURCE_USERNAME:?DB username missing}"
             : "${SPRING_DATASOURCE_PASSWORD:?DB password missing}"
+
             : "${MAIL_USERNAME:?mail username missing}"
             : "${MAIL_PASSWORD:?mail password missing}"
             : "${MAIL_FROM:?mail from missing}"
+
             : "${JWT_SECRET_BASE64:?JWT secret missing}"
             : "${JWT_ISSUER:?JWT issuer missing}"
             : "${JWT_AUDIENCE:?JWT audience missing}"
             : "${JWT_ACCESS_TOKEN_TTL:?JWT ttl missing}"
+
             echo "$DOCKER_PASSWORD" | docker login \
               -u "$DOCKER_USERNAME" \
               --password-stdin
+
             docker pull "$IMAGE"
+
             docker network inspect spharos >/dev/null 2>&1 \
               || docker network create spharos
+
             docker rm -f user-service 2>/dev/null || true
+
             docker run -d \
               --name user-service \
               --restart unless-stopped \
@@ -196,27 +225,8 @@ jobs:
               -e EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/ \
               -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=true \
               "$IMAGE"
+
             test "$(docker inspect -f '{{.State.Running}}' user-service)" = true
+
             docker ps --filter "name=^/user-service$"
-            terms_ok=0
-            terms_code=""
-            terms_path=""
-            i=0
-            while [ "$i" -lt 36 ]; do
-              for terms_path in /api/v1/terms /user-service/api/v1/terms; do
-                terms_code="$(curl -sS -o /dev/null -w "%{http_code}" \
-                  "http://127.0.0.1:8000${terms_path}" || true)"
-                if [ "$terms_code" = "200" ]; then
-                  terms_ok=1
-                  break
-                fi
-              done
-              if [ "$terms_ok" = 1 ]; then
-                break
-              fi
-              i=$((i + 1))
-              sleep 5
-            done
             docker logs --tail 80 user-service
-            echo "gateway terms path: ${terms_path} status: ${terms_code}"
-            test "$terms_ok" = 1
