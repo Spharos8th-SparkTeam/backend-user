@@ -42,6 +42,7 @@ public class CurrentMember {
         }
         UUID memberUuid = MEMBER_UUID.get();
         if (memberUuid != null) {
+            verifyGatewayMember(memberUuid);
             return memberUuid;
         }
         return authenticatedMemberUuid();
@@ -56,11 +57,15 @@ public class CurrentMember {
 
     private UUID authenticatedMemberUuid() {
         UUID memberUuid = jwtMemberUuid();
+        verifyGatewayMember(memberUuid);
+        return memberUuid;
+    }
+
+    private void verifyGatewayMember(UUID memberUuid) {
         UUID gatewayMemberUuid = gatewayMemberUuid();
         if (gatewayMemberUuid != null && !gatewayMemberUuid.equals(memberUuid)) {
             throw new BusinessException(ErrorCode.LOGIN_TOKEN_INVALID);
         }
-        return memberUuid;
     }
 
     private UUID jwtMemberUuid() {
