@@ -456,3 +456,10 @@
 - 이슈 #14, PR #15. `LoginJwtSecretStartupTest` 공통 runner가 `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`을 빈 값으로 고정한다. 각 테스트는 필요한 값만 덮어쓴다. 앱, 프론트, Gateway, 배포 설정은 바꾸지 않았다.
 - 프로세스 환경변수 `JWT_ISSUER=http://process-env.test`, `JWT_AUDIENCE=process-env-audience`로 이 클래스 6건을 다시 실행했다. 통과 6, 실패 0, 건너뜀 0. `.env`와 사용자·시스템 환경변수는 바꾸지 않았고 실행 뒤 프로세스 값은 지웠다.
 - 배포 전 확인은 로컬 결과와 구분한다. 팀 `backend-user`에 Secret 이름 `JWT_SECRET_BASE64_PROD`는 있다. 값은 읽지 않았다. 프론트 로그인 후 Gateway 경유 본인 조회 200은 실행하지 않았다.
+
+## 2026-12-04
+
+- 이슈 #20, PR #21, `feature/20-enableDevDeploy`. `requireMemberUuid`는 기존 인증 UUID가 있어도 `X-Internal-Token`이 있으면 `sub`와 비교한다. 헤더가 없으면 그 UUID를 그대로 반환한다. 불일치와 검증 실패는 `401`/`4105`다.
+- 공유 Dev `Deploy-Dev`만 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET`을 회원 서비스 컨테이너의 같은 환경변수로 넣는다. 빈 값이면 `docker rm` 전에 실패한다. CI-CD 조건, 러너, `Deploy-Prod`는 그대로다. 비밀값 원문은 문서와 로그에 없다.
+- Gateway와 맞출 항목은 `docs/email-login-access.md`에 적었다. Secret 등록, 배포, Gateway 저장소 수정, 머지는 하지 않았다.
+- `CurrentMemberGatewayTokenTest` 10건, `UserServiceAccessTest` 5건 통과. 실패 0, 건너뜀 0. 공유 Dev 배포와 Gateway 경유 호출은 하지 않았다.

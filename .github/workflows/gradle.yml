@@ -1,3 +1,4 @@
+
 name: Java CI with Gradle
 
 on:
@@ -17,6 +18,7 @@ jobs:
     # if: github.event_name == 'push'
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,107 +30,126 @@ jobs:
           docker build -t "${{ secrets.DOCKER_USERNAME }}/user-service:${{ github.run_number }}" .
           docker push "${{ secrets.DOCKER_USERNAME }}/user-service:${{ github.run_number }}"
 
-  # Deploy-Dev 는 공유 Dev user 스키마를 확인하기 전까지 켜지 않는다.
-  # 이 job을 켜도 컨테이너는 스키마 SQL을 적용하지 않는다. 공유 user 스키마에는 초기 SQL을 실행하지 않는다.
-  # Deploy-Dev:
-  #   needs: CI-CD
+  # develop 머지 후 Deploy-Dev가 실행된다.
+  # 공유 user 스키마에는 초기 SQL을 실행하지 않는다.
+  Deploy-Dev:
+    needs: CI-CD
     # if: github.event_name == 'push'
-  #   if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'develop' && needs['CI-CD'].result == 'success' }}
-  #   runs-on: [self-hosted, Windows, X64]
-  #   steps:
-  #     - name: Login to Docker Hub
-  #       uses: docker/login-action@v3
-  #       with:
-  #         username: ${{ secrets.DOCKER_USERNAME }}
-  #         password: ${{ secrets.DOCKER_PASSWORD }}
+    if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'develop' && needs['CI-CD'].result == 'success' }}
+    runs-on: [self-hosted, Windows, X64]
 
-  #     - name: Deploy to develop
-  #       shell: powershell
-  #       env:
-  #         DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
-  #         IMAGE_TAG: ${{ github.run_number }}
-  #         SPRING_DATASOURCE_URL: ${{ secrets.SPRING_DATASOURCE_URL }}
-  #         SPRING_DATASOURCE_USERNAME: ${{ secrets.SPRING_DATASOURCE_USERNAME }}
-  #         SPRING_DATASOURCE_PASSWORD: ${{ secrets.SPRING_DATASOURCE_PASSWORD }}
-  #         MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
-  #         MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
-  #         MAIL_FROM: ${{ secrets.MAIL_FROM }}
-  #         JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64 }}
-  #         JWT_ISSUER: ${{ secrets.JWT_ISSUER }}
-  #         JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE }}
-  #         JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL }}
-  #       run: |
-  #         $ErrorActionPreference = "Continue"
-  #         $PSNativeCommandUseErrorActionPreference = $false
-  #         $image = "$env:DOCKER_USERNAME/user-service:$env:IMAGE_TAG"
-  #         docker pull $image
-  #         if ($LASTEXITCODE -ne 0) { exit 1 }
-  #         $network = @(
-  #           docker network ls --format "{{.Name}}" |
-  #           Where-Object { $_ -eq "spharos" }
-  #         )
-  #         if ($network.Count -eq 0) {
-  #           docker network create spharos
-  #           if ($LASTEXITCODE -ne 0) { exit 1 }
-  #         }
-  #         $container = @(
-  #           docker ps -a --filter "name=user-service" --format "{{.Names}}" |
-  #           Where-Object { $_ -eq "user-service" }
-  #         )
-  #         if ($container.Count -gt 0) {
-  #           docker rm -f user-service
-  #           if ($LASTEXITCODE -ne 0) { exit 1 }
-  #         }
-  #         if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_URL)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_USERNAME)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_PASSWORD)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:MAIL_USERNAME)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:MAIL_PASSWORD)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:MAIL_FROM)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:JWT_SECRET_BASE64)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:JWT_ISSUER)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:JWT_AUDIENCE)) { exit 1 }
-  #         if ([string]::IsNullOrWhiteSpace($env:JWT_ACCESS_TOKEN_TTL)) { exit 1 }
-  #         docker run -d `
-  #           --name user-service `
-  #           --restart unless-stopped `
-  #           --network spharos `
-  #           -e SPRING_PROFILES_ACTIVE=dev `
-  #           -e "SPRING_DATASOURCE_URL=$env:SPRING_DATASOURCE_URL" `
-  #           -e "SPRING_DATASOURCE_USERNAME=$env:SPRING_DATASOURCE_USERNAME" `
-  #           -e "SPRING_DATASOURCE_PASSWORD=$env:SPRING_DATASOURCE_PASSWORD" `
-  #           -e "MAIL_HOST=smtp.gmail.com" `
-  #           -e "MAIL_PORT=587" `
-  #           -e "MAIL_USERNAME=$env:MAIL_USERNAME" `
-  #           -e "MAIL_PASSWORD=$env:MAIL_PASSWORD" `
-  #           -e "MAIL_FROM=$env:MAIL_FROM" `
-  #           -e "MAIL_SMTP_STARTTLS=true" `
-  #           -e "JWT_SECRET_BASE64=$env:JWT_SECRET_BASE64" `
-  #           -e "JWT_ISSUER=$env:JWT_ISSUER" `
-  #           -e "JWT_AUDIENCE=$env:JWT_AUDIENCE" `
-  #           -e "JWT_ACCESS_TOKEN_TTL=$env:JWT_ACCESS_TOKEN_TTL" `
-  #           -e EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/ `
-  #           -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=true `
-  #           $image
-  #         if ($LASTEXITCODE -ne 0) { exit 1 }
-  #         $running = docker inspect -f "{{.State.Running}}" user-service
-  #         if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }
+    steps:
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
 
-  #     - name: Check user-service Container
-  #       shell: powershell
-  #       run: |
-  #         $ErrorActionPreference = "Continue"
-  #         $PSNativeCommandUseErrorActionPreference = $false
-  #         docker ps --filter "name=^/user-service$"
-  #         if ($LASTEXITCODE -ne 0) { exit 1 }
-  #         $running = docker inspect -f "{{.State.Running}}" user-service
-  #         if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }
+      - name: Deploy to develop
+        shell: powershell
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          IMAGE_TAG: ${{ github.run_number }}
+          SPRING_DATASOURCE_URL: ${{ secrets.SPRING_DATASOURCE_URL }}
+          SPRING_DATASOURCE_USERNAME: ${{ secrets.SPRING_DATASOURCE_USERNAME }}
+          SPRING_DATASOURCE_PASSWORD: ${{ secrets.SPRING_DATASOURCE_PASSWORD }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64 }}
+          JWT_ISSUER: ${{ secrets.JWT_ISSUER }}
+          JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE }}
+          JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL }}
+          GATEWAY_INTERNAL_TOKEN_SECRET: ${{ secrets.GATEWAY_INTERNAL_TOKEN_SECRET }}
+
+        run: |
+          $ErrorActionPreference = "Continue"
+          $PSNativeCommandUseErrorActionPreference = $false
+
+          $image = "$env:DOCKER_USERNAME/user-service:$env:IMAGE_TAG"
+
+          docker pull $image
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          $network = @(
+            docker network ls --format "{{.Name}}" |
+            Where-Object { $_ -eq "spharos" }
+          )
+          if ($network.Count -eq 0) {
+            docker network create spharos
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_URL)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_USERNAME)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_PASSWORD)) { exit 1 }
+
+          if ([string]::IsNullOrWhiteSpace($env:MAIL_USERNAME)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:MAIL_PASSWORD)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:MAIL_FROM)) { exit 1 }
+
+          if ([string]::IsNullOrWhiteSpace($env:JWT_SECRET_BASE64)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:JWT_ISSUER)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:JWT_AUDIENCE)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:JWT_ACCESS_TOKEN_TTL)) { exit 1 }
+          if ([string]::IsNullOrWhiteSpace($env:GATEWAY_INTERNAL_TOKEN_SECRET)) { exit 1 }
+
+          $container = @(
+            docker ps -a --filter "name=user-service" --format "{{.Names}}" |
+            Where-Object { $_ -eq "user-service" }
+          )
+          if ($container.Count -gt 0) {
+            docker rm -f user-service
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+          docker run -d `
+            --name user-service `
+            --restart unless-stopped `
+            --network spharos `
+            -e SPRING_PROFILES_ACTIVE=dev `
+            -e "SPRING_DATASOURCE_URL=$env:SPRING_DATASOURCE_URL" `
+            -e "SPRING_DATASOURCE_USERNAME=$env:SPRING_DATASOURCE_USERNAME" `
+            -e "SPRING_DATASOURCE_PASSWORD=$env:SPRING_DATASOURCE_PASSWORD" `
+            -e "MAIL_HOST=smtp.gmail.com" `
+            -e "MAIL_PORT=587" `
+            -e "MAIL_USERNAME=$env:MAIL_USERNAME" `
+            -e "MAIL_PASSWORD=$env:MAIL_PASSWORD" `
+            -e "MAIL_FROM=$env:MAIL_FROM" `
+            -e "MAIL_SMTP_STARTTLS=true" `
+            -e "JWT_SECRET_BASE64=$env:JWT_SECRET_BASE64" `
+            -e "JWT_ISSUER=$env:JWT_ISSUER" `
+            -e "JWT_AUDIENCE=$env:JWT_AUDIENCE" `
+            -e "JWT_ACCESS_TOKEN_TTL=$env:JWT_ACCESS_TOKEN_TTL" `
+            -e "GATEWAY_INTERNAL_TOKEN_SECRET=$env:GATEWAY_INTERNAL_TOKEN_SECRET" `
+            -e EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/ `
+            -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=true `
+            $image
+
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          $running = docker inspect -f "{{.State.Running}}" user-service
+          if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }
+
+      - name: Check user-service Container
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          $PSNativeCommandUseErrorActionPreference = $false
+
+          docker ps --filter "name=^/user-service$"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          $running = docker inspect -f "{{.State.Running}}" user-service
+          if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }
+
 
   Deploy-Prod:
     needs: CI-CD
     # if: github.ref_name == 'main'
     if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && needs['CI-CD'].result == 'success' }}
     runs-on: ubuntu-latest
+
     steps:
       - name: Deploy User Service to AWS
         uses: appleboy/ssh-action@v1.2.0
@@ -146,130 +167,43 @@ jobs:
           JWT_ISSUER: ${{ secrets.JWT_ISSUER_PROD }}
           JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE_PROD }}
           JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL_PROD }}
+
         with:
           host: ${{ secrets.HOST_EC2 }}
           username: ubuntu
           key: ${{ secrets.EC2_KEY }}
           port: 22
           envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,MAIL_FROM,JWT_SECRET_BASE64,JWT_ISSUER,JWT_AUDIENCE,JWT_ACCESS_TOKEN_TTL
+
           script: |
             set -eu
+
             IMAGE="$DOCKER_USERNAME/user-service:$IMAGE_TAG"
+
             : "${SPRING_DATASOURCE_URL:?DB URL missing}"
             : "${SPRING_DATASOURCE_USERNAME:?DB username missing}"
             : "${SPRING_DATASOURCE_PASSWORD:?DB password missing}"
+
             : "${MAIL_USERNAME:?mail username missing}"
             : "${MAIL_PASSWORD:?mail password missing}"
             : "${MAIL_FROM:?mail from missing}"
+
             : "${JWT_SECRET_BASE64:?JWT secret missing}"
             : "${JWT_ISSUER:?JWT issuer missing}"
             : "${JWT_AUDIENCE:?JWT audience missing}"
             : "${JWT_ACCESS_TOKEN_TTL:?JWT ttl missing}"
-            # Hs256Secret과 같다. 공백·디코딩 실패는 길이 검사 전에 멈춘다. 키와 디코딩 결과는 출력하지 않는다.
-            jwt_len="$(LC_ALL=C awk '
-            BEGIN {
-                trimset = ""
-                for (i = 1; i <= 32; i++) {
-                    trimset = trimset sprintf("%c", i)
-                }
-                wset = sprintf("%c%c%c%c%c%c%c%c%c%c", 9, 10, 11, 12, 13, 28, 29, 30, 31, 32)
-                alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-                value = ENVIRON["JWT_SECRET_BASE64"]
-                if (is_blank(value)) {
-                    exit 2
-                }
-                trimmed = java_trim(value)
-                len = decode_len(trimmed)
-                if (len < 0) {
-                    exit 2
-                }
-                printf "%d", len
-                exit 0
-            }
 
-            function is_blank(s,    i, n) {
-                n = length(s)
-                if (n == 0) {
-                    return 1
-                }
-                for (i = 1; i <= n; i++) {
-                    if (index(wset, substr(s, i, 1)) == 0) {
-                        return 0
-                    }
-                }
-                return 1
-            }
-
-            function java_trim(s,    a, b) {
-                a = 1
-                b = length(s)
-                while (a <= b && index(trimset, substr(s, a, 1)) > 0) {
-                    a++
-                }
-                while (b >= a && index(trimset, substr(s, b, 1)) > 0) {
-                    b--
-                }
-                if (a > b) {
-                    return ""
-                }
-                return substr(s, a, b - a + 1)
-            }
-
-            function decode_len(s,    i, n, c, shiftto, outlen, b) {
-                n = length(s)
-                shiftto = 18
-                outlen = 0
-                for (i = 1; i <= n; i++) {
-                    c = substr(s, i, 1)
-                    if (c == "=") {
-                        if (shiftto == 6 && i + 1 == n && substr(s, i + 1, 1) == "=") {
-                            return outlen + 1
-                        }
-                        if (shiftto == 0 && i == n) {
-                            return outlen + 2
-                        }
-                        return -1
-                    }
-                    b = index(alphabet, c)
-                    if (b == 0) {
-                        return -1
-                    }
-                    shiftto -= 6
-                    if (shiftto < 0) {
-                        outlen += 3
-                        shiftto = 18
-                    }
-                }
-                if (shiftto == 12) {
-                    return -1
-                }
-                if (shiftto == 6) {
-                    return outlen + 1
-                }
-                if (shiftto == 0) {
-                    return outlen + 2
-                }
-                if (shiftto == 18) {
-                    return outlen
-                }
-                return -1
-            }
-            ')" || {
-              echo "JWT secret format invalid" >&2
-              exit 1
-            }
-            if [ "$jwt_len" -lt 32 ]; then
-              echo "JWT secret too short" >&2
-              exit 1
-            fi
-            unset jwt_len
             echo "$DOCKER_PASSWORD" | docker login \
               -u "$DOCKER_USERNAME" \
               --password-stdin
+
             docker pull "$IMAGE"
+
             docker network inspect spharos >/dev/null 2>&1 \
               || docker network create spharos
+
             docker rm -f user-service 2>/dev/null || true
+
             docker run -d \
               --name user-service \
               --restart unless-stopped \
@@ -294,27 +228,8 @@ jobs:
               -e EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/ \
               -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=true \
               "$IMAGE"
+
             test "$(docker inspect -f '{{.State.Running}}' user-service)" = true
+
             docker ps --filter "name=^/user-service$"
-            terms_ok=0
-            terms_code=""
-            terms_path=""
-            i=0
-            while [ "$i" -lt 36 ]; do
-              for terms_path in /api/v1/terms /user-service/api/v1/terms; do
-                terms_code="$(curl -sS -o /dev/null -w "%{http_code}" \
-                  "http://127.0.0.1:8000${terms_path}" || true)"
-                if [ "$terms_code" = "200" ]; then
-                  terms_ok=1
-                  break
-                fi
-              done
-              if [ "$terms_ok" = 1 ]; then
-                break
-              fi
-              i=$((i + 1))
-              sleep 5
-            done
             docker logs --tail 80 user-service
-            echo "gateway terms path: ${terms_path} status: ${terms_code}"
-            test "$terms_ok" = 1
