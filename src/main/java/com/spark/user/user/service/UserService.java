@@ -6,6 +6,7 @@ import com.spark.user.common.error.ErrorCode;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.repository.MemberRepository;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
+import com.spark.user.user.dto.response.MemberSnapshotResponseDto;
 import com.spark.user.user.dto.response.UserResponseDto;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -29,6 +30,16 @@ public class UserService {
     public UserResponseDto getUser(UUID userId) {
         currentMember.requireOwnUser(userId);
         return toResponse(requireMember(userId));
+    }
+
+    @Transactional(readOnly = true)
+    public MemberSnapshotResponseDto getMemberSnapshot(UUID userId) {
+        Member member = requireMember(userId);
+        return MemberSnapshotResponseDto.builder()
+                .userId(member.getMemberUuid())
+                .nickname(member.getNickname())
+                .email(member.getEmail())
+                .build();
     }
 
     @Transactional
