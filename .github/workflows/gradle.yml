@@ -1,4 +1,3 @@
-
 name: Java CI with Gradle
 
 on:
@@ -18,7 +17,6 @@ jobs:
     # if: github.event_name == 'push'
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,14 +28,13 @@ jobs:
           docker build -t "${{ secrets.DOCKER_USERNAME }}/user-service:${{ github.run_number }}" .
           docker push "${{ secrets.DOCKER_USERNAME }}/user-service:${{ github.run_number }}"
 
-  # develop 머지 후 Deploy-Dev가 실행된다.
+  # develop 머지 후 Deploy-Dev가 실행된다. 컨테이너는 스키마 SQL을 적용하지 않는다.
   # 공유 user 스키마에는 초기 SQL을 실행하지 않는다.
   Deploy-Dev:
     needs: CI-CD
     # if: github.event_name == 'push'
     if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'develop' && needs['CI-CD'].result == 'success' }}
     runs-on: [self-hosted, Windows, X64]
-
     steps:
       - name: Login to Docker Hub
         uses: docker/login-action@v3
@@ -55,22 +52,13 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: ${{ secrets.SPRING_DATASOURCE_PASSWORD }}
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
-          MAIL_FROM: ${{ secrets.MAIL_FROM }}
           JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64 }}
-          JWT_ISSUER: ${{ secrets.JWT_ISSUER }}
-          JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE }}
-          JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL }}
-          GATEWAY_INTERNAL_TOKEN_SECRET: ${{ secrets.GATEWAY_INTERNAL_TOKEN_SECRET }}
-
         run: |
           $ErrorActionPreference = "Continue"
           $PSNativeCommandUseErrorActionPreference = $false
-
           $image = "$env:DOCKER_USERNAME/user-service:$env:IMAGE_TAG"
-
           docker pull $image
           if ($LASTEXITCODE -ne 0) { exit 1 }
-
           $network = @(
             docker network ls --format "{{.Name}}" |
             Where-Object { $_ -eq "spharos" }
@@ -79,21 +67,12 @@ jobs:
             docker network create spharos
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-
           if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_URL)) { exit 1 }
           if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_USERNAME)) { exit 1 }
           if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_PASSWORD)) { exit 1 }
-
           if ([string]::IsNullOrWhiteSpace($env:MAIL_USERNAME)) { exit 1 }
           if ([string]::IsNullOrWhiteSpace($env:MAIL_PASSWORD)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:MAIL_FROM)) { exit 1 }
-
           if ([string]::IsNullOrWhiteSpace($env:JWT_SECRET_BASE64)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:JWT_ISSUER)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:JWT_AUDIENCE)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:JWT_ACCESS_TOKEN_TTL)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:GATEWAY_INTERNAL_TOKEN_SECRET)) { exit 1 }
-
           $container = @(
             docker ps -a --filter "name=user-service" --format "{{.Names}}" |
             Where-Object { $_ -eq "user-service" }
@@ -102,7 +81,6 @@ jobs:
             docker rm -f user-service
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-
           docker run -d `
             --name user-service `
             --restart unless-stopped `
@@ -111,23 +89,11 @@ jobs:
             -e "SPRING_DATASOURCE_URL=$env:SPRING_DATASOURCE_URL" `
             -e "SPRING_DATASOURCE_USERNAME=$env:SPRING_DATASOURCE_USERNAME" `
             -e "SPRING_DATASOURCE_PASSWORD=$env:SPRING_DATASOURCE_PASSWORD" `
-            -e "MAIL_HOST=smtp.gmail.com" `
-            -e "MAIL_PORT=587" `
             -e "MAIL_USERNAME=$env:MAIL_USERNAME" `
             -e "MAIL_PASSWORD=$env:MAIL_PASSWORD" `
-            -e "MAIL_FROM=$env:MAIL_FROM" `
-            -e "MAIL_SMTP_STARTTLS=true" `
             -e "JWT_SECRET_BASE64=$env:JWT_SECRET_BASE64" `
-            -e "JWT_ISSUER=$env:JWT_ISSUER" `
-            -e "JWT_AUDIENCE=$env:JWT_AUDIENCE" `
-            -e "JWT_ACCESS_TOKEN_TTL=$env:JWT_ACCESS_TOKEN_TTL" `
-            -e "GATEWAY_INTERNAL_TOKEN_SECRET=$env:GATEWAY_INTERNAL_TOKEN_SECRET" `
-            -e EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/ `
-            -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=true `
             $image
-
           if ($LASTEXITCODE -ne 0) { exit 1 }
-
           $running = docker inspect -f "{{.State.Running}}" user-service
           if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }
 
@@ -136,20 +102,16 @@ jobs:
         run: |
           $ErrorActionPreference = "Continue"
           $PSNativeCommandUseErrorActionPreference = $false
-
           docker ps --filter "name=^/user-service$"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-
           $running = docker inspect -f "{{.State.Running}}" user-service
           if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }
-
 
   Deploy-Prod:
     needs: CI-CD
     # if: github.ref_name == 'main'
     if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && needs['CI-CD'].result == 'success' }}
     runs-on: ubuntu-latest
-
     steps:
       - name: Deploy User Service to AWS
         uses: appleboy/ssh-action@v1.2.0
@@ -162,48 +124,29 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: ${{ secrets.DB_PASSWORD_PROD }}
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME_PROD }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD_PROD }}
-          MAIL_FROM: ${{ secrets.MAIL_FROM_PROD }}
           JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64_PROD }}
-          JWT_ISSUER: ${{ secrets.JWT_ISSUER_PROD }}
-          JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE_PROD }}
-          JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL_PROD }}
-
         with:
           host: ${{ secrets.HOST_EC2 }}
           username: ubuntu
           key: ${{ secrets.EC2_KEY }}
           port: 22
-          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,MAIL_FROM,JWT_SECRET_BASE64,JWT_ISSUER,JWT_AUDIENCE,JWT_ACCESS_TOKEN_TTL
-
+          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,JWT_SECRET_BASE64
           script: |
             set -eu
-
             IMAGE="$DOCKER_USERNAME/user-service:$IMAGE_TAG"
-
             : "${SPRING_DATASOURCE_URL:?DB URL missing}"
             : "${SPRING_DATASOURCE_USERNAME:?DB username missing}"
             : "${SPRING_DATASOURCE_PASSWORD:?DB password missing}"
-
             : "${MAIL_USERNAME:?mail username missing}"
             : "${MAIL_PASSWORD:?mail password missing}"
-            : "${MAIL_FROM:?mail from missing}"
-
             : "${JWT_SECRET_BASE64:?JWT secret missing}"
-            : "${JWT_ISSUER:?JWT issuer missing}"
-            : "${JWT_AUDIENCE:?JWT audience missing}"
-            : "${JWT_ACCESS_TOKEN_TTL:?JWT ttl missing}"
-
             echo "$DOCKER_PASSWORD" | docker login \
               -u "$DOCKER_USERNAME" \
               --password-stdin
-
             docker pull "$IMAGE"
-
             docker network inspect spharos >/dev/null 2>&1 \
               || docker network create spharos
-
             docker rm -f user-service 2>/dev/null || true
-
             docker run -d \
               --name user-service \
               --restart unless-stopped \
@@ -212,24 +155,10 @@ jobs:
               -e SPRING_DATASOURCE_URL \
               -e SPRING_DATASOURCE_USERNAME \
               -e SPRING_DATASOURCE_PASSWORD \
-              -e MAIL_HOST=smtp.gmail.com \
-              -e MAIL_PORT=587 \
               -e MAIL_USERNAME \
               -e MAIL_PASSWORD \
-              -e MAIL_FROM \
-              -e MAIL_SMTP_STARTTLS=true \
               -e JWT_SECRET_BASE64 \
-              -e JWT_ISSUER \
-              -e JWT_AUDIENCE \
-              -e JWT_ACCESS_TOKEN_TTL \
-              -e EUREKA_CLIENT_ENABLED=true \
-              -e EUREKA_CLIENT_REGISTER_WITH_EUREKA=true \
-              -e EUREKA_CLIENT_FETCH_REGISTRY=true \
-              -e EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/ \
-              -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=true \
               "$IMAGE"
-
             test "$(docker inspect -f '{{.State.Running}}' user-service)" = true
-
             docker ps --filter "name=^/user-service$"
             docker logs --tail 80 user-service
