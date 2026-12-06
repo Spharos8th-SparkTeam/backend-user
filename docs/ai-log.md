@@ -463,3 +463,12 @@
 - 공유 Dev `Deploy-Dev`만 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET`을 회원 서비스 컨테이너의 같은 환경변수로 넣는다. 빈 값이면 `docker rm` 전에 실패한다. CI-CD 조건, 러너, `Deploy-Prod`는 그대로다. 비밀값 원문은 문서와 로그에 없다.
 - Gateway와 맞출 항목은 `docs/email-login-access.md`에 적었다. Secret 등록, 배포, Gateway 저장소 수정, 머지는 하지 않았다.
 - `CurrentMemberGatewayTokenTest` 10건, `UserServiceAccessTest` 5건 통과. 실패 0, 건너뜀 0. 공유 Dev 배포와 Gateway 경유 호출은 하지 않았다.
+
+## 2026-12-06
+
+- 이슈 #29, `feature/29-localEurekaAndMemberInit`. 기준은 `origin/develop` `c83f38d`(PR #21 머지). worktree `C:\Users\study\member-repo-wt-29`만 수정했다. `~/member_repo`의 `feature/27-memberWithdraw`와 로컬 `.env`는 그대로다.
+- `application-local.yml`의 `enabled`, `register-with-eureka`, `fetch-registry` 기본값을 `true`로 바꿨다. `EUREKA_CLIENT_ENABLED=false`면 끈다. `defaultZone`은 `http://localhost:8761/eureka/`다. `application.yml`, Dev/Prod, `gradle.yml`, Gateway, 인증 코드는 바꾸지 않았다. `.env.example`과 README의 로컬 기본 `false` 안내만 맞췄다.
+- `EUREKA_CLIENT_ENABLED`를 넣지 않은 `local` `bootRun`. Tomcat `11711`. Eureka 대시보드 `USER-SERVICE` `UP`, 등록 204. Gateway는 `C:\Users\study\pr14-verify\gateway` `develop` `436b051`. Gateway 본인 조회 200은 `/user-service` 접두 경로 `GET /user-service/api/v1/users/{userId}`다. 같은 접두의 로그인도 200이다. 회원 서비스 직접 호출도 로그인·본인 조회 200이다. Gateway의 `/api/v1/users/{userId}`는 404다.
+- 시간 기본값은 기존 `docs/sql/member-init.sql`을 검증한 결과다. 로컬 `127.0.0.1:13326`의 빈 `member_init_check_29`에 한 번 적용했다. `SHOW CREATE TABLE member`에 `created_at`과 `updated_at` 기본값이 있었다. 두 컬럼을 뺀 INSERT는 둘 다 채워졌고, 수정 후 `created_at`은 같고 `updated_at`만 바뀌었다. SQL은 수정하지 않았다. 테스트 행과 스키마는 지웠다. `member_pr_verify`와 Dev·Prod는 실행하지 않았고, 팀원 기존 DB의 `SHOW CREATE TABLE`은 보지 않았다.
+- README는 기본 등록을 쓰려면 `EUREKA_CLIENT_ENABLED` 줄을 삭제하거나 주석 처리한다고 적는다. `false`는 등록을 끄는 예제에만 둔다. `.env.example`의 주석 처리된 `EUREKA_CLIENT_ENABLED=false`와 같다.
+- `git diff --check`는 문제 없었다. `./gradlew.bat test` 99건 통과, 실패 0, 건너뜀 0.

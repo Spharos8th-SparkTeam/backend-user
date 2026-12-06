@@ -2,12 +2,22 @@
 
 ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산 계좌, 프로필 카드, 신고, 월간 멤버십, 관리자 계정을 다룬다.
 
-로컬 확인은 기존 MySQL과 MySQL Workbench를 쓴다. 새 접속은 만들지 않는다. 빈 스키마는 `docs/sql/member-init.sql`을 최초 한 번만 적용한다. 옛 `member-schema.sql`만 적용해 `email_verification_limit`이 없는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 테이블이 있는 스키마에 `member-init.sql`을 다시 실행하지 않고, 공유 Dev·Prod에도 실행하지 않는다. 가입용·로그인용 시작 스크립트는 쓰지 않는다.
+## 새 빈 회원 DB
+
+새 빈 회원 DB는 `docs/sql/member-init.sql` 하나를 최초 한 번 적용한다. 테이블이 있는 DB와 공유 Dev·Prod에는 이 파일을 실행하지 않는다.
+
+| 용도 | 파일 |
+|---|---|
+| 새 빈 회원 DB, 최초 한 번 | `docs/sql/member-init.sql` |
+| 기존 로컬 DB 보완 | `docs/sql/email-verification-limit.sql`, `docs/sql/shipping-address.sql` |
+| 설계 참고. 실행하지 않는다 | `docs/sql/member-schema.sql` |
+
+로컬 확인은 기존 MySQL과 MySQL Workbench를 쓴다. 새 접속은 만들지 않는다. 적용 절차는 [로컬 DB 준비](#로컬-db-준비)다. 가입용·로그인용 시작 스크립트는 쓰지 않는다.
 
 로컬 확인은 두 절차로 나눈다. DB만 쓰는 기본 확인과 선택 SMTP·JWT는 [환경변수 입력](#환경변수-입력)에 있다. Eureka 등록은 [Eureka 등록까지 테스트](#eureka-등록까지-테스트)다.
 
-- 회원 앱만: 저장소 루트 `.env`와 IDE Run 또는 `bootRun` 한 번이다. `local`은 `dev`를 함께 읽지 않고 Eureka는 기본 꺼짐이다.
-- Eureka까지: 같은 앱을 유지한 채 `EUREKA_CLIENT_ENABLED=true`로 다시 실행하고, 로컬 Eureka `http://localhost:8761/eureka/`에 등록된 주소로 약관을 본다. 이 단계에서는 메일과 가입을 반복하지 않는다.
+- 회원 앱만: 저장소 루트 `.env`와 IDE Run 또는 `bootRun` 한 번이다. `local`은 `dev`를 함께 읽지 않는다. 로컬 Eureka 등록 기본값은 켜짐이다. 끄려면 `EUREKA_CLIENT_ENABLED=false`로 둔다.
+- Eureka까지: 같은 앱을 유지한 채 로컬 Eureka `http://localhost:8761/eureka/`에 등록된 주소로 약관을 본다. 기본 등록을 사용하려면 `EUREKA_CLIENT_ENABLED` 줄을 삭제하거나 주석 처리한다. 등록을 끄려면 `EUREKA_CLIENT_ENABLED=false`로 둔다. 이 단계에서는 메일과 가입을 반복하지 않는다.
 
 로컬 실행은 기존 MySQL에 빈 회원 DB를 한 번 만든 뒤, IDE 또는 저장소 루트의 Gradle `bootRun`으로 `local` 프로필을 실행한다. Mac과 Windows 모두 같다. 준비물, 입력 위치, Swagger와 Workbench 확인은 아래 실행 방법에 있다. 커스텀 시작 스크립트와 별도 Docker MySQL은 일반 실행 절차가 아니다.
 
@@ -218,13 +228,13 @@ mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source
 
 저장소 루트의 `.env`를 편집기로 연다. `local` 프로필이 이 파일을 읽는다. 셸이나 IDE에 같은 환경변수를 따로 설정했다면 그 값이 우선한다.
 
-기본 확인은 복사한 `.env`의 DB 접속값만 맞춘다. `MAIL_HOST`와 `JWT_SECRET_BASE64`는 비운다. `local`은 `dev`를 함께 읽지 않는다. `EUREKA_CLIENT_ENABLED`는 `false`로 둔다.
+기본 확인은 복사한 `.env`의 DB 접속값만 맞춘다. `MAIL_HOST`와 `JWT_SECRET_BASE64`는 비운다. `local`은 `dev`를 함께 읽지 않는다. 기본 등록을 사용하려면 `EUREKA_CLIENT_ENABLED` 줄을 삭제하거나 주석 처리한다. 등록을 끄는 예제는 아래다.
 
 ```text
 DB_URL=jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
 DB_USERNAME=root
 DB_PASSWORD=<로컬 DB 비밀번호>
-EUREKA_CLIENT_ENABLED=false
+# EUREKA_CLIENT_ENABLED=false
 ```
 
 `DB_URL`의 호스트, 포트, 데이터베이스 이름은 이미 초기 SQL을 적용한 스키마와 같다. 그 스키마에 SQL을 다시 실행하지 않는다. 비밀번호 기본값은 없다. 실메일 가입이나 로그인을 이 기본 확인에 넣지 않는다.
@@ -380,7 +390,7 @@ Write-Output ("JWT 설정 파일: " + (Join-Path $jwtDir "jwt.env"))
 회원 앱만으로 가입과 로그인을 끝낸 뒤 진행한다. 이 단계에서는 메일을 다시 보내지 않고 가입도 반복하지 않는다.
 
 1. 별도 Eureka 서버를 `8761`에 띄운다. 이 저장소는 서버를 포함하지 않는다.
-2. `.env`에서 `EUREKA_CLIENT_ENABLED=true`로 두고 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`은 비우거나 `http://localhost:8761/eureka/`로 둔다. 공유 Dev 주소로 바꾸지 않는다.
+2. 기본 등록을 사용하려면 `.env`의 `EUREKA_CLIENT_ENABLED` 줄을 삭제하거나 주석 처리한다. 등록을 끄려면 `EUREKA_CLIENT_ENABLED=false`로 둔다. `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`은 비우거나 `http://localhost:8761/eureka/`로 둔다. 공유 Dev 주소로 바꾸지 않는다.
 3. 회원 앱을 다시 한 번 실행한다. DB와 JWT는 이전과 같다. SMTP는 이 확인에 쓰지 않는다.
 4. 앱 로그의 `Tomcat started on port` 포트를 적는다.
 5. `http://localhost:8761` 대시보드에서 `USER-SERVICE`가 `UP`인지 본다. 등록 포트가 4번의 Tomcat 포트와 같은지 본다.
@@ -400,7 +410,7 @@ DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew
 
 ## 환경변수
 
-local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml`, `application-dev.yml`, `application-prod.yml`은 이 포트를 다시 정하지 않는다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `http://eureka:8761/eureka/`에 등록하고 조회하며, 인스턴스 IP를 우선한다. Deploy-Prod는 같은 등록 설정을 컨테이너에 넣는다.
+local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml`, `application-dev.yml`, `application-prod.yml`은 이 포트를 다시 정하지 않는다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록 기본값은 켜짐이다. `EUREKA_CLIENT_ENABLED=false`이면 등록하지 않는다. 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `http://eureka:8761/eureka/`에 등록하고 조회하며, 인스턴스 IP를 우선한다. Deploy-Prod는 같은 등록 설정을 컨테이너에 넣는다.
 
 로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급한다. 검증은 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`가 있을 때 Spring Security가 HS256만 허용한다. `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64이고 기본 비밀값은 없다. 형식이 아니거나 32바이트보다 짧으면 기동하지 않으며 값은 로그에 남지 않는다. 발급 설정이 하나라도 없으면 로그인 성공으로 응답하지 않는다. 비밀값이나 발급자, 대상이 없으면 보호 API는 401이다. 비어 있지 않은 `JWT_SECRET_BASE64`는 issuer, audience가 없어도 기동 때 형식과 디코딩 후 32바이트를 검사한다. 값이 비어 있으면 그 검사에서 기동을 막지 않는다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 화면에는 JWT가 필요 없다. 이미 받은 RS256 토큰은 거절되므로 다시 로그인한다. 주석인 `Deploy-Dev`는 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. 그 job은 주석이라 실행되지 않는다. 활성 `Deploy-Prod`는 Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. job 환경변수, SSH `envs`, 필수값 검사, `docker run -e` 네 곳을 바꿨다. 필수값 검사 다음에 `Hs256Secret`과 같은 형식·길이 검사를 둔다. 공백뿐이거나 표준 Base64 디코딩에 실패하면 길이 결과와 관계없이 멈춘다. 디코딩한 길이가 32바이트보다 짧아도 멈춘다. 키 원문과 디코딩 결과는 로그에 남기지 않는다. 두 검사 모두 `docker rm -f user-service`보다 먼저다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`과 Prod Secret `JWT_ISSUER_PROD`, `JWT_AUDIENCE_PROD`, `JWT_ACCESS_TOKEN_TTL_PROD` 전달은 유지한다. GitHub Secret 등록과 Dev·Prod 배포는 하지 않았다. Secret이 없거나 표준 Base64가 아니거나 디코딩한 길이가 32바이트보다 짧으면 `main` 머지는 운영 배포 검사에서 실패하고, 그때 기존 컨테이너는 지우지 않는다.
 

@@ -1,4 +1,4 @@
-# dev 프로필은 켜지 않는다. datasource는 여기 두고, Eureka는 기본 꺼짐이다.
+# dev 프로필은 켜지 않는다. datasource는 여기 두고, Eureka 등록 기본값은 켜짐이다.
 spring:
   config:
     import: optional:file:./.env[.properties]
@@ -18,9 +18,9 @@ spring:
 
 eureka:
   client:
-    enabled: ${EUREKA_CLIENT_ENABLED:false}
-    register-with-eureka: ${EUREKA_CLIENT_ENABLED:false}
-    fetch-registry: ${EUREKA_CLIENT_ENABLED:false}
+    enabled: ${EUREKA_CLIENT_ENABLED:true}
+    register-with-eureka: ${EUREKA_CLIENT_ENABLED:true}
+    fetch-registry: ${EUREKA_CLIENT_ENABLED:true}
     service-url:
       defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
   instance:
