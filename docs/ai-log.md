@@ -472,3 +472,24 @@
 - 시간 기본값은 기존 `docs/sql/member-init.sql`을 검증한 결과다. 로컬 `127.0.0.1:13326`의 빈 `member_init_check_29`에 한 번 적용했다. `SHOW CREATE TABLE member`에 `created_at`과 `updated_at` 기본값이 있었다. 두 컬럼을 뺀 INSERT는 둘 다 채워졌고, 수정 후 `created_at`은 같고 `updated_at`만 바뀌었다. SQL은 수정하지 않았다. 테스트 행과 스키마는 지웠다. `member_pr_verify`와 Dev·Prod는 실행하지 않았고, 팀원 기존 DB의 `SHOW CREATE TABLE`은 보지 않았다.
 - README는 기본 등록을 쓰려면 `EUREKA_CLIENT_ENABLED` 줄을 삭제하거나 주석 처리한다고 적는다. `false`는 등록을 끄는 예제에만 둔다. `.env.example`의 주석 처리된 `EUREKA_CLIENT_ENABLED=false`와 같다.
 - `git diff --check`는 문제 없었다. `./gradlew.bat test` 99건 통과, 실패 0, 건너뜀 0.
+
+## 2026-12-06
+
+- 이슈 #29, `feature/29-localEurekaAndMemberInit`. worktree `C:\Users\study\member-repo-wt-29`만 수정했다. `~/member_repo`의 `feature/27-memberWithdraw`와 로컬 `.env` 파일은 그대로다. 커밋, 푸시, PR #30 수정은 하지 않았다.
+- 공통 `application.yml`은 Eureka 등록·조회를 켠다. `defaultZone`은 `http://eureka:8761/eureka/`이고 `prefer-ip-address`는 `true`다. 인스턴스 id는 `${spring.application.name}:${random.value}`다. 공통이 꺼져 있다고 적은 주석은 이 동작에 맞췄다.
+- `application-local.yml`은 유지했다. 활성화·등록·조회 기본값은 `true`다. `defaultZone`은 `${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}`다. `application-dev.yml`과 `application-prod.yml`의 설정 값은 유지했다. Prod 주석만 공통이 등록·조회를 켠다고 고쳤다.
+- `application-standalone.yml`은 `eureka.client.enabled: false`다. DB 없는 테스트가 Eureka에 접속하지 않게 한다. SQL, 인증 코드, Gateway, 배포 워크플로는 수정하지 않았다.
+- `git diff --check`는 문제 없었다. `./gradlew.bat test` 17개 스위트, 99건 통과, 실패 0, 오류 0, 건너뜀 0. 로컬 MySQL 테스트 클래스는 이 기본 테스트 집합에 없었다.
+- 프로세스에 `EUREKA_CLIENT_ENABLED`는 없었다. 별도로 `true`를 넣지 않았다. 확인 시작 때 `8761`과 Gateway `8000`은 닫혀 있었다. 로컬 Eureka는 이미지 `steeltoeoss/eureka-server` 컨테이너 `local-eureka-verify-29`로 `8761`에 띄웠고 대시보드 200이었다. 멈춰 있던 `member-mysql`, `user-signup-mysql`도 다시 켰다. `.env` 파일은 고치지 않고 그 파일을 읽어 `local` `bootRun`을 시도했다.
+- 회원 서비스는 기동하지 못했다. MySQL이 `root`@`172.17.0.1` 접속을 거절했다. 비밀번호는 사용됐다. Eureka `USER-SERVICE` UP, Gateway 경유 본인 UUID 조회 200, 회원 서비스 직접 호출은 이번 실행에서 확인하지 못했다. Gateway 저장소는 수정하지 않았고 `develop` `436b051`이다. `8000`은 띄우지 않았다.
+- 앞서 확인한 회원 시간 기본값은 그대로다. 로컬 `127.0.0.1:13326`의 빈 `member_init_check_29`에 기존 `docs/sql/member-init.sql`을 한 번 적용했다. `SHOW CREATE TABLE member`에 `created_at`과 `updated_at` 기본값이 있었다. 두 컬럼을 뺀 INSERT는 둘 다 채워졌고, 수정 후 `created_at`은 같고 `updated_at`만 바뀌었다. SQL은 수정하지 않았다. 테스트 행과 스키마는 지웠다. 이번 변경으로 SQL을 다시 실행하지 않았다.
+
+## 2026-12-06
+
+- 이슈 #29, `feature/29-localEurekaAndMemberInit`. 공통 Eureka YAML을 줄바꿈이 보이게 다시 확인했다. `application.yml`의 활성화·등록·조회 `true`는 각각 한 번이다. `application-local.yml`의 `defaultZone`은 `http://localhost:8761/eureka/`다. `application-standalone.yml`은 `eureka.client.enabled: false` 한 번이다. Prod 설정 값은 유지하고, 주석은 Prod가 등록·조회, `http://eureka:8761/eureka/`, IP 우선을 그 파일에 명시한다고 고쳤다. `~/member_repo`, `.env`, #26, #28은 건드리지 않았다.
+- 단위 테스트는 이번 기동에서 다시 실행하지 않았다. 공통 Eureka를 넣은 뒤의 `./gradlew.bat test`는 99건 통과, 실패 0, 건너뜀 0이다.
+- `127.0.0.1:13326`의 `member-pr-verify-mysql`은 테스트 전용이다. 기본 스키마 `member_pr_verify`에 접속됐고 테이블이 이미 있어 `member-init.sql`은 다시 적용하지 않았다. 접속 값은 이번 `bootRun` 프로세스에만 넣었다. `.env`는 수정하지 않았다. `EUREKA_CLIENT_ENABLED`는 주지 않았다. 프로필은 `local`이다.
+- 최신 기동은 Tomcat `3603`이다. Eureka `USER-SERVICE`는 `UP`, 등록 204, 포트 `3603`, 호스트 `localhost`다. 인스턴스 id에 포트 0은 없다. Gateway는 `C:\Users\study\pr14-verify\gateway` `develop` `436b051`, 포트 `8000`이다. `/user-service` 접두의 로그인 200, 같은 접두의 본인 UUID 조회 200이다. 회원 서비스 직접 본인 조회도 200이다. 접두 없는 Gateway 경로는 이번 실행에서 다시 보지 않았다.
+- 확인용 가입 계정은 조회 200 뒤에 `member_pr_verify`에서 지웠다. 회원 0건, 인증 챌린지 0건이다.
+- 앞서 확인한 시간 기본값은 이번 기동과 별개다. 빈 `member_init_check_29`에 기존 SQL을 한 번 적용했을 때 두 시간 컬럼 기본값이 있었고, 컬럼을 뺀 INSERT는 값을 채웠고, UPDATE 후 `created_at`은 유지되고 `updated_at`만 바뀌었다. 그 스키마는 이미 지워져 있다. 이번 기동으로 SQL을 다시 실행하지 않았다.
+- 기존 DB 확인 때 켜 둔 `member-mysql`과 `user-signup-mysql`은 다시 멈췄다. 3306의 root 계정, 권한, 비밀번호, 볼륨은 바꾸지 않았다. 이번 검증으로 띄운 Mailpit, 회원 서비스, Gateway, 로컬 Eureka는 종료했다. `member-pr-verify-mysql`은 유지했다.
