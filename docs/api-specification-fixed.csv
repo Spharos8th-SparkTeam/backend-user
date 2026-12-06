@@ -191,13 +191,15 @@
 회원,비밀번호 찾기 (재설정),POST,/api/v1,/auth/password/reset,"ex)
 {
   ""email"": ""user@example.com"",
+  ""verificationToken"": ""example-verification-token"",
   ""password"": ""NewPassword123!""
-}",,204,PASSWORD_RESET 인증 완료 전제
+}",,204,로그인 불필요. PASSWORD_RESET 확인 200 증표. 이메일·용도 확인 후 1회 사용
 회원,비밀번호 변경,PATCH,/api/v1,/auth/password,"ex)
 {
   ""currentPassword"": ""OldPassword123!"",
+  ""verificationToken"": ""example-verification-token"",
   ""password"": ""NewPassword123!""
-}",,204,PASSWORD_CHANGE 인증 완료 전제
+}",,204,로그인과 현재 비밀번호, PASSWORD_CHANGE 증표. 성공 시 1회 사용
 회원,회원 탈퇴,DELETE,/api/v1,/users/{userId},,,204,WITHDRAW 인증 완료 전제
 회원,이용약관 목록/상세 조회,GET,/api/v1,/terms,,"ex)
 [

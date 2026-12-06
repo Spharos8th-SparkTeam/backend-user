@@ -27,7 +27,7 @@ public class MemberCredential {
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
 
-    @Column(name = "password_changed_at", nullable = false, insertable = false, updatable = false)
+    @Column(name = "password_changed_at", nullable = false, insertable = false)
     private LocalDateTime passwordChangedAt;
 
     public static MemberCredential create(UUID memberUuid, String passwordHash) {
@@ -35,5 +35,10 @@ public class MemberCredential {
         credential.memberUuid = memberUuid;
         credential.passwordHash = passwordHash;
         return credential;
+    }
+
+    public void replacePassword(String passwordHash, LocalDateTime changedAt) {
+        this.passwordHash = passwordHash;
+        this.passwordChangedAt = changedAt;
     }
 }

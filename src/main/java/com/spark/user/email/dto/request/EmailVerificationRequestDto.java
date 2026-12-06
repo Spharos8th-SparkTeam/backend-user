@@ -26,8 +26,8 @@ public class EmailVerificationRequestDto {
     @NotBlank
     @Pattern(regexp = "SIGNUP|PASSWORD_RESET|PASSWORD_CHANGE|WITHDRAW")
     @Schema(
-            description = "현재 공개 인증은 SIGNUP만 처리한다. "
-                    + "PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW는 발송과 확인 전에 거절한다.",
+            description = "SIGNUP, PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW를 처리한다. "
+                    + "확인이 성공하면 용도별 일회용 verificationToken을 준다.",
             example = "SIGNUP")
     private String purpose;
 

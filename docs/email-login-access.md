@@ -76,8 +76,8 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 ## Gateway
 
 - 서비스 이름: `user-service`
-- 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`
-- `/api/v1/auth/**` 전체는 공개가 아니다. 소셜 가입·로그인, 비밀번호 변경·재설정은 토큰 없이 열지 않는다. 비밀번호 재설정의 공개 범위는 재설정 증표와 함께 구현할 때 정한다.
+- 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/password/reset`
+- `/api/v1/auth/**` 전체는 공개가 아니다. 소셜 가입·로그인과 비밀번호 변경은 토큰 없이 열지 않는다. 비밀번호 재설정은 로그인 없이 `PASSWORD_RESET` 확인 200의 증표로 연다. 증표는 이메일·용도가 같아야 하고 성공 시 한 번만 쓴다. 비밀번호 변경은 로그인, 현재 비밀번호, `PASSWORD_CHANGE` 증표가 모두 필요하다.
 - 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}/address/{addressId}`, `GET|HEAD|POST /api/v1/users/{userId}/account`
 - `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.
 - `POST /api/v1/auth/logout`, 토큰 갱신, 가입 후 자동 로그인은 이 접근 제어에 포함하지 않았다.

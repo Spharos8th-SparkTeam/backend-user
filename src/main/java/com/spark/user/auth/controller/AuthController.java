@@ -131,10 +131,12 @@ public class AuthController {
 
     @PostMapping("/password/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
     @Operation(
             summary = "비밀번호 재설정",
-            description = "비밀번호는 변경하지 않는다. 재설정 증표가 생기기 전에는 로그인 없이 열지 않는다.")
+            description = "로그인하지 않는다. PASSWORD_RESET 확인 200의 verificationToken으로 "
+                    + "이메일, 용도, 만료, 미사용, 증표 일치를 확인한 뒤 비밀번호 해시를 바꾸고 증표를 한 번 소비한다. "
+                    + "증표가 없거나 틀리면 저장하지 않는다. 가입 비밀번호 규칙은 적용하지 않는다. "
+                    + "UTF-8 72바이트를 넘으면 해시하기 전에 거절한다.")
     public void resetPassword(@Valid @RequestBody AuthPasswordResetRequestDto request) {
         authService.resetPassword(request);
     }
@@ -142,7 +144,11 @@ public class AuthController {
     @PatchMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
-    @Operation(summary = "비밀번호 변경", description = "비밀번호는 변경하지 않는다. 로그인이 필요하다.")
+    @Operation(
+            summary = "비밀번호 변경",
+            description = "로그인한 본인의 현재 비밀번호와 PASSWORD_CHANGE 확인 200의 verificationToken을 둘 다 확인한다. "
+                    + "증표 이메일은 로그인 회원 이메일과 같아야 한다. 성공하면 해시를 바꾸고 증표를 한 번 소비한다. "
+                    + "현재 비밀번호가 틀리면 증표를 소비하지 않는다. 가입 비밀번호 규칙은 적용하지 않는다.")
     public void updatePassword(@Valid @RequestBody AuthPasswordUpdateRequestDto request) {
         authService.updatePassword(request);
     }

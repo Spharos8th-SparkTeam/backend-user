@@ -29,6 +29,7 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -119,14 +121,17 @@ class AuthServiceSignupTest {
     @Test
     void signupPasswordPolicyDoesNotApplyToLoginOrPasswordChange() {
         // 가입 규칙에 못 미치는 비밀번호도 로그인·변경 경로에서는 4013으로 거절하지 않는다.
+        when(emailVerificationService.requireConsumableProof(any(), eq("PASSWORD_RESET"), any()))
+                .thenThrow(new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED));
         assertThatThrownBy(() -> authService.login(new AuthLoginRequestDto("user@example.com", "short")))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
         assertThatThrownBy(() -> authService.resetPassword(
-                        new AuthPasswordResetRequestDto("user@example.com", "short")))
+                        new AuthPasswordResetRequestDto("user@example.com", "token", "short")))
                 .extracting("errorCode")
-                .isEqualTo(ErrorCode.LOGIN_REQUIRED);
-        assertThatThrownBy(() -> authService.updatePassword(new AuthPasswordUpdateRequestDto("short", "short")))
+                .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
+        assertThatThrownBy(() -> authService.updatePassword(
+                        new AuthPasswordUpdateRequestDto("short", "short", "token")))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.LOGIN_REQUIRED);
         verify(hasher, never()).hash(any());
@@ -350,6 +355,7 @@ class AuthServiceSignupTest {
                 emailVerificationService,
                 termsService,
                 hasher,
+                Clock.systemUTC(),
                 nicknameGenerator,
                 transactionManager,
                 providerOf((LoginAccessToken) null),

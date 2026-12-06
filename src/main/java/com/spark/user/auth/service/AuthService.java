@@ -33,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -67,6 +69,7 @@ public class AuthService {
     private final EmailVerificationService emailVerificationService;
     private final TermsService termsService;
     private final OneWayHasher oneWayHasher;
+    private final Clock clock;
     private final SignupNicknameGenerator nicknameGenerator;
     private final ObjectProvider<PlatformTransactionManager> transactionManager;
     private final ObjectProvider<LoginAccessToken> loginAccessToken;
@@ -79,6 +82,7 @@ public class AuthService {
             EmailVerificationService emailVerificationService,
             TermsService termsService,
             OneWayHasher oneWayHasher,
+            Clock clock,
             SignupNicknameGenerator nicknameGenerator,
             ObjectProvider<PlatformTransactionManager> transactionManager,
             ObjectProvider<LoginAccessToken> loginAccessToken,
@@ -89,6 +93,7 @@ public class AuthService {
         this.emailVerificationService = emailVerificationService;
         this.termsService = termsService;
         this.oneWayHasher = oneWayHasher;
+        this.clock = clock;
         this.nicknameGenerator = nicknameGenerator;
         this.transactionManager = transactionManager;
         this.loginAccessToken = loginAccessToken;
@@ -152,9 +157,23 @@ public class AuthService {
         if (manager == null) {
             return action.get();
         }
-        TransactionTemplate template = new TransactionTemplate(manager);
-        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        TransactionTemplate template = newTransaction();
         return template.execute(status -> action.get());
+    }
+
+    private void inNewTransaction(Runnable action) {
+        PlatformTransactionManager manager = transactionManager.getIfAvailable();
+        if (manager == null) {
+            action.run();
+            return;
+        }
+        newTransaction().executeWithoutResult(status -> action.run());
+    }
+
+    private TransactionTemplate newTransaction() {
+        TransactionTemplate template = new TransactionTemplate(transactionManager.getIfAvailable());
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template;
     }
 
     private static boolean acceptableNickname(String nickname) {
@@ -227,14 +246,91 @@ public class AuthService {
     public void logout() {
     }
 
-    // TODO: 비밀번호 재설정 구현. 재설정 증표가 생기기 전에는 공개 범위를 열지 않는다.
+    // 로그인 없이 PASSWORD_RESET 증표만 확인한다. 성공한 증표는 다시 쓰지 못한다.
     public void resetPassword(AuthPasswordResetRequestDto request) {
-        currentMember.requireMemberUuid();
+        rejectMissingProof(request.getVerificationToken());
+        rejectPasswordOverBcryptLimit(request.getPassword());
+        String email = request.getEmail().trim();
+        inNewTransaction(() -> replacePassword(
+                email,
+                "PASSWORD_RESET",
+                request.getVerificationToken(),
+                request.getPassword(),
+                null));
     }
 
-    // TODO: 비밀번호 변경 구현. 변경 전에는 로그인만 확인한다.
+    // 로그인한 본인의 현재 비밀번호와 PASSWORD_CHANGE 증표를 둘 다 확인한다.
     public void updatePassword(AuthPasswordUpdateRequestDto request) {
-        currentMember.requireMemberUuid();
+        rejectMissingProof(request.getVerificationToken());
+        rejectPasswordOverBcryptLimit(request.getCurrentPassword());
+        rejectPasswordOverBcryptLimit(request.getPassword());
+        UUID memberUuid = currentMember.requireMemberUuid();
+        inNewTransaction(() -> replacePassword(
+                null,
+                "PASSWORD_CHANGE",
+                request.getVerificationToken(),
+                request.getPassword(),
+                new PasswordChange(memberUuid, request.getCurrentPassword())));
+    }
+
+    private void replacePassword(
+            String email,
+            String purpose,
+            String verificationToken,
+            String newPassword,
+            PasswordChange passwordChange) {
+        Member member;
+        EmailChallenge proof;
+        if (passwordChange == null) {
+            proof = emailVerificationService.requireConsumableProof(email.trim(), purpose, verificationToken);
+            member = requireActiveMember(members().findByEmail(proof.getEmail()));
+        } else {
+            member = members().findByMemberUuid(passwordChange.memberUuid())
+                    .orElseThrow(() -> new IllegalStateException("회원 원장을 찾을 수 없습니다."));
+            rejectInactive(member);
+            proof = emailVerificationService.requireConsumableProof(
+                    member.getEmail(),
+                    purpose,
+                    verificationToken);
+        }
+        MemberCredential credential = credentials().findById(member.getMemberUuid())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD));
+        if (passwordChange != null
+                && !oneWayHasher.matches(passwordChange.currentPassword(), credential.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        }
+        credential.replacePassword(oneWayHasher.hash(newPassword), LocalDateTime.now(clock));
+        credentials().saveAndFlush(credential);
+        emailVerificationService.consumeSignupProof(proof, member.getMemberUuid());
+        log.info("비밀번호 저장 완료. memberUuid={}, purpose={}", member.getMemberUuid(), purpose);
+    }
+
+    private Member requireActiveMember(Optional<Member> found) {
+        Member member = found.orElseThrow(() -> new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD));
+        rejectInactive(member);
+        return member;
+    }
+
+    private static void rejectInactive(Member member) {
+        if (member.isSuspended()) {
+            throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
+        }
+        if (member.isWithdrawn()) {
+            throw new BusinessException(ErrorCode.MEMBER_WITHDRAWN);
+        }
+        if (!member.isActive()) {
+            throw new IllegalStateException("비밀번호를 바꿀 수 없는 회원 상태입니다.");
+        }
+    }
+
+    private record PasswordChange(UUID memberUuid, String currentPassword) {
+    }
+
+    // 증표가 없으면 저장 트랜잭션을 열지 않는다.
+    private static void rejectMissingProof(String verificationToken) {
+        if (verificationToken == null || verificationToken.isBlank()) {
+            throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED);
+        }
     }
 
     // 72바이트 입력 한도를 초과하면 해싱 전에 요청 오류로 처리한다.

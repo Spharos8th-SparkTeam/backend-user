@@ -105,8 +105,8 @@ class EmailLoginNotConnectedTest {
                         .content("""
                                 {"email":"user@example.com","password":"NewPassword1!"}
                                 """))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(4103));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
         verify(userService, never()).getUser(any());
     }
 

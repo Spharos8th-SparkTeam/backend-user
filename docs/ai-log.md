@@ -456,3 +456,11 @@
 - 이슈 #14, PR #15. `LoginJwtSecretStartupTest` 공통 runner가 `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`을 빈 값으로 고정한다. 각 테스트는 필요한 값만 덮어쓴다. 앱, 프론트, Gateway, 배포 설정은 바꾸지 않았다.
 - 프로세스 환경변수 `JWT_ISSUER=http://process-env.test`, `JWT_AUDIENCE=process-env-audience`로 이 클래스 6건을 다시 실행했다. 통과 6, 실패 0, 건너뜀 0. `.env`와 사용자·시스템 환경변수는 바꾸지 않았고 실행 뒤 프로세스 값은 지웠다.
 - 배포 전 확인은 로컬 결과와 구분한다. 팀 `backend-user`에 Secret 이름 `JWT_SECRET_BASE64_PROD`는 있다. 값은 읽지 않았다. 프론트 로그인 후 Gateway 경유 본인 조회 200은 실행하지 않았다.
+
+## 2026-12-06
+
+- 이슈 #25, 브랜치 `feature/25-passwordReset`. `origin/develop` `b6af8f3`에서 시작했다. `feature/20-enableDevDeploy` `c54e9d0`은 작업 트리가 깨끗해서 그대로 뒀다.
+- 비밀번호 재설정은 로그인 없이 `PASSWORD_RESET` 증표로 해시를 바꾸고 증표를 한 번 소비한다. 변경은 로그인, 현재 비밀번호, `PASSWORD_CHANGE` 증표가 모두 있어야 한다. 틀린 증표와 틀린 현재 비밀번호는 저장하지 않는다. `WITHDRAW` 발송·확인도 같은 증표를 준다. 탈퇴 API 소비는 다음 작업이다.
+- 스키마 변경은 없다. `gradle.yml`, 공유 DB, 배포는 수정하지 않았다.
+- `./gradlew test` 93건 통과, 실패 0, 건너뜀 0. 잘못된 증표는 이전 비밀번호가 유지되고, 성공 뒤에는 이전 비밀번호 로그인 실패·새 비밀번호 성공을 단위 테스트로 확인했다.
+- 로컬 MySQL은 `127.0.0.1:3306`과 `13306`이 닫혀 있고 Docker 데몬과 `.env`가 없어 `PasswordResetLocalMysqlTest`는 실행하지 않았다.

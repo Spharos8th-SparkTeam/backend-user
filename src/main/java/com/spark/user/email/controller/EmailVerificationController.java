@@ -31,13 +31,12 @@ public class EmailVerificationController {
     @PostMapping("/verifications")
     @Operation(
             summary = "이메일 인증 발송/확인",
-            description = "현재 공개 인증은 SIGNUP만 처리한다. "
-                    + "PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW는 발송·확인 전에 거절하고 메일을 보내지 않는다. "
+            description = "SIGNUP, PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW를 처리한다. "
                     + "verificationCode 필드가 없으면 발송(201), 값이 있으면 확인(200)이다. "
                     + "빈 문자열과 공백은 확인으로 보고 6자리가 아니면 400이다. "
-                    + "SIGNUP 확인이 성공하면 일회용 verificationToken을 반환한다. 발송 응답에는 포함하지 않는다. "
-                    + "확인과 가입은 발송 때 저장한 주소와 같은 요청만 받는다. "
-                    + "SIGNUP은 재발송 간격, 시간당 발송 한도, 인증번호 실패 횟수를 넘기면 429이다. "
+                    + "확인이 성공하면 용도별 일회용 verificationToken을 반환한다. 발송 응답에는 포함하지 않는다. "
+                    + "확인은 발송 때 저장한 주소와 같은 요청만 받는다. "
+                    + "이메일과 용도마다 재발송 간격, 시간당 발송 한도, 인증번호 실패 횟수를 넘기면 429이다. "
                     + "인증번호와 증표 원문은 DB와 로그에 남기지 않는다. "
                     + "MAIL_HOST가 있으면 SMTP로 보내고, 없으면 발송은 저장하지 않고 실패한다.")
     @ApiResponses({
@@ -64,7 +63,7 @@ public class EmailVerificationController {
                                             + "\"verificationToken\":\"example-verification-token\"}"))),
             @ApiResponse(
                     responseCode = "429",
-                    description = "SIGNUP 발송 간격, 시간당 발송 한도, 인증 시도 제한",
+                    description = "이메일·용도별 발송 간격, 시간당 발송 한도, 인증 시도 제한",
                     content = @Content(
                             mediaType = "application/json",
                             schema = @Schema(implementation = ErrorResponseDto.class),

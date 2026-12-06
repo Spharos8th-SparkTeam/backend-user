@@ -1,0 +1,167 @@
+package com.spark.user.auth.service;
+
+import com.spark.user.auth.CurrentMember;
+import com.spark.user.auth.LoginAccessToken;
+import com.spark.user.auth.dto.request.AuthLoginRequestDto;
+import com.spark.user.auth.dto.request.AuthPasswordResetRequestDto;
+import com.spark.user.auth.dto.request.AuthPasswordUpdateRequestDto;
+import com.spark.user.common.crypto.BCryptOneWayHasher;
+import com.spark.user.common.crypto.OneWayHasher;
+import com.spark.user.common.error.BusinessException;
+import com.spark.user.common.error.ErrorCode;
+import com.spark.user.email.entity.EmailChallenge;
+import com.spark.user.email.service.EmailVerificationService;
+import com.spark.user.member.entity.Member;
+import com.spark.user.member.entity.MemberCredential;
+import com.spark.user.member.repository.MemberCredentialRepository;
+import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.terms.repository.MemberTermsAgreementRepository;
+import com.spark.user.terms.service.TermsService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class AuthServicePasswordTest {
+
+    private static final String EMAIL = "user@example.com";
+    private static final String OLD_PASSWORD = "OldPassword1!";
+    private static final String NEW_PASSWORD = "NewPassword1!";
+
+    private final MemberRepository memberRepository = mock(MemberRepository.class);
+    private final MemberCredentialRepository credentialRepository = mock(MemberCredentialRepository.class);
+    private final EmailVerificationService emailVerificationService = mock(EmailVerificationService.class);
+    private final CurrentMember currentMember = mock(CurrentMember.class);
+    private final OneWayHasher hasher = new BCryptOneWayHasher();
+    private AuthService authService;
+    private Member member;
+    private MemberCredential credential;
+
+    @BeforeEach
+    void setUp() {
+        member = Member.createForSignup(EMAIL, "respark", "ko");
+        credential = MemberCredential.create(member.getMemberUuid(), hasher.hash(OLD_PASSWORD));
+        when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(member));
+        when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
+        when(credentialRepository.findById(member.getMemberUuid())).thenReturn(Optional.of(credential));
+        when(credentialRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(currentMember.requireMemberUuid()).thenReturn(member.getMemberUuid());
+        authService = new AuthService(
+                providerOf(memberRepository),
+                providerOf(credentialRepository),
+                providerOf(mock(MemberTermsAgreementRepository.class)),
+                emailVerificationService,
+                mock(TermsService.class),
+                hasher,
+                Clock.systemUTC(),
+                new SignupNicknameGenerator(() -> "freshname01"),
+                providerOf((PlatformTransactionManager) null),
+                providerOf((LoginAccessToken) null),
+                currentMember);
+    }
+
+    @Test
+    void resetRejectsWrongProofAndKeepsOldPassword() {
+        when(emailVerificationService.requireConsumableProof(EMAIL, "PASSWORD_RESET", "wrong-token"))
+                .thenThrow(new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED));
+
+        assertThatThrownBy(() -> authService.resetPassword(
+                new AuthPasswordResetRequestDto(EMAIL, "wrong-token", NEW_PASSWORD)))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
+
+        verify(credentialRepository, never()).saveAndFlush(any());
+        verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isTrue();
+        assertThat(authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, OLD_PASSWORD))
+                .getMemberUuid()).isEqualTo(member.getMemberUuid());
+    }
+
+    @Test
+    void resetReplacesHashOnceAndOldPasswordFails() {
+        EmailChallenge proof = confirmedProof("PASSWORD_RESET");
+        when(emailVerificationService.requireConsumableProof(EMAIL, "PASSWORD_RESET", "good-token"))
+                .thenReturn(proof)
+                .thenThrow(new BusinessException(ErrorCode.EMAIL_VERIFICATION_ALREADY_USED));
+
+        authService.resetPassword(new AuthPasswordResetRequestDto(EMAIL, "good-token", NEW_PASSWORD));
+
+        verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isFalse();
+        assertThat(hasher.matches(NEW_PASSWORD, credential.getPasswordHash())).isTrue();
+        assertThatThrownBy(() -> authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, OLD_PASSWORD)))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        assertThat(authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, NEW_PASSWORD))
+                .getMemberUuid()).isEqualTo(member.getMemberUuid());
+
+        assertThatThrownBy(() -> authService.resetPassword(
+                new AuthPasswordResetRequestDto(EMAIL, "good-token", "AnotherPass1!")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EMAIL_VERIFICATION_ALREADY_USED);
+        assertThat(hasher.matches(NEW_PASSWORD, credential.getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void changeRequiresCurrentPasswordAndMatchingProof() {
+        EmailChallenge proof = confirmedProof("PASSWORD_CHANGE");
+        when(emailVerificationService.requireConsumableProof(EMAIL, "PASSWORD_CHANGE", "wrong-token"))
+                .thenThrow(new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED));
+        when(emailVerificationService.requireConsumableProof(EMAIL, "PASSWORD_CHANGE", "good-token"))
+                .thenReturn(proof);
+
+        assertThatThrownBy(() -> authService.updatePassword(
+                new AuthPasswordUpdateRequestDto("wrong-password", NEW_PASSWORD, "wrong-token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
+        verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+
+        assertThatThrownBy(() -> authService.updatePassword(
+                new AuthPasswordUpdateRequestDto("wrong-password", NEW_PASSWORD, "good-token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isTrue();
+
+        authService.updatePassword(new AuthPasswordUpdateRequestDto(OLD_PASSWORD, NEW_PASSWORD, "good-token"));
+
+        verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isFalse();
+        assertThat(hasher.matches(NEW_PASSWORD, credential.getPasswordHash())).isTrue();
+        assertThatThrownBy(() -> authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, OLD_PASSWORD)))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        assertThat(authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, NEW_PASSWORD))
+                .getMemberUuid()).isEqualTo(member.getMemberUuid());
+    }
+
+    private static EmailChallenge confirmedProof(String purpose) {
+        EmailChallenge proof = EmailChallenge.issue(
+                EMAIL,
+                purpose,
+                "hash",
+                LocalDateTime.of(2026, 12, 6, 12, 0));
+        proof.consume(LocalDateTime.of(2026, 12, 6, 11, 50));
+        return proof;
+    }
+
+    private static <T> ObjectProvider<T> providerOf(T value) {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<T> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(value);
+        return provider;
+    }
+}
