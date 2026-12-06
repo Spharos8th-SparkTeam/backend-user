@@ -117,6 +117,34 @@ class AuthServiceSocialTest {
     }
 
     @Test
+    void verifiedExternalEmailRequiresProofAndRejectsSignupWithoutIt() {
+        when(googleIdTokenVerifier.verify("good-token"))
+                .thenReturn(new GoogleIdentity("google-sub", "user@naver.com", false));
+        when(socialAccounts.findByProviderAndProviderUserId("GOOGLE", "google-sub")).thenReturn(Optional.empty());
+        when(emailVerificationService.requireConsumableSocialSignupProof("user@naver.com", null))
+                .thenThrow(new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED));
+
+        assertThatThrownBy(() -> authService.loginWithSocial(
+                new AuthSocialLoginRequestDto("GOOGLE", "good-token")))
+                .isInstanceOf(SocialSignupRequiredException.class)
+                .extracting("email", "emailInputRequired", "emailVerificationRequired")
+                .containsExactly("user@naver.com", false, true);
+
+        assertThatThrownBy(() -> authService.signupWithSocial(new AuthSocialSignupRequestDto(
+                "GOOGLE",
+                "good-token",
+                "user@naver.com",
+                null,
+                "ko",
+                List.of(new TermsAgreementRequestDto(serviceId(), true)))))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
+        verify(memberRepository, never()).saveAndFlush(any());
+        verify(socialAccounts, never()).saveAndFlush(any());
+        verify(credentialRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void unverifiedPresentedEmailKeepsAddressAndRequiresVerification() {
         when(googleIdTokenVerifier.verify("good-token"))
                 .thenReturn(new GoogleIdentity("google-sub", "user@gmail.com", false));

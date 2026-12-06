@@ -35,7 +35,7 @@
   ""preferredLanguage"": ""ko"",
   ""status"": ""ACTIVE"",
   ""emailVerifiedAt"": ""2026-11-27T07:40:00""
-}",201,"우선순위. 비밀번호 없음. nickname과 providerUserId는 요청에 없다. 닉네임은 서버가 만들어 응답한다. 신뢰된 Google 이메일은 인증번호 없이 토큰의 주소를 저장한다. 이메일이 없거나 자체 확인이 필요하면 email은 SOCIAL_SIGNUP 증표가 확인한 주소만 저장하고 verificationToken이 필요하다. idToken의 sub만 연결 키로 쓴다. 가입 201에는 액세스 토큰이 없다. 같은 이메일의 기존 회원은 409/4009이고 자동 연결하지 않는다. 이미 연결된 Google 계정은 409/4017이다. Google 검증 이메일과 증표 이메일이 다르면 400/4016이다. 잘못된 idToken은 401/4107. GOOGLE_CLIENT_ID가 없으면 401/4108이다."
+}",201,"우선순위. 비밀번호 없음. nickname과 providerUserId는 요청에 없다. 닉네임은 서버가 만들어 응답한다. 검증된 Gmail과 email_verified가 참이고 hd가 있는 Workspace는 인증번호 없이 토큰의 주소를 저장한다. email_verified가 참이어도 Gmail이 아니고 hd가 없는 외부 이메일은 자체 인증이 필요하다. 이메일이 없거나 자체 확인이 필요하면 email은 SOCIAL_SIGNUP 증표가 확인한 주소만 저장하고 verificationToken이 필요하다. idToken의 sub만 연결 키로 쓴다. 가입 201에는 액세스 토큰이 없다. 같은 이메일의 기존 회원은 409/4009이고 자동 연결하지 않는다. 이미 연결된 Google 계정은 409/4017이다. Google 검증 이메일과 증표 이메일이 다르면 400/4016이다. 잘못된 idToken은 401/4107. GOOGLE_CLIENT_ID가 없으면 401/4108이다."
 회원,소셜 로그인,POST,/api/v1,/auth/social/login,"ex)
 {
   ""provider"": ""GOOGLE"",
@@ -49,7 +49,7 @@
   ""preferredLanguage"": ""ko"",
   ""status"": ""ACTIVE"",
   ""emailVerifiedAt"": ""2026-11-27T07:40:00""
-}",200,"우선순위. 연결된 ACTIVE 회원만 200이고 Authorization Bearer는 이메일 로그인과 같다. 연결이 없으면 401/4106이고 본문에 email, emailInputRequired, emailVerificationRequired가 있다. 신뢰된 이메일은 emailVerificationRequired가 false다. 토큰은 없다. 정지는 401/4101. 탈퇴는 401/4102. 잘못된 idToken은 401/4107. 설정이 없으면 401/4108이다. providerUserId는 인증 근거가 아니다."
+}",200,"우선순위. 연결된 ACTIVE 회원만 200이고 Authorization Bearer는 이메일 로그인과 같다. 연결이 없으면 401/4106이고 본문에 email, emailInputRequired, emailVerificationRequired가 있다. 검증된 Gmail과 hd가 있는 Workspace만 emailVerificationRequired가 false다. 외부 이메일은 true다. 토큰은 없다. 정지는 401/4101. 탈퇴는 401/4102. 잘못된 idToken은 401/4107. 설정이 없으면 401/4108이다. providerUserId는 인증 근거가 아니다."
 회원,이메일 회원가입,POST,/api/v1,/auth/signup,"ex)
 {
   ""email"": ""user@example.com"",

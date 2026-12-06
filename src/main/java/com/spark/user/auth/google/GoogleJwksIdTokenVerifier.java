@@ -70,8 +70,7 @@ final class GoogleJwksIdTokenVerifier implements GoogleIdTokenVerifier {
             throw new BusinessException(ErrorCode.INVALID_GOOGLE_ID_TOKEN);
         }
         String email = presentedEmail(jwt);
-        boolean trusted = email != null && emailVerified(jwt.getClaim("email_verified"));
-        return new GoogleIdentity(subject, email, trusted);
+        return new GoogleIdentity(subject, email, trustedEmail(email, jwt));
     }
 
     private JwtDecoder decoder() {
@@ -99,6 +98,28 @@ final class GoogleJwksIdTokenVerifier implements GoogleIdTokenVerifier {
             return null;
         }
         return value.trim();
+    }
+
+    // 검증된 Gmail과, email_verified가 참이고 hd가 있는 Workspace만 자체 인증을 생략한다.
+    private static boolean trustedEmail(String email, Jwt jwt) {
+        if (email == null || !emailVerified(jwt.getClaim("email_verified"))) {
+            return false;
+        }
+        return gmail(email) || hostedDomain(jwt);
+    }
+
+    private static boolean gmail(String email) {
+        int separator = email.lastIndexOf('@');
+        if (separator < 1 || separator == email.length() - 1) {
+            return false;
+        }
+        String domain = email.substring(separator + 1);
+        return "gmail.com".equalsIgnoreCase(domain) || "googlemail.com".equalsIgnoreCase(domain);
+    }
+
+    private static boolean hostedDomain(Jwt jwt) {
+        Object hostedDomain = jwt.getClaim("hd");
+        return hostedDomain instanceof String value && !value.isBlank();
     }
 
     private static boolean emailVerified(Object claim) {

@@ -8,7 +8,7 @@ public final class GoogleIdentity {
     // 이메일 클레임이 있고 길이가 맞을 때만 채운다. email_verified가 아니어도 남긴다.
     private final String email;
 
-    // email_verified가 참이고 이메일 클레임이 있을 때만 참이다.
+    // 검증된 Gmail이거나, email_verified가 참이고 hd가 있는 Workspace일 때만 참이다.
     private final boolean emailTrusted;
 
     public GoogleIdentity(String subject, String verifiedEmail) {

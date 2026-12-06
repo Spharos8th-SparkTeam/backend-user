@@ -477,7 +477,7 @@
 ## 2026-12-07
 
 - 이슈 #31, `feature/31-googleSocialAuth`. 커밋, 푸시, PR, 머지, 배포는 하지 않았다.
-- 신뢰된 Google 이메일(`email_verified`와 이메일 클레임)은 `401`/`4106`에서 `emailVerificationRequired=false`다. 가입은 인증번호 없이 idToken을 다시 검증한 주소를 저장한다. 이메일이 없으면 입력이 필요하고, 이메일이 있어도 자체 확인이 필요하면 `SOCIAL_SIGNUP` 증표 주소를 저장한다.
+- 검증된 Gmail과 `email_verified`가 참이고 `hd`가 있는 Workspace만 `401`/`4106`에서 `emailVerificationRequired=false`다. 그 주소는 인증번호 없이 idToken을 다시 검증해 저장한다. `email_verified`가 참이어도 Gmail이 아니고 `hd`가 없는 외부 이메일은 `emailVerificationRequired=true`이고 증표 없이 가입하지 않는다. 이메일이 없으면 입력이 필요하다.
 - `4106` 본문에 `emailVerificationRequired`를 추가했다. 요청의 `verificationToken`은 자체 확인이 필요할 때만 필수다.
 
 ## 2026-12-07

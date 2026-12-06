@@ -87,6 +87,47 @@ class GoogleJwksIdTokenVerifierTest {
     }
 
     @Test
+    void verifiedGmailAndWorkspaceSkipSelfVerification() {
+        GoogleIdentity gmail = GoogleJwksIdTokenVerifier.identityOf(
+                emailJwt("User@Gmail.com", true, null),
+                CLIENT_ID);
+        assertThat(gmail.isEmailTrusted()).isTrue();
+        assertThat(gmail.getVerifiedEmail()).isEqualTo("User@Gmail.com");
+
+        GoogleIdentity googleMail = GoogleJwksIdTokenVerifier.identityOf(
+                emailJwt("user@googlemail.com", true, null),
+                CLIENT_ID);
+        assertThat(googleMail.isEmailTrusted()).isTrue();
+
+        GoogleIdentity workspace = GoogleJwksIdTokenVerifier.identityOf(
+                emailJwt("user@company.example", true, "company.example"),
+                CLIENT_ID);
+        assertThat(workspace.isEmailTrusted()).isTrue();
+        assertThat(workspace.getVerifiedEmail()).isEqualTo("user@company.example");
+    }
+
+    @Test
+    void verifiedExternalEmailWithoutHostedDomainIsNotTrusted() {
+        GoogleIdentity external = GoogleJwksIdTokenVerifier.identityOf(
+                emailJwt("user@naver.com", true, null),
+                CLIENT_ID);
+        assertThat(external.getEmail()).isEqualTo("user@naver.com");
+        assertThat(external.isEmailTrusted()).isFalse();
+        assertThat(external.getVerifiedEmail()).isNull();
+
+        GoogleIdentity blankHostedDomain = GoogleJwksIdTokenVerifier.identityOf(
+                emailJwt("user@naver.com", true, " "),
+                CLIENT_ID);
+        assertThat(blankHostedDomain.isEmailTrusted()).isFalse();
+
+        GoogleIdentity unverifiedWorkspace = GoogleJwksIdTokenVerifier.identityOf(
+                emailJwt("user@company.example", false, "company.example"),
+                CLIENT_ID);
+        assertThat(unverifiedWorkspace.getEmail()).isEqualTo("user@company.example");
+        assertThat(unverifiedWorkspace.isEmailTrusted()).isFalse();
+    }
+
+    @Test
     void multipleAudiencesRequireAuthorizedParty() {
         Jwt missingAzp = jwt("https://accounts.google.com", List.of(CLIENT_ID, "other-client"), "sub-4", true);
         assertThatThrownBy(() -> GoogleJwksIdTokenVerifier.identityOf(missingAzp, CLIENT_ID))
@@ -140,6 +181,22 @@ class GoogleJwksIdTokenVerifierTest {
                 .build();
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+    }
+
+    private static Jwt emailJwt(String email, boolean emailVerified, String hostedDomain) {
+        Jwt.Builder builder = Jwt.withTokenValue("token")
+                .header("alg", "RS256")
+                .issuer("https://accounts.google.com")
+                .audience(List.of(CLIENT_ID))
+                .subject("external-sub")
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(60))
+                .claim("email", email)
+                .claim("email_verified", emailVerified);
+        if (hostedDomain != null) {
+            builder.claim("hd", hostedDomain);
+        }
+        return builder.build();
     }
 
     private static Jwt jwt(String issuer, List<String> audience, String subject, Object emailVerified) {
