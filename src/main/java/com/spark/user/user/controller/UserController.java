@@ -2,6 +2,7 @@ package com.spark.user.user.controller;
 
 import com.spark.user.common.config.SwaggerConfig;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
+import com.spark.user.user.dto.request.UserWithdrawRequestDto;
 import com.spark.user.user.dto.response.UserResponseDto;
 import com.spark.user.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -53,8 +54,16 @@ public class UserController {
 
     @DeleteMapping("/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "회원 탈퇴", description = "로그인한 회원의 userId만 받는다. 데이터는 삭제하지 않는다.")
-    public void deleteUser(@PathVariable UUID userId) {
-        userService.deleteUser(userId);
+    @Operation(
+            summary = "회원 탈퇴",
+            description = "로그인한 본인만 탈퇴한다. WITHDRAW 확인 200의 verificationToken과 현재 비밀번호를 둘 다 확인한 뒤 "
+                    + "status를 WITHDRAWN으로 저장하고 withdrawnAt을 채운다. 성공한 증표는 한 번만 쓴다. "
+                    + "틀린 현재 비밀번호는 증표를 소비하지 않는다. "
+                    + "탈퇴 뒤 재로그인과 기존 토큰의 보호 API는 401이다. "
+                    + "거래·결제·채팅 데이터 삭제와 보관 범위는 합의 전이라 회원 행과 다른 서비스 데이터는 지우지 않는다.")
+    public void deleteUser(
+            @PathVariable UUID userId,
+            @Valid @RequestBody(required = false) UserWithdrawRequestDto request) {
+        userService.deleteUser(userId, request);
     }
 }

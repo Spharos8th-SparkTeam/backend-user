@@ -200,7 +200,11 @@
   ""verificationToken"": ""example-verification-token"",
   ""password"": ""NewPassword123!""
 }",,204,로그인과 현재 비밀번호, PASSWORD_CHANGE 증표. 성공 시 1회 사용
-회원,회원 탈퇴,DELETE,/api/v1,/users/{userId},,,204,WITHDRAW 인증 완료 전제
+회원,회원 탈퇴,DELETE,/api/v1,/users/{userId},"ex)
+{
+  ""currentPassword"": ""OldPassword123!"",
+  ""verificationToken"": ""example-verification-token""
+}",,204,본인 확인과 WITHDRAW 증표와 현재 비밀번호. 성공 시 1회. 거래 데이터 범위는 합의 전
 회원,이용약관 목록/상세 조회,GET,/api/v1,/terms,,"ex)
 [
   {

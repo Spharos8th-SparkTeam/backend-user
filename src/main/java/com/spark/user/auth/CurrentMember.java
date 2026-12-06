@@ -2,6 +2,10 @@ package com.spark.user.auth;
 
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
+import com.spark.user.member.entity.Member;
+import com.spark.user.member.repository.MemberRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -16,6 +20,17 @@ public class CurrentMember {
     private static final ThreadLocal<UUID> MEMBER_UUID = new ThreadLocal<>();
     private static final ThreadLocal<ErrorCode> FAILURE = new ThreadLocal<>();
 
+    private final ObjectProvider<MemberRepository> memberRepository;
+
+    public CurrentMember() {
+        this(null);
+    }
+
+    @Autowired
+    public CurrentMember(ObjectProvider<MemberRepository> memberRepository) {
+        this.memberRepository = memberRepository;
+    }
+
     public UUID requireMemberUuid() {
         ErrorCode failure = FAILURE.get();
         if (failure != null) {
@@ -23,9 +38,28 @@ public class CurrentMember {
         }
         UUID memberUuid = MEMBER_UUID.get();
         if (memberUuid != null) {
+            rejectWithdrawn(memberUuid);
             return memberUuid;
         }
-        return authenticatedMemberUuid();
+        UUID authenticatedMemberUuid = authenticatedMemberUuid();
+        rejectWithdrawn(authenticatedMemberUuid);
+        return authenticatedMemberUuid;
+    }
+
+    // 서명이 유효한 토큰이어도 탈퇴 회원은 보호 API를 열지 않는다.
+    private void rejectWithdrawn(UUID memberUuid) {
+        if (memberRepository == null) {
+            return;
+        }
+        MemberRepository repository = memberRepository.getIfAvailable();
+        if (repository == null) {
+            return;
+        }
+        repository.findByMemberUuid(memberUuid)
+                .filter(Member::isWithdrawn)
+                .ifPresent(member -> {
+                    throw new BusinessException(ErrorCode.MEMBER_WITHDRAWN);
+                });
     }
 
     public void requireOwnUser(UUID userId) {

@@ -1,9 +1,12 @@
 package com.spark.user.user.service;
 
 import com.spark.user.auth.CurrentMember;
+import com.spark.user.common.crypto.OneWayHasher;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
+import com.spark.user.email.service.EmailVerificationService;
 import com.spark.user.member.entity.Member;
+import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
 import com.spark.user.user.dto.response.UserResponseDto;
@@ -16,6 +19,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -36,7 +40,13 @@ class UserServiceUpdateTest {
 
     @BeforeEach
     void setUp() {
-        userService = new UserService(new CurrentMember(), providerOf(memberRepository));
+        userService = new UserService(
+                new CurrentMember(),
+                providerOf(memberRepository),
+                providerOf(mock(MemberCredentialRepository.class)),
+                mock(EmailVerificationService.class),
+                mock(OneWayHasher.class),
+                Clock.systemUTC());
         member = Member.createForSignup("user@example.com", "respark", "ko");
         authenticate(member.getMemberUuid());
         when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));

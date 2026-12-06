@@ -1,8 +1,11 @@
 package com.spark.user.auth;
 
+import com.spark.user.common.crypto.OneWayHasher;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
+import com.spark.user.email.service.EmailVerificationService;
 import com.spark.user.member.entity.Member;
+import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
 import com.spark.user.user.dto.response.UserResponseDto;
@@ -11,6 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,7 +30,13 @@ class UserServiceAccessTest {
 
     private final MemberRepository memberRepository = mock(MemberRepository.class);
     private final CurrentMember currentMember = new CurrentMember();
-    private final UserService userService = new UserService(currentMember, providerOf(memberRepository));
+    private final UserService userService = new UserService(
+            currentMember,
+            providerOf(memberRepository),
+            providerOf(mock(MemberCredentialRepository.class)),
+            mock(EmailVerificationService.class),
+            mock(OneWayHasher.class),
+            Clock.systemUTC());
 
     @AfterEach
     void clearAuthentication() {
@@ -86,7 +96,7 @@ class UserServiceAccessTest {
         assertThatThrownBy(() -> userService.updateUser(otherMemberUuid, new UserUpdateRequestDto()))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.OTHER_MEMBER_PROFILE);
-        assertThatThrownBy(() -> userService.deleteUser(otherMemberUuid))
+        assertThatThrownBy(() -> userService.deleteUser(otherMemberUuid, null))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.OTHER_MEMBER_PROFILE);
         verify(memberRepository, never()).findByMemberUuid(any());

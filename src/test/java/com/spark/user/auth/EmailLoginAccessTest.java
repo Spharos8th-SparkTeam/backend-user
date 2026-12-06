@@ -325,7 +325,8 @@ class EmailLoginAccessTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nickname").value("changed"));
         mockMvc.perform(delete("/api/v1/users/" + userId).header("Authorization", authorization))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
         mockMvc.perform(get("/api/v1/users/" + userId).header("Authorization", authorization))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
