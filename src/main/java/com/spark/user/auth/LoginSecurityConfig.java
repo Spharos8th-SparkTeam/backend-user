@@ -64,8 +64,6 @@ public class LoginSecurityConfig {
                 paths.matcher(HttpMethod.POST, "/api/v1/users/*/account"),
                 paths.matcher(HttpMethod.GET, "/api/v1/admin/*"),
                 paths.matcher(HttpMethod.HEAD, "/api/v1/admin/*"),
-                paths.matcher(HttpMethod.POST, "/api/v1/auth/social/signup"),
-                paths.matcher(HttpMethod.POST, "/api/v1/auth/social/login"),
                 paths.matcher(HttpMethod.POST, "/api/v1/auth/password/reset"),
                 paths.matcher(HttpMethod.PATCH, "/api/v1/auth/password"));
     }

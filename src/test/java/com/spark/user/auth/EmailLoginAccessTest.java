@@ -278,13 +278,11 @@ class EmailLoginAccessTest {
                         .content("""
                                 {"provider":"GOOGLE","providerUserId":"social-user"}
                                 """))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(4103));
+                .andExpect(status().isBadRequest());
         mockMvc.perform(post("/api/v1/auth/social/signup")
                         .contentType("application/json")
                         .content("{}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(4103));
+                .andExpect(status().isBadRequest());
 
         mockMvc.perform(patch("/api/v1/users/" + otherUserId)
                         .header("Authorization", authorization)

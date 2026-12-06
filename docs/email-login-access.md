@@ -76,8 +76,9 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 ## Gateway
 
 - 서비스 이름: `user-service`
-- 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`
-- `/api/v1/auth/**` 전체는 공개가 아니다. 소셜 가입·로그인, 비밀번호 변경·재설정은 토큰 없이 열지 않는다. 비밀번호 재설정의 공개 범위는 재설정 증표와 함께 구현할 때 정한다.
+- 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/social/signup`, `POST /api/v1/auth/social/login`
+- `/api/v1/auth/**` 전체는 공개가 아니다. 비밀번호 변경·재설정은 토큰 없이 열지 않는다. 비밀번호 재설정의 공개 범위는 재설정 증표와 함께 구현할 때 정한다.
+- 회원 서비스는 Google 소셜 가입·로그인을 로그인 전에 연다. 사용 중인 Gateway `main`의 `AccessIdentityGatewayFilter.isPublicPost`에는 이 두 POST가 없다. Gateway는 회원 서비스에 도달하기 전에 `401` `UNAUTHORIZED`를 반환한다. 공유 환경에서 로그인 전에 호출하려면 `POST /api/v1/auth/social/login`과 `POST /api/v1/auth/social/signup`을 그 공개 POST에 추가해야 한다. Gateway 저장소는 이 작업에서 수정하지 않았다.
 - 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}/address/{addressId}`, `GET|HEAD|POST /api/v1/users/{userId}/account`
 - `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.
 - `POST /api/v1/auth/logout`, 토큰 갱신, 가입 후 자동 로그인은 이 접근 제어에 포함하지 않았다.
@@ -95,6 +96,6 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 
 ## 가입 뒤 로그인
 
-가입 `201`은 계정만 만든다. `AuthService.signup`은 토큰을 발급하지 않고, 가입 응답에 `Authorization`을 붙이지 않는다. 프론트는 가입이 성공한 뒤 같은 이메일과 비밀번호로 `POST /api/v1/auth/login`을 한 번 호출한다. 토큰은 그 로그인 `200`의 `Authorization: Bearer <accessToken>`이다. 갱신과 로그아웃은 연결하지 않았다.
+가입 `201`은 계정만 만든다. `AuthService.signup`은 토큰을 발급하지 않고, 가입 응답에 `Authorization`을 붙이지 않는다. 프론트는 가입이 성공한 뒤 같은 이메일과 비밀번호로 `POST /api/v1/auth/login`을 한 번 호출한다. Google 소셜 가입 `201`도 토큰을 주지 않는다. 프론트는 같은 Google idToken으로 `POST /api/v1/auth/social/login`을 호출하고, 그 `200`의 `Authorization: Bearer <accessToken>`을 다음 요청에 그대로 보낸다. 갱신과 로그아웃은 연결하지 않았다.
 
 DB에 없는 본인 UUID의 응답 번호는 정하지 않았다. 404 코드 대역이 없어 지금은 번호 없는 서버 오류다.

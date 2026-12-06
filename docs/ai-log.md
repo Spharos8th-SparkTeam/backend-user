@@ -463,3 +463,31 @@
 - 공유 Dev `Deploy-Dev`만 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET`을 회원 서비스 컨테이너의 같은 환경변수로 넣는다. 빈 값이면 `docker rm` 전에 실패한다. CI-CD 조건, 러너, `Deploy-Prod`는 그대로다. 비밀값 원문은 문서와 로그에 없다.
 - Gateway와 맞출 항목은 `docs/email-login-access.md`에 적었다. Secret 등록, 배포, Gateway 저장소 수정, 머지는 하지 않았다.
 - `CurrentMemberGatewayTokenTest` 10건, `UserServiceAccessTest` 5건 통과. 실패 0, 건너뜀 0. 공유 Dev 배포와 Gateway 경유 호출은 하지 않았다.
+
+## 2026-12-06
+
+- 이슈 #31, 브랜치 `feature/31-googleSocialAuth`, 기준 `origin/develop` `c83f38d`. 커밋, 푸시, PR, 머지, 배포는 하지 않았다. #26, #28, #30은 합치지 않았다.
+- Google 소셜 로그인과 가입은 `POST /api/v1/auth/social/login`, `POST /api/v1/auth/social/signup`다. idToken의 서명, 발급자, audience, 만료를 검증하고 `sub`만 연결 키로 쓴다. `GOOGLE_CLIENT_ID`가 없어도 앱과 이메일 가입·로그인은 기동하고, Google 요청은 성공으로 처리하지 않는다. Client Secret과 OAuth JSON은 쓰지 않는다.
+- 연결이 없으면 `401`/`4106`이고 본문에 `email`, `emailInputRequired`가 있다. 액세스 토큰은 주지 않는다. Google `email_verified`만으로 ReSpark 이메일 인증을 생략하지 않는다. 저장 이메일은 `SOCIAL_SIGNUP` 증표가 확인한 주소다. `SIGNUP` 증표와 바꾸지 못한다. 같은 이메일의 기존 회원은 `409`/`4009`이고 자동 연결하지 않는다.
+- 빈 DB는 `docs/sql/member-init.sql`. 기존 로컬 DB는 `docs/sql/member-social-account.sql`만 적용한다. `docs/ReSpark.sql`은 다시 쓰지 않았다. 공유 Dev·Prod에는 적용하지 않았다.
+- `./gradlew test` 114건 통과, 실패 0, 건너뜀 0. 격리 MySQL `127.0.0.1:13336` 스키마 `member_google_auth`에서 `./gradlew localMysqlTest` 51건 통과, 실패 0, 건너뜀 0. 이메일 가입·로그인 회귀와 Google 가입 후 재로그인, 같은 `member_uuid`, 소셜 1건, 비밀번호 행 0건, 재시도 `409`/`4017`, 잘못된 토큰 `401`/`4107`, 중복 이메일 `409`/`4009`, 이메일 불일치 `400`/`4016`, 정지 `401`/`4101`, 탈퇴 `401`/`4102`를 포함한다. 발송은 테스트 더블이다.
+- 같은 포트의 `bootRun`에서 잘못된 idToken 로그인 `401`/`4107`, `Authorization` 없음. 직접 호출이고 Gateway 경유가 아니다. 기존 로컬 3306, Mailpit, 공유 DB는 쓰지 않았다. 확인 후 격리 컨테이너는 제거했다.
+- 미실행: 실제 Google 브라우저 로그인, Gmail SMTP 실발송, Gateway `main` 경유 호출. Gateway `isPublicPost`에는 소셜 두 POST가 없다. 프론트 PR #90은 수정하지 않았다.
+
+## 2026-12-07
+
+- 이슈 #31, `feature/31-googleSocialAuth`. 커밋, 푸시, PR, 머지, 배포는 하지 않았다.
+- 신뢰된 Google 이메일(`email_verified`와 이메일 클레임)은 `401`/`4106`에서 `emailVerificationRequired=false`다. 가입은 인증번호 없이 idToken을 다시 검증한 주소를 저장한다. 이메일이 없으면 입력이 필요하고, 이메일이 있어도 자체 확인이 필요하면 `SOCIAL_SIGNUP` 증표 주소를 저장한다.
+- `4106` 본문에 `emailVerificationRequired`를 추가했다. 요청의 `verificationToken`은 자체 확인이 필요할 때만 필수다.
+
+## 2026-12-07
+
+- 이슈 #31. 브라우저에서 Google 가입과 재로그인을 했다. 커밋, 푸시, PR 생성, 머지, 배포, Mailpit, 데이터 삭제는 이 확인에서 하지 않았다. 토큰과 Secret은 적지 않는다.
+- 브라우저: 화면에서 가입과 재로그인이 성공했다. 로그에는 Google 계정 둘이다. `351f5971-4c66-44be-99e9-4b7593b9a58b`는 가입 뒤 재로그인이 두 번 있고, `26407831-618c-4d58-95ba-71f8d0c8aff7`는 가입만 있다.
+- Gateway: Next.js가 `http://localhost:8000`으로 호출했다. 회원 포트 직접 호출은 없다. Gateway 프로세스 로그에는 요청별 상태 줄이 없다. `351f5971-4c66-44be-99e9-4b7593b9a58b`는 `social/login` `401` 뒤 가입 화면, 이후 `social/signup` `201`, `social/login` `200`이다. 재로그인 둘은 가입 요청 없이 `social/login` `200`이다. `401` 본문의 `4106` 숫자는 접근 로그에 없고, 가입 화면은 그 코드일 때만 연다. `26407831-618c-4d58-95ba-71f8d0c8aff7`는 한 로그 안에서 `social/login` `401` → `social/signup` `201` → `social/login` `200`이다. 이 UUID의 재로그인은 없다.
+- 보호 API: `351f5971-4c66-44be-99e9-4b7593b9a58b`의 `GET /api/v1/users/{userId}`와 배송지 목록이 Gateway 경유 `200`이다. 마지막 재로그인 뒤 본인 조회도 `200`이다. `26407831-618c-4d58-95ba-71f8d0c8aff7`의 회원 보호 API는 기록이 없어 미검증이다. 주문 화면 실패는 구매 서비스 연결 실패이고 회원 인증 결과가 아니다.
+- DB: 격리 `member_google_browser`에 회원 2, 소셜 2, 비밀번호 0, 약관 동의 8, 약관 기준 4다. 두 회원 모두 `ACTIVE`, 이메일 확인 시각이 있고, 소셜은 `GOOGLE` 1건, 비밀번호 행은 0건이다. 가입 직후 화면 UUID와 재로그인 UUID `351f5971-4c66-44be-99e9-4b7593b9a58b`는 같다.
+- 가입 화면 시간: 콜백 응답 이후 `social/login` `401`은 14ms다. 이메일이 포함된 가입 화면 응답은 3.1초이고, 그중 `GET /api/v1/terms`는 14ms다. 나머지 시간은 약관 HTML 주소를 병렬로 읽는 3초 제한에 걸린 것으로 본다. HTML 요청 자체는 로그에 없다. 사용자가 느낀 1.5초와 서버 기록 3.1초는 다르다. 재로그인 시간은 이 수치와 비교하지 않는다.
+- Gmail 수신은 미실행이다. 두 회원 모두 Google 이메일이 확인된 상태라 `SOCIAL_SIGNUP` 인증번호 경로는 나오지 않았다.
+- 약관 HTML 4건은 `cdn.respark.local` 이다. 목록 GET은 200이었고, HTML 주소는 HTTP 상태 없이 시간 초과했다.
+- 이번 실행 `./gradlew test --offline`은 117건 통과, 실패 0, 건너뜀 0이다. DB를 쓰지 않는다. `localMysqlTest`는 격리 가입 데이터를 지키려고 다시 실행하지 않았다. 이전 `localMysqlTest` 51건은 `127.0.0.1:13336`의 `member_google_auth` 결과다.

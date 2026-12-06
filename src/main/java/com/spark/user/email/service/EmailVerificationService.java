@@ -63,7 +63,7 @@ public class EmailVerificationService {
     }
 
     public EmailVerificationResponseDto createEmailVerification(EmailVerificationRequestDto request) {
-        if (!"SIGNUP".equals(request.getPurpose())) {
+        if (!proofPurpose(request.getPurpose())) {
             throw new BusinessException(ErrorCode.EMAIL_PURPOSE_NOT_SUPPORTED);
         }
         if (request.confirmationRequested()) {
@@ -75,16 +75,26 @@ public class EmailVerificationService {
     // 가입 트랜잭션 안에서만 호출한다. 잠금은 그 트랜잭션이 끝날 때까지 유지된다.
     @Transactional(propagation = Propagation.MANDATORY)
     public EmailChallenge requireConsumableSignupProof(String email, String verificationToken) {
+        return requireConsumableProof(email, "SIGNUP", verificationToken);
+    }
+
+    // 소셜 가입 트랜잭션 안에서만 호출한다. SIGNUP 증표는 여기서 받지 않는다.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public EmailChallenge requireConsumableSocialSignupProof(String email, String verificationToken) {
+        return requireConsumableProof(email, "SOCIAL_SIGNUP", verificationToken);
+    }
+
+    private EmailChallenge requireConsumableProof(String email, String purpose, String verificationToken) {
         String sentAddress = email.trim();
         if (!acceptableToken(verificationToken)) {
             throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
-        EmailChallenge challenge = latestChallenge(sentAddress, "SIGNUP", ErrorCode.EMAIL_NOT_VERIFIED);
+        EmailChallenge challenge = latestChallenge(sentAddress, purpose, ErrorCode.EMAIL_NOT_VERIFIED);
         // DB 대조가 같아도 발송 때 저장한 주소와 다르면 가입으로 받지 않는다.
         if (!sentAddress.equals(challenge.getEmail())) {
             throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
-        if (!"SIGNUP".equals(challenge.getPurpose()) || !challenge.verificationCodeConsumed()) {
+        if (!purpose.equals(challenge.getPurpose()) || !challenge.verificationCodeConsumed()) {
             throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
         if (!oneWayHasher.matches(verificationToken, challenge.verificationTokenHash())) {
@@ -113,8 +123,8 @@ public class EmailVerificationService {
     @Transactional
     public EmailVerificationResponseDto sendVerification(EmailVerificationRequestDto request) {
         String email = request.getEmail().trim();
-        if ("SIGNUP".equals(request.getPurpose())) {
-            enforceSignupSendLimit(email);
+        if (proofPurpose(request.getPurpose())) {
+            enforceSendLimit(email, request.getPurpose());
         }
         String code = newVerificationCode();
         LocalDateTime expiresAt = LocalDateTime.now(clock).plus(VERIFICATION_CODE_TTL);
@@ -137,19 +147,19 @@ public class EmailVerificationService {
         if (!code.matches("\\d{6}")) {
             throw new BusinessException(ErrorCode.INVALID_VERIFICATION_CODE);
         }
-        boolean signup = "SIGNUP".equals(request.getPurpose());
+        boolean proof = proofPurpose(request.getPurpose());
         EmailVerificationLimit limit = null;
         LocalDateTime now = LocalDateTime.now(clock);
         // 발송과 같이 제한 행을 먼저 잠근 뒤 챌린지를 본다.
-        if (signup) {
-            limit = lockExistingSignupLimit(email);
+        if (proof) {
+            limit = lockExistingLimit(email, request.getPurpose());
         }
         EmailChallenge challenge = latestChallenge(email, request.getPurpose(), ErrorCode.VERIFICATION_NOT_FOUND);
         // DB 대조가 같아도 발송 때 저장한 주소와 다르면 증표를 주지 않는다.
         if (!email.equals(challenge.getEmail())) {
             throw new BusinessException(ErrorCode.VERIFICATION_NOT_FOUND);
         }
-        if (signup) {
+        if (proof) {
             limit.releaseIfExpired(now);
             if (limit.isLocked(now)) {
                 throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_ATTEMPT_LIMIT);
@@ -162,7 +172,7 @@ public class EmailVerificationService {
             throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
         }
         if (!oneWayHasher.matches(code, challenge.verificationCodeHash())) {
-            if (signup) {
+            if (proof) {
                 boolean locked = limit.recordFailure(
                         now,
                         limitProperties.getMaxFailedAttempts(),
@@ -175,7 +185,7 @@ public class EmailVerificationService {
             throw new BusinessException(ErrorCode.INVALID_VERIFICATION_CODE);
         }
         String verificationToken = null;
-        if (signup) {
+        if (proof) {
             verificationToken = newVerificationToken();
             challenge.replaceVerificationCodeWithToken(oneWayHasher.hash(verificationToken), now);
             limit.clearFailures();
@@ -189,37 +199,40 @@ public class EmailVerificationService {
     }
 
     // 한도 행을 먼저 잠근 뒤 건수를 센다. 읽고 따로 넣는 흐름이면 동시에 한도를 넘길 수 있다.
-    private void enforceSignupSendLimit(String email) {
-        lockSignupLimit(email);
-        long sent = challenges().countSendsInWindow(email, "SIGNUP", SIGNUP_SEND_WINDOW_SECONDS);
+    private void enforceSendLimit(String email, String purpose) {
+        lockLimit(email, purpose);
+        long sent = challenges().countSendsInWindow(email, purpose, SIGNUP_SEND_WINDOW_SECONDS);
         if (sent >= limitProperties.getSendLimitPerHour()) {
             throw new BusinessException(ErrorCode.EMAIL_SEND_LIMIT_EXCEEDED);
         }
-        if (latestSendInsideInterval(email)) {
+        if (latestSendInsideInterval(email, purpose)) {
             throw new BusinessException(ErrorCode.EMAIL_SEND_TOO_FREQUENT);
         }
     }
 
-    private boolean latestSendInsideInterval(String email) {
+    private boolean latestSendInsideInterval(String email, String purpose) {
         List<Long> latest = challenges().findLatestSendInsideInterval(
                 email,
-                "SIGNUP",
+                purpose,
                 limitProperties.getResendInterval().toSeconds());
         return latest != null && !latest.isEmpty() && latest.get(0) != null && latest.get(0).longValue() == 1L;
     }
 
-    // 제한 행은 발송에서만 만든다. 확인이 없는 주소로 행을 만들면 발송 이력과 어긋난다.
-    private EmailVerificationLimit lockSignupLimit(String email) {
+    private EmailVerificationLimit lockLimit(String email, String purpose) {
         EmailVerificationLimitRepository repository = limits();
-        repository.insertIgnore(email, "SIGNUP");
-        return repository.findByEmailAndPurposeForUpdate(email, "SIGNUP")
+        repository.insertIgnore(email, purpose);
+        return repository.findByEmailAndPurposeForUpdate(email, purpose)
                 .orElseThrow(() -> new IllegalStateException("이메일 인증 제한 행을 만들지 못했습니다."));
     }
 
-    private EmailVerificationLimit lockExistingSignupLimit(String email) {
+    private EmailVerificationLimit lockExistingLimit(String email, String purpose) {
         return limits()
-                .findByEmailAndPurposeForUpdate(email, "SIGNUP")
+                .findByEmailAndPurposeForUpdate(email, purpose)
                 .orElseThrow(() -> new BusinessException(ErrorCode.VERIFICATION_NOT_FOUND));
+    }
+
+    private static boolean proofPurpose(String purpose) {
+        return "SIGNUP".equals(purpose) || "SOCIAL_SIGNUP".equals(purpose);
     }
 
     private EmailChallenge latestChallenge(String email, String purpose, ErrorCode missing) {

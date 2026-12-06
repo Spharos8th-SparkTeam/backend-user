@@ -11,6 +11,8 @@ import com.spark.user.member.entity.Member;
 import com.spark.user.member.entity.MemberCredential;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.auth.google.GoogleIdTokenVerifier;
+import com.spark.user.member.repository.MemberSocialAccountRepository;
 import com.spark.user.terms.repository.MemberTermsAgreementRepository;
 import com.spark.user.terms.service.TermsService;
 import org.junit.jupiter.api.BeforeEach;
@@ -179,7 +181,9 @@ class AuthServiceLoginTest {
                 new SignupNicknameGenerator(() -> "freshname01"),
                 providerOf((PlatformTransactionManager) null),
                 providerOf(tokens),
-                new CurrentMember());
+                new CurrentMember(),
+                providerOf(mock(MemberSocialAccountRepository.class)),
+                mock(GoogleIdTokenVerifier.class));
     }
 
     private static Member activeMember(UUID memberUuid) {

@@ -950,7 +950,7 @@ class EmailSignupLocalMysqlTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.status").value(400))
                     .andExpect(jsonPath("$.code").value(4012))
-                    .andExpect(jsonPath("$.message").value("현재 이메일 인증은 회원가입만 지원합니다."));
+                    .andExpect(jsonPath("$.message").value("현재 이메일 인증은 회원가입과 소셜 회원가입만 지원합니다."));
             mockMvc.perform(post("/api/v1/email/verifications")
                             .contentType("application/json")
                             .content("""

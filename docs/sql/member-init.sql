@@ -58,6 +58,18 @@ BEGIN
       PRIMARY KEY (member_uuid)
     ) COMMENT='이메일 가입 비밀번호. 소셜 전용 회원은 행이 없다';
 
+    CREATE TABLE member_social_account (
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      member_uuid CHAR(36) NOT NULL,
+      provider VARCHAR(20) NOT NULL,
+      provider_user_id VARCHAR(255) NOT NULL,
+      created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_social_provider_user (provider, provider_user_id),
+      KEY ix_social_member (member_uuid),
+      CONSTRAINT ck_social_provider CHECK (provider IN ('LINE', 'GOOGLE', 'X', 'APPLE'))
+    ) COMMENT='소셜 식별자. 한 회원이 여러 공급자를 가질 수 있다';
+
     CREATE TABLE terms_document (
       id BIGINT NOT NULL AUTO_INCREMENT,
       terms_uuid CHAR(36) NOT NULL,
@@ -97,7 +109,7 @@ BEGIN
       PRIMARY KEY (id),
       KEY ix_challenge_email (email, purpose, expires_at),
       KEY ix_challenge_member (member_uuid),
-      CONSTRAINT ck_challenge_purpose CHECK (purpose IN ('SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW'))
+      CONSTRAINT ck_challenge_purpose CHECK (purpose IN ('SIGNUP', 'SOCIAL_SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW'))
     ) COMMENT='인증번호. 회원 행이 생기기 전에도 쓰이며 member_uuid 만 담는다';
 
     CREATE TABLE email_verification_limit (
@@ -109,7 +121,7 @@ BEGIN
       PRIMARY KEY (id),
       UNIQUE KEY uk_email_verification_limit (email, purpose),
       CONSTRAINT ck_email_verification_limit_purpose CHECK (
-        purpose IN ('SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW')
+        purpose IN ('SIGNUP', 'SOCIAL_SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW')
       ),
       CONSTRAINT ck_email_verification_limit_count CHECK (failed_attempt_count >= 0)
     ) COMMENT='이메일·용도별 인증번호 실패 횟수. 재발송으로는 초기화하지 않는다';

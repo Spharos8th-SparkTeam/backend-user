@@ -124,6 +124,14 @@ class EmailLoginNotConnectedTest {
                         .contentType("application/json")
                         .content("{}"))
                 .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/auth/social/login")
+                        .contentType("application/json")
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/auth/social/signup")
+                        .contentType("application/json")
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
         assertThatThrownBy(() -> mockMvc.perform(get("/api/v1/terms")).andReturn())
                 .isInstanceOf(ServletException.class)
                 .cause()

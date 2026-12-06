@@ -15,6 +15,8 @@ import com.spark.user.email.service.EmailVerificationService;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.auth.google.GoogleIdTokenVerifier;
+import com.spark.user.member.repository.MemberSocialAccountRepository;
 import com.spark.user.terms.entity.TermsDocument;
 import com.spark.user.terms.repository.MemberTermsAgreementRepository;
 import com.spark.user.terms.service.TermsService;
@@ -353,7 +355,9 @@ class AuthServiceSignupTest {
                 nicknameGenerator,
                 transactionManager,
                 providerOf((LoginAccessToken) null),
-                new CurrentMember());
+                new CurrentMember(),
+                providerOf(mock(MemberSocialAccountRepository.class)),
+                mock(GoogleIdTokenVerifier.class));
     }
 
     private EmailChallenge allowProof() {

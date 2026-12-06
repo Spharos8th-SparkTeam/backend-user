@@ -16,7 +16,8 @@ public enum ErrorCode {
     INVALID_VERIFICATION_CODE(400, 4007, "인증번호가 올바르지 않습니다."),
     VERIFICATION_NOT_FOUND(400, 4008, "이메일 인증 정보를 찾을 수 없습니다."),
     PASSWORD_TOO_LONG(400, 4011, "비밀번호는 72바이트를 넘을 수 없습니다."),
-    EMAIL_PURPOSE_NOT_SUPPORTED(400, 4012, "현재 이메일 인증은 회원가입만 지원합니다."),
+    EMAIL_PURPOSE_NOT_SUPPORTED(400, 4012, "현재 이메일 인증은 회원가입과 소셜 회원가입만 지원합니다."),
+    GOOGLE_EMAIL_MISMATCH(400, 4016, "Google 계정 이메일과 인증한 이메일이 다릅니다."),
     INVALID_SIGNUP_PASSWORD(400, 4013,
             "비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(! ~ - * ^) 중 3종류 이상이어야 합니다."),
     DEFAULT_ADDRESS_NOT_DELETABLE(400, 4014, "기본 배송지는 삭제할 수 없습니다."),
@@ -30,6 +31,9 @@ public enum ErrorCode {
     LOGIN_REQUIRED(401, 4103, "로그인이 필요합니다."),
     LOGIN_EXPIRED(401, 4104, "로그인이 만료되었습니다."),
     LOGIN_TOKEN_INVALID(401, 4105, "로그인 정보를 확인해 주세요."),
+    SOCIAL_SIGNUP_REQUIRED(401, 4106, "소셜 회원가입이 필요합니다."),
+    INVALID_GOOGLE_ID_TOKEN(401, 4107, "Google 로그인 정보를 확인해 주세요."),
+    GOOGLE_AUTH_NOT_CONFIGURED(401, 4108, "Google 로그인을 사용할 수 없습니다."),
 
     // FIXME: 404 코드 대역 합의 전의 제안. 공유 명세에는 넣지 않는다. (#9)
     // 400은 4000, 401은 4100, 임시 403은 4300이라 비어 있는 404 자리는 4200이다.
@@ -43,6 +47,8 @@ public enum ErrorCode {
     // FIXME: 409 코드 대역이 정해지기 전의 임시 번호 (#4)
     DUPLICATE_EMAIL(409, 4009, "이미 가입된 이메일입니다."),
     DUPLICATE_NICKNAME(409, 4010, "이미 사용 중인 닉네임입니다."),
+    // 같은 이메일의 기존 회원은 자동으로 연결하지 않는다. 계정 연결 API는 이번 범위가 아니다.
+    DUPLICATE_SOCIAL_ACCOUNT(409, 4017, "이미 연결된 소셜 계정입니다."),
 
     // HTTP 429 (9000~). common-api의 예외 범위다.
     EMAIL_SEND_TOO_FREQUENT(429, 9000, "이메일 인증번호 재발송 대기 시간이 지나지 않았습니다."),
