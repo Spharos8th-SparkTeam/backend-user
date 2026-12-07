@@ -493,3 +493,17 @@
 - 확인용 가입 계정은 조회 200 뒤에 `member_pr_verify`에서 지웠다. 회원 0건, 인증 챌린지 0건이다.
 - 앞서 확인한 시간 기본값은 이번 기동과 별개다. 빈 `member_init_check_29`에 기존 SQL을 한 번 적용했을 때 두 시간 컬럼 기본값이 있었고, 컬럼을 뺀 INSERT는 값을 채웠고, UPDATE 후 `created_at`은 유지되고 `updated_at`만 바뀌었다. 그 스키마는 이미 지워져 있다. 이번 기동으로 SQL을 다시 실행하지 않았다.
 - 기존 DB 확인 때 켜 둔 `member-mysql`과 `user-signup-mysql`은 다시 멈췄다. 3306의 root 계정, 권한, 비밀번호, 볼륨은 바꾸지 않았다. 이번 검증으로 띄운 Mailpit, 회원 서비스, Gateway, 로컬 Eureka는 종료했다. `member-pr-verify-mysql`은 유지했다.
+
+## 2026-12-07
+
+- 이슈 #33, `feature/33-devLoginBearer`. 별도 합의값이 없어 로컬 연동 값 `JWT_ISSUER=http://user-service.local`, `JWT_AUDIENCE=respark`, `JWT_ACCESS_TOKEN_TTL=PT1H`를 Dev 설정안으로 `application-dev.yml`에 둔다. 팀 확인이 필요하다. 워크플로에는 이 세 값을 넣지 않는다.
+- SMTP `smtp.gmail.com`, `587`, `true`와 `MAIL_FROM` Secret 전달은 유지한다. `GATEWAY_INTERNAL_TOKEN_SECRET`은 저장소 Secret 목록에 없다. 회원 서비스와 Dev Gateway에 같은 값이 주입된 뒤에만 배포할 수 있고, 배포 전에 등록해야 한다. 키를 만들거나 Gateway 기본 키를 넣지 않는다.
+- `./gradlew test`는 17개 스위트, 99건 통과, 실패 0이다. `DB_PASSWORD`가 없어 local MySQL 테스트는 실행되지 않았다. 격리 MySQL `127.0.0.1:33066`에서 issuer, audience, TTL을 프로세스 환경변수로 주지 않았고 dev 프로필이 그 값을 읽었다. 로그인 상태는 200이고 `Authorization`은 Bearer다. 토큰과 Secret은 출력하지 않았다. SMTP 구현은 `SmtpEmailSender`이고 실제 메일은 보내지 않았다. 확인용 테스트와 DB 컨테이너는 지웠다.
+- Prod 파일과 공유 Dev 배포는 바꾸지 않았다. 머지와 배포는 하지 않는다.
+
+## 2026-12-07
+
+- 이슈 #29, PR #30, `feature/29-localEurekaAndMemberInit`. `origin/develop` `67bf868`을 이 브랜치에 병합했다. 내용 충돌은 `docs/ai-log.md`뿐이고 양쪽 기록을 날짜 순서로 남겼다.
+- `application-dev.yml`과 `.github/workflows/gradle.yml`은 `origin/develop`과 같다. Dev의 `JWT_ISSUER` `http://user-service.local`, `JWT_AUDIENCE` `respark`, `JWT_ACCESS_TOKEN_TTL` `PT1H`, SMTP `smtp.gmail.com` `587` `true`, `MAIL_FROM`, `GATEWAY_INTERNAL_TOKEN_SECRET` 전달은 유지했다.
+- Eureka 등록 변경은 `application.yml`, `application-local.yml`, `application-prod.yml`, `application-standalone.yml`, `.env.example`, README에 남아 있다. 공유 DB, 배포, 푸시는 하지 않았다.
+- `./gradlew.bat test --offline` 99건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다.

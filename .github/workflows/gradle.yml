@@ -52,7 +52,11 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: ${{ secrets.SPRING_DATASOURCE_PASSWORD }}
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
           JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64 }}
+          # 회원 서비스와 Dev Gateway에 같은 값이 주입된 뒤에만 배포한다.
+          # Secret이 아직 없으면 배포 전에 등록한다. 키를 만들거나 기본 키를 넣지 않는다.
+          GATEWAY_INTERNAL_TOKEN_SECRET: ${{ secrets.GATEWAY_INTERNAL_TOKEN_SECRET }}
         run: |
           $ErrorActionPreference = "Continue"
           $PSNativeCommandUseErrorActionPreference = $false
@@ -67,12 +71,27 @@ jobs:
             docker network create spharos
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_URL)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_USERNAME)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:SPRING_DATASOURCE_PASSWORD)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:MAIL_USERNAME)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:MAIL_PASSWORD)) { exit 1 }
-          if ([string]::IsNullOrWhiteSpace($env:JWT_SECRET_BASE64)) { exit 1 }
+          $required = @(
+            "SPRING_DATASOURCE_URL",
+            "SPRING_DATASOURCE_USERNAME",
+            "SPRING_DATASOURCE_PASSWORD",
+            "MAIL_USERNAME",
+            "MAIL_PASSWORD",
+            "MAIL_FROM",
+            "JWT_SECRET_BASE64",
+            "GATEWAY_INTERNAL_TOKEN_SECRET"
+          )
+          $missing = New-Object System.Collections.Generic.List[string]
+          foreach ($name in $required) {
+            $value = [Environment]::GetEnvironmentVariable($name)
+            if ([string]::IsNullOrWhiteSpace($value)) {
+              $missing.Add($name)
+            }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Host ("missing: " + ($missing -join ", "))
+            exit 1
+          }
           $container = @(
             docker ps -a --filter "name=user-service" --format "{{.Names}}" |
             Where-Object { $_ -eq "user-service" }
@@ -91,7 +110,9 @@ jobs:
             -e "SPRING_DATASOURCE_PASSWORD=$env:SPRING_DATASOURCE_PASSWORD" `
             -e "MAIL_USERNAME=$env:MAIL_USERNAME" `
             -e "MAIL_PASSWORD=$env:MAIL_PASSWORD" `
+            -e "MAIL_FROM=$env:MAIL_FROM" `
             -e "JWT_SECRET_BASE64=$env:JWT_SECRET_BASE64" `
+            -e "GATEWAY_INTERNAL_TOKEN_SECRET=$env:GATEWAY_INTERNAL_TOKEN_SECRET" `
             $image
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $running = docker inspect -f "{{.State.Running}}" user-service
