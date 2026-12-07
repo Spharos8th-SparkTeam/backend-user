@@ -6,6 +6,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,6 +22,10 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,6 +62,9 @@ class PasswordResetLocalMysqlTest {
     @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
         LoginJwtTestSupport.registerConnected(registry);
+        registry.add("spring.datasource.url", () -> requiredEnv("DB_URL"));
+        registry.add("spring.datasource.username", PasswordResetLocalMysqlTest::databaseUsername);
+        registry.add("spring.datasource.password", () -> requiredEnv("DB_PASSWORD"));
     }
 
     @Autowired
@@ -70,6 +78,7 @@ class PasswordResetLocalMysqlTest {
 
     private final AtomicReference<String> sentCode = new AtomicReference<>();
     private final List<String> emails = new ArrayList<>();
+    private String latestSignupToken;
 
     @BeforeEach
     void captureSentCode() {
@@ -160,10 +169,205 @@ class PasswordResetLocalMysqlTest {
         login(email, CHANGED_PASSWORD, 200);
     }
 
+    @Test
+    void wrongPurposeAndMismatchedEmailStay4004UntilMatchingProof() throws Exception {
+        String email = signUp();
+        String signupToken = latestSignupToken;
+        String otherEmail = signUp();
+        String resetToken = verificationToken(email, "PASSWORD_RESET");
+        String changeToken = verificationToken(email, "PASSWORD_CHANGE");
+        String otherChangeToken = verificationToken(otherEmail, "PASSWORD_CHANGE");
+        String authorization = login(email, PASSWORD, 200);
+        String hashBefore = passwordHash(email);
+
+        mockMvc.perform(post("/api/v1/auth/password/reset")
+                        .contentType("application/json")
+                        .content(resetJson(email, signupToken, RESET_PASSWORD)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
+        mockMvc.perform(post("/api/v1/auth/password/reset")
+                        .contentType("application/json")
+                        .content(resetJson(email, changeToken, RESET_PASSWORD)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
+        mockMvc.perform(post("/api/v1/auth/password/reset")
+                        .contentType("application/json")
+                        .content(resetJson(otherEmail, resetToken, RESET_PASSWORD)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
+        assertThat(passwordHash(email)).isEqualTo(hashBefore);
+        assertThat(proofMemberUuid(email, "PASSWORD_RESET")).isNull();
+
+        mockMvc.perform(post("/api/v1/auth/password/reset")
+                        .contentType("application/json")
+                        .content(resetJson(email, resetToken, RESET_PASSWORD)))
+                .andExpect(status().isNoContent());
+        assertThat(proofMemberUuid(email, "PASSWORD_RESET")).isNotBlank();
+        login(email, PASSWORD, 401);
+        authorization = login(email, RESET_PASSWORD, 200);
+
+        mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(changeJson(RESET_PASSWORD, CHANGED_PASSWORD, signupToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
+        mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(changeJson(RESET_PASSWORD, CHANGED_PASSWORD, resetToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
+        mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(changeJson(RESET_PASSWORD, CHANGED_PASSWORD, otherChangeToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
+        assertThat(passwordHash(email)).isNotEqualTo(hashBefore);
+        String hashAfterReset = passwordHash(email);
+        assertThat(proofMemberUuid(email, "PASSWORD_CHANGE")).isNull();
+
+        mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(changeJson("wrong-password", CHANGED_PASSWORD, changeToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4100));
+        mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(changeJson(RESET_PASSWORD, "short", changeToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4013));
+        assertThat(passwordHash(email)).isEqualTo(hashAfterReset);
+        assertThat(proofMemberUuid(email, "PASSWORD_CHANGE")).isNull();
+
+        mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(changeJson(RESET_PASSWORD, CHANGED_PASSWORD, changeToken)))
+                .andExpect(status().isNoContent());
+        assertThat(proofMemberUuid(email, "PASSWORD_CHANGE")).isNotBlank();
+        login(email, CHANGED_PASSWORD, 200);
+    }
+
+    @Test
+    void publicResetHidesMissingSuspendedAndWithdrawn() throws Exception {
+        MvcResult missing = resetResult("missing-" + UUID.randomUUID() + "@example.com", null);
+        assertThat(missing.getResponse().getStatus()).isEqualTo(401);
+        assertThat(errorCode(missing)).isEqualTo(4100);
+        String message = JsonPath.read(missing.getResponse().getContentAsString(), "$.message");
+
+        String suspendedEmail = signUp();
+        String suspendedToken = verificationToken(suspendedEmail, "PASSWORD_RESET");
+        String suspendedHash = passwordHash(suspendedEmail);
+        jdbcTemplate.update("UPDATE member SET status = 'SUSPENDED' WHERE email = ?", suspendedEmail);
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType("application/json")
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(suspendedEmail, PASSWORD)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4101));
+        MvcResult suspended = resetResult(suspendedEmail, suspendedToken);
+        assertSamePublicFailure(missing, suspended, message);
+        assertThat(proofMemberUuid(suspendedEmail, "PASSWORD_RESET")).isNull();
+        assertThat(passwordHash(suspendedEmail)).isEqualTo(suspendedHash);
+
+        String withdrawnEmail = signUp();
+        String hashBefore = passwordHash(withdrawnEmail);
+        String withdrawnToken = verificationToken(withdrawnEmail, "PASSWORD_RESET");
+        jdbcTemplate.update(
+                "UPDATE member SET status = 'WITHDRAWN', withdrawn_at = CURRENT_TIMESTAMP(6) WHERE email = ?",
+                withdrawnEmail);
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType("application/json")
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(withdrawnEmail, PASSWORD)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4102));
+        MvcResult withdrawn = resetResult(withdrawnEmail, withdrawnToken);
+        assertSamePublicFailure(missing, withdrawn, message);
+        assertThat(proofMemberUuid(withdrawnEmail, "PASSWORD_RESET")).isNull();
+        assertThat(passwordHash(withdrawnEmail)).isEqualTo(hashBefore);
+    }
+
+    @Test
+    void authenticatedChangeKeepsStatusErrorsAndProof() throws Exception {
+        String email = signUp();
+        String authorization = login(email, PASSWORD, 200);
+        String changeToken = verificationToken(email, "PASSWORD_CHANGE");
+        String hashBefore = passwordHash(email);
+        jdbcTemplate.update("UPDATE member SET status = 'SUSPENDED' WHERE email = ?", email);
+
+        mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(changeJson(PASSWORD, CHANGED_PASSWORD, changeToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4101));
+        assertThat(passwordHash(email)).isEqualTo(hashBefore);
+        assertThat(proofMemberUuid(email, "PASSWORD_CHANGE")).isNull();
+
+        jdbcTemplate.update(
+                "UPDATE member SET status = 'WITHDRAWN', withdrawn_at = CURRENT_TIMESTAMP(6) WHERE email = ?",
+                email);
+        mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(changeJson(PASSWORD, CHANGED_PASSWORD, changeToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4102));
+        assertThat(passwordHash(email)).isEqualTo(hashBefore);
+        assertThat(proofMemberUuid(email, "PASSWORD_CHANGE")).isNull();
+
+        jdbcTemplate.update(
+                "UPDATE member SET status = 'ACTIVE', suspended_until = NULL, withdrawn_at = NULL WHERE email = ?",
+                email);
+        mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(changeJson(PASSWORD, CHANGED_PASSWORD, changeToken)))
+                .andExpect(status().isNoContent());
+        login(email, CHANGED_PASSWORD, 200);
+    }
+
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
+    void concurrentResetConsumesOneProof() throws Exception {
+        String email = signUp();
+        String token = verificationToken(email, "PASSWORD_RESET");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<MvcResult> first = pool.submit(() -> resetResult(email, token, "RacePassword1!"));
+            Future<MvcResult> second = pool.submit(() -> resetResult(email, token, "RacePassword2!"));
+            MvcResult firstResult = first.get(20, TimeUnit.SECONDS);
+            MvcResult secondResult = second.get(20, TimeUnit.SECONDS);
+            assertThat(List.of(
+                    firstResult.getResponse().getStatus(),
+                    secondResult.getResponse().getStatus()))
+                    .containsExactlyInAnyOrder(204, 400);
+            List<Integer> codes = new ArrayList<>();
+            codes.add(errorCode(firstResult));
+            codes.add(errorCode(secondResult));
+            assertThat(codes).containsOnlyOnce(4006);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(proofMemberUuid(email, "PASSWORD_RESET")).isNotBlank();
+        int firstLogin = loginStatus(email, "RacePassword1!");
+        int secondLogin = loginStatus(email, "RacePassword2!");
+        assertThat(List.of(firstLogin, secondLogin)).containsExactlyInAnyOrder(200, 401);
+        login(email, PASSWORD, 401);
+    }
+
     private String signUp() throws Exception {
         String email = "password-it-" + UUID.randomUUID() + "@example.com";
         emails.add(email);
         String token = verificationToken(email, "SIGNUP");
+        latestSignupToken = token;
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType("application/json")
                         .content("""
@@ -227,6 +431,90 @@ class PasswordResetLocalMysqlTest {
         return """
                 {"currentPassword":"%s","password":"%s","verificationToken":"%s"}
                 """.formatted(currentPassword, password, token);
+    }
+
+    private MvcResult resetResult(String email, String existingToken) throws Exception {
+        String token = existingToken == null ? verificationToken(email, "PASSWORD_RESET") : existingToken;
+        if (existingToken == null) {
+            emails.add(email);
+        }
+        return resetResult(email, token, RESET_PASSWORD);
+    }
+
+    private MvcResult resetResult(String email, String token, String password) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/password/reset")
+                        .contentType("application/json")
+                        .content(resetJson(email, token, password)))
+                .andReturn();
+    }
+
+    private int loginStatus(String email, String password) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType("application/json")
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(email, password)))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+    }
+
+    private static Integer errorCode(MvcResult result) throws Exception {
+        if (result.getResponse().getStatus() == 204) {
+            return null;
+        }
+        Number code = JsonPath.read(result.getResponse().getContentAsString(), "$.code");
+        return code.intValue();
+    }
+
+    private static void assertSamePublicFailure(MvcResult expected, MvcResult actual, String message)
+            throws Exception {
+        assertThat(actual.getResponse().getStatus()).isEqualTo(expected.getResponse().getStatus());
+        assertThat(errorCode(actual)).isEqualTo(errorCode(expected));
+        assertThat((String) JsonPath.read(actual.getResponse().getContentAsString(), "$.message"))
+                .isEqualTo(message);
+    }
+
+    private String passwordHash(String email) {
+        return jdbcTemplate.queryForObject(
+                """
+                SELECT c.password_hash
+                FROM member_credential c
+                JOIN member m ON m.member_uuid = c.member_uuid
+                WHERE m.email = ?
+                """,
+                String.class,
+                email);
+    }
+
+    private String proofMemberUuid(String email, String purpose) {
+        return jdbcTemplate.query(
+                """
+                SELECT member_uuid
+                FROM email_challenge
+                WHERE email = ? AND purpose = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                resultSet -> resultSet.next() ? resultSet.getString(1) : null,
+                email,
+                purpose);
+    }
+
+    private static String requiredEnv(String name) {
+        String value = System.getenv(name);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(name + " 가 없습니다.");
+        }
+        return value;
+    }
+
+    private static String databaseUsername() {
+        String username = System.getenv("DB_USERNAME");
+        if (username == null || username.isBlank()) {
+            return "root";
+        }
+        return username;
     }
 
     private void deleteEmail(String email) {

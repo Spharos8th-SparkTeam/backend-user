@@ -285,7 +285,7 @@ public class AuthService {
         EmailChallenge proof;
         if (passwordChange == null) {
             proof = emailVerificationService.requireConsumableProof(email.trim(), purpose, verificationToken);
-            member = requireActiveMember(members().findByEmail(proof.getEmail()));
+            member = requirePublicResetMember(members().findByEmail(proof.getEmail()));
         } else {
             member = members().findByMemberUuid(passwordChange.memberUuid())
                     .orElseThrow(() -> new IllegalStateException("회원 원장을 찾을 수 없습니다."));
@@ -307,12 +307,16 @@ public class AuthService {
         log.info("비밀번호 저장 완료. memberUuid={}, purpose={}", member.getMemberUuid(), purpose);
     }
 
-    private Member requireActiveMember(Optional<Member> found) {
+    // 공개 재설정은 계정 유무와 정지·탈퇴를 같은 응답으로 돌려 상태를 구분하지 않는다.
+    private Member requirePublicResetMember(Optional<Member> found) {
         Member member = found.orElseThrow(() -> new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD));
-        rejectInactive(member);
+        if (!member.isActive()) {
+            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        }
         return member;
     }
 
+    // 로그인과 로그인한 변경은 정지·탈퇴를 그대로 구분한다.
     private static void rejectInactive(Member member) {
         if (member.isSuspended()) {
             throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);

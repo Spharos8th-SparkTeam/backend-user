@@ -192,6 +192,50 @@ class AuthServicePasswordTest {
     }
 
     @Test
+    void publicResetUsesSameErrorForMissingSuspendedAndWithdrawn() {
+        EmailChallenge proof = confirmedProof("PASSWORD_RESET");
+        when(emailVerificationService.requireConsumableProof(EMAIL, "PASSWORD_RESET", "good-token"))
+                .thenReturn(proof);
+        when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+
+        assertResetError(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+
+        Member suspended = inactiveMember(true, false);
+        when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(suspended));
+        assertResetError(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+
+        Member withdrawn = inactiveMember(false, true);
+        when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(withdrawn));
+        assertResetError(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+
+        verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        verify(credentialRepository, never()).saveAndFlush(any());
+        assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void authenticatedChangeKeepsSuspendedAndWithdrawn() {
+        Member suspended = inactiveMember(true, false);
+        when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(suspended));
+        assertThatThrownBy(() -> authService.updatePassword(
+                new AuthPasswordUpdateRequestDto(OLD_PASSWORD, NEW_PASSWORD, "good-token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.MEMBER_SUSPENDED);
+
+        Member withdrawn = inactiveMember(false, true);
+        when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(withdrawn));
+        assertThatThrownBy(() -> authService.updatePassword(
+                new AuthPasswordUpdateRequestDto(OLD_PASSWORD, NEW_PASSWORD, "good-token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.MEMBER_WITHDRAWN);
+
+        verify(emailVerificationService, never()).requireConsumableProof(any(), any(), any());
+        verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        verify(credentialRepository, never()).saveAndFlush(any());
+        assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isTrue();
+    }
+
+    @Test
     void loginAndCurrentPasswordAcceptValueOutsideNewPolicy() {
         String legacyPassword = "password";
         MemberCredential legacyCredential = MemberCredential.create(
@@ -218,6 +262,21 @@ class AuthServicePasswordTest {
                 .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
         assertThat(authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, NEW_PASSWORD))
                 .getMemberUuid()).isEqualTo(member.getMemberUuid());
+    }
+
+    private void assertResetError(ErrorCode errorCode) {
+        assertThatThrownBy(() -> authService.resetPassword(
+                new AuthPasswordResetRequestDto(EMAIL, "good-token", NEW_PASSWORD)))
+                .extracting("errorCode")
+                .isEqualTo(errorCode);
+    }
+
+    private static Member inactiveMember(boolean suspended, boolean withdrawn) {
+        Member inactive = mock(Member.class);
+        when(inactive.isSuspended()).thenReturn(suspended);
+        when(inactive.isWithdrawn()).thenReturn(withdrawn);
+        when(inactive.isActive()).thenReturn(false);
+        return inactive;
     }
 
     private static EmailChallenge confirmedProof(String purpose) {
