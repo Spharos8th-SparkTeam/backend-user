@@ -408,6 +408,8 @@ SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`,
 
 `JWT_SECRET_BASE64`는 회원 서비스 컨테이너에 전달한다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값, `JWT_ISSUER`, `JWT_AUDIENCE`가 필요하다. 이 저장소는 Gateway 설정과 배포 Secret을 바꾸지 않는다.
 
+Gateway 내부 토큰 헤더는 `X-Internal-Token`이다. HS256 `sub`는 회원 UUID다. 공유 Dev는 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET`을 회원 서비스 컨테이너의 같은 환경변수로 넣는다. 빈 값 검사는 `docker rm`보다 먼저다. 시크릿이 있으면 소스에 있는 로컬 키로 검증하지 않는다. 헤더가 없는 직접 호출은 기존 회원 UUID 경로를 유지한다. 헤더가 있으면 그 `sub`가 기존 회원 UUID와 같아야 하고, 아니면 `401`/`4105`다. Prod 배포에는 이 환경변수를 넣지 않았다. 값과 Gateway가 맞출 항목은 `docs/email-login-access.md`에 있다. 비밀값 원문은 적지 않는다.
+
 Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 
 | 용도 | Dev Secret | Prod Secret |
@@ -422,6 +424,7 @@ Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 | 발급자 | `JWT_ISSUER` | `JWT_ISSUER_PROD` |
 | 대상 | `JWT_AUDIENCE` | `JWT_AUDIENCE_PROD` |
 | 유효 시간 | `JWT_ACCESS_TOKEN_TTL` | `JWT_ACCESS_TOKEN_TTL_PROD` |
+| Gateway 내부 토큰 | `GATEWAY_INTERNAL_TOKEN_SECRET` | 이번 변경에서 전달하지 않음 |
 
 DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱은 외부에서 주입한 전체 JDBC URL을 쓴다. Dev·Prod Secret에는 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 포함한 전체 URL을 넣는다. Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 이 예시를 워크플로 파일에 적지 않는다. 주석인 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 주소는 `http://eureka:8761/eureka/`이고, Deploy-Prod가 등록, 조회, IP 우선을 컨테이너 환경변수로 넣는다.
 

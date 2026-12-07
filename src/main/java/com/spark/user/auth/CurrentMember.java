@@ -2,11 +2,18 @@ package com.spark.user.auth;
 
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.UUID;
 
@@ -15,6 +22,18 @@ public class CurrentMember {
 
     private static final ThreadLocal<UUID> MEMBER_UUID = new ThreadLocal<>();
     private static final ThreadLocal<ErrorCode> FAILURE = new ThreadLocal<>();
+    private static final String LOCAL_INTERNAL_SECRET = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=";
+
+    private final Environment environment;
+
+    public CurrentMember() {
+        this(null);
+    }
+
+    @Autowired
+    public CurrentMember(Environment environment) {
+        this.environment = environment;
+    }
 
     public UUID requireMemberUuid() {
         ErrorCode failure = FAILURE.get();
@@ -23,6 +42,7 @@ public class CurrentMember {
         }
         UUID memberUuid = MEMBER_UUID.get();
         if (memberUuid != null) {
+            verifyGatewayMember(memberUuid);
             return memberUuid;
         }
         return authenticatedMemberUuid();
@@ -35,7 +55,20 @@ public class CurrentMember {
         }
     }
 
-    private static UUID authenticatedMemberUuid() {
+    private UUID authenticatedMemberUuid() {
+        UUID memberUuid = jwtMemberUuid();
+        verifyGatewayMember(memberUuid);
+        return memberUuid;
+    }
+
+    private void verifyGatewayMember(UUID memberUuid) {
+        UUID gatewayMemberUuid = gatewayMemberUuid();
+        if (gatewayMemberUuid != null && !gatewayMemberUuid.equals(memberUuid)) {
+            throw new BusinessException(ErrorCode.LOGIN_TOKEN_INVALID);
+        }
+    }
+
+    private UUID jwtMemberUuid() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
             throw new BusinessException(ErrorCode.LOGIN_REQUIRED);
@@ -48,6 +81,28 @@ public class CurrentMember {
         try {
             return UUID.fromString(subject);
         } catch (IllegalArgumentException exception) {
+            throw new BusinessException(ErrorCode.LOGIN_TOKEN_INVALID);
+        }
+    }
+
+    private UUID gatewayMemberUuid() {
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) {
+            return null;
+        }
+        String token = attributes.getRequest().getHeader("X-Internal-Token");
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        String secret = environment == null ? null : environment.getProperty("GATEWAY_INTERNAL_TOKEN_SECRET");
+        if (secret == null || secret.isBlank()) {
+            secret = LOCAL_INTERNAL_SECRET;
+        }
+        try {
+            JwtDecoder decoder = NimbusJwtDecoder.withSecretKey(Hs256Secret.key(secret))
+                    .macAlgorithm(MacAlgorithm.HS256)
+                    .build();
+            return UUID.fromString(decoder.decode(token).getSubject());
+        } catch (RuntimeException exception) {
             throw new BusinessException(ErrorCode.LOGIN_TOKEN_INVALID);
         }
     }
