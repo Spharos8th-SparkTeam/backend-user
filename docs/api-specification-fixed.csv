@@ -193,13 +193,13 @@
   ""email"": ""user@example.com"",
   ""verificationToken"": ""example-verification-token"",
   ""password"": ""NewPassword123!""
-}",,204,로그인 불필요. PASSWORD_RESET 확인 200 증표. 이메일·용도 확인 후 1회 사용
+}",,204,로그인 불필요. PASSWORD_RESET 확인 200 증표. 이메일·용도 확인 후 1회 사용. password는 가입과 같은 새 비밀번호 규칙이며 10~20자와 숫자·영문 대문자·영문 소문자·특수문자(! ~ - * ^) 중 3종류 이상이다. 불일치는 400/4013이고 72바이트 초과는 400/4011이다. 로그인 입력에는 적용하지 않는다.
 회원,비밀번호 변경,PATCH,/api/v1,/auth/password,"ex)
 {
   ""currentPassword"": ""OldPassword123!"",
   ""verificationToken"": ""example-verification-token"",
   ""password"": ""NewPassword123!""
-}",,204,로그인과 현재 비밀번호, PASSWORD_CHANGE 증표. 성공 시 1회 사용
+}",,204,로그인과 현재 비밀번호와 PASSWORD_CHANGE 증표. 성공 시 1회 사용. 새 password는 가입·재설정과 같은 10~20자·3종류 규칙이다. 불일치는 400/4013이고 72바이트 초과는 400/4011이다. currentPassword는 저장 해시만 확인한다.
 회원,회원 탈퇴,DELETE,/api/v1,/users/{userId},,,204,WITHDRAW 인증 완료 전제
 회원,이용약관 목록/상세 조회,GET,/api/v1,/terms,,"ex)
 [

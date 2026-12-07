@@ -478,3 +478,10 @@
 - SMTP `smtp.gmail.com`, `587`, `true`와 `MAIL_FROM` Secret 전달은 유지한다. `GATEWAY_INTERNAL_TOKEN_SECRET`은 저장소 Secret 목록에 없다. 회원 서비스와 Dev Gateway에 같은 값이 주입된 뒤에만 배포할 수 있고, 배포 전에 등록해야 한다. 키를 만들거나 Gateway 기본 키를 넣지 않는다.
 - `./gradlew test`는 17개 스위트, 99건 통과, 실패 0이다. `DB_PASSWORD`가 없어 local MySQL 테스트는 실행되지 않았다. 격리 MySQL `127.0.0.1:33066`에서 issuer, audience, TTL을 프로세스 환경변수로 주지 않았고 dev 프로필이 그 값을 읽었다. 로그인 상태는 200이고 `Authorization`은 Bearer다. 토큰과 Secret은 출력하지 않았다. SMTP 구현은 `SmtpEmailSender`이고 실제 메일은 보내지 않았다. 확인용 테스트와 DB 컨테이너는 지웠다.
 - Prod 파일과 공유 Dev 배포는 바꾸지 않았다. 머지와 배포는 하지 않는다.
+
+## 2026-12-07
+
+- 이슈 #25, PR #26, `feature/25-passwordReset`. 원격 head `f0cc064`에서 시작했다. 가입·재설정·변경의 새 비밀번호에 같은 10~20자·3종류 규칙을 적용한다. 맞지 않으면 해시 전에 `400`/`4013`이다. 72바이트 초과는 `400`/`4011`이다. 로그인과 변경의 현재 비밀번호는 이 규칙으로 거절하지 않는다.
+- 스키마, `gradle.yml`, `application-dev.yml`, 공유 DB, 배포는 수정하지 않았다. 푸시와 PR 머지는 하지 않았다.
+- `./gradlew.bat test --offline` 18개 스위트, 105건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다.
+- 격리 MySQL 8.0.46 `127.0.0.1:33077`의 빈 `member_pr26_policy`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건. `PasswordResetLocalMysqlTest` 1건 통과. 규칙에 맞지 않는 새 비밀번호는 `400`/`4013`이고 증표는 남는다. 그 뒤 재설정·변경은 204이고, 이전 비밀번호 로그인은 `401`/`4100`, 새 비밀번호 로그인은 200, 같은 증표 재사용은 `400`/`4006`이다. 확인 후 컨테이너는 지웠다.

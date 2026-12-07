@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -142,6 +143,77 @@ class AuthServicePasswordTest {
         assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isFalse();
         assertThat(hasher.matches(NEW_PASSWORD, credential.getPasswordHash())).isTrue();
         assertThatThrownBy(() -> authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, OLD_PASSWORD)))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        assertThat(authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, NEW_PASSWORD))
+                .getMemberUuid()).isEqualTo(member.getMemberUuid());
+    }
+
+    @Test
+    void resetAndChangeRejectNewPasswordBeforeProofOrSave() {
+        assertThat("a".repeat(73).getBytes(StandardCharsets.UTF_8)).hasSizeGreaterThan(72);
+        assertThatThrownBy(() -> authService.resetPassword(
+                new AuthPasswordResetRequestDto(EMAIL, "good-token", "short")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_SIGNUP_PASSWORD);
+        assertThatThrownBy(() -> authService.resetPassword(
+                new AuthPasswordResetRequestDto(EMAIL, "good-token", "Abcdefghij1234567890A")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_SIGNUP_PASSWORD);
+        assertThatThrownBy(() -> authService.resetPassword(
+                new AuthPasswordResetRequestDto(EMAIL, "good-token", "Abcdef123@")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_SIGNUP_PASSWORD);
+        assertThatThrownBy(() -> authService.resetPassword(
+                new AuthPasswordResetRequestDto(EMAIL, "good-token", "a".repeat(73))))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.PASSWORD_TOO_LONG);
+        assertThatThrownBy(() -> authService.updatePassword(
+                new AuthPasswordUpdateRequestDto(OLD_PASSWORD, "short", "good-token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_SIGNUP_PASSWORD);
+        assertThatThrownBy(() -> authService.updatePassword(
+                new AuthPasswordUpdateRequestDto("a".repeat(73), NEW_PASSWORD, "good-token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.PASSWORD_TOO_LONG);
+
+        when(emailVerificationService.requireConsumableProof(EMAIL, "PASSWORD_CHANGE", "good-token"))
+                .thenThrow(new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED));
+        assertThatThrownBy(() -> authService.updatePassword(
+                new AuthPasswordUpdateRequestDto("short", NEW_PASSWORD, "good-token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
+
+        verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        verify(credentialRepository, never()).saveAndFlush(any());
+        assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isTrue();
+        assertThat(authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, OLD_PASSWORD))
+                .getMemberUuid()).isEqualTo(member.getMemberUuid());
+    }
+
+    @Test
+    void loginAndCurrentPasswordAcceptValueOutsideNewPolicy() {
+        String legacyPassword = "password";
+        MemberCredential legacyCredential = MemberCredential.create(
+                member.getMemberUuid(),
+                hasher.hash(legacyPassword));
+        when(credentialRepository.findById(member.getMemberUuid())).thenReturn(Optional.of(legacyCredential));
+        when(credentialRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, legacyPassword))
+                .getMemberUuid()).isEqualTo(member.getMemberUuid());
+
+        EmailChallenge proof = confirmedProof("PASSWORD_CHANGE");
+        when(emailVerificationService.requireConsumableProof(EMAIL, "PASSWORD_CHANGE", "good-token"))
+                .thenReturn(proof);
+
+        authService.updatePassword(new AuthPasswordUpdateRequestDto(legacyPassword, NEW_PASSWORD, "good-token"));
+
+        verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        assertThat(hasher.matches(legacyPassword, legacyCredential.getPasswordHash())).isFalse();
+        assertThat(hasher.matches(NEW_PASSWORD, legacyCredential.getPasswordHash())).isTrue();
+        assertThatThrownBy(() -> authService.authenticateEmailLogin(
+                new AuthLoginRequestDto(EMAIL, legacyPassword)))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
         assertThat(authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, NEW_PASSWORD))

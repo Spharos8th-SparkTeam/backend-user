@@ -102,7 +102,7 @@ public class AuthService {
 
     public UserResponseDto signup(AuthSignupRequestDto request) {
         rejectPasswordOverBcryptLimit(request.getPassword());
-        rejectSignupPassword(request.getPassword());
+        rejectNewPassword(request.getPassword());
         String email = request.getEmail().trim();
         String passwordHash = oneWayHasher.hash(request.getPassword());
         for (int attempt = 1; attempt <= MAX_NICKNAME_ATTEMPTS; attempt++) {
@@ -250,6 +250,7 @@ public class AuthService {
     public void resetPassword(AuthPasswordResetRequestDto request) {
         rejectMissingProof(request.getVerificationToken());
         rejectPasswordOverBcryptLimit(request.getPassword());
+        rejectNewPassword(request.getPassword());
         String email = request.getEmail().trim();
         inNewTransaction(() -> replacePassword(
                 email,
@@ -264,6 +265,7 @@ public class AuthService {
         rejectMissingProof(request.getVerificationToken());
         rejectPasswordOverBcryptLimit(request.getCurrentPassword());
         rejectPasswordOverBcryptLimit(request.getPassword());
+        rejectNewPassword(request.getPassword());
         UUID memberUuid = currentMember.requireMemberUuid();
         inNewTransaction(() -> replacePassword(
                 null,
@@ -340,7 +342,8 @@ public class AuthService {
         }
     }
 
-    private static void rejectSignupPassword(String password) {
+    // 가입·재설정·변경의 새 비밀번호만 검사한다. 로그인과 현재 비밀번호는 해시 대조만 한다.
+    private static void rejectNewPassword(String password) {
         if (password.length() < SIGNUP_PASSWORD_MIN_LENGTH || password.length() > SIGNUP_PASSWORD_MAX_LENGTH) {
             throw new BusinessException(ErrorCode.INVALID_SIGNUP_PASSWORD);
         }

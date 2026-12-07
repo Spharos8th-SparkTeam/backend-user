@@ -32,7 +32,8 @@ public class AuthPasswordResetRequestDto {
     @NotBlank
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Schema(
-            description = "새 비밀번호. 가입 10~20자 규칙은 적용하지 않는다. "
+            description = "새 비밀번호. 가입과 같이 10~20자이며 숫자, 영문 대문자, 영문 소문자, "
+                    + "특수문자(! ~ - * ^) 중 3종류 이상이어야 한다. "
                     + "UTF-8 72바이트를 넘으면 거절한다. 응답에 포함하지 않는다.",
             accessMode = Schema.AccessMode.WRITE_ONLY)
     private String password;

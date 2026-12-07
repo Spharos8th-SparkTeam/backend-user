@@ -94,6 +94,13 @@ class PasswordResetLocalMysqlTest {
         String resetToken = verificationToken(email, "PASSWORD_RESET");
         mockMvc.perform(post("/api/v1/auth/password/reset")
                         .contentType("application/json")
+                        .content(resetJson(email, resetToken, "short")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4013));
+        login(email, PASSWORD, 200);
+
+        mockMvc.perform(post("/api/v1/auth/password/reset")
+                        .contentType("application/json")
                         .content(resetJson(email, "wrong-token", RESET_PASSWORD)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(4004));
@@ -114,6 +121,14 @@ class PasswordResetLocalMysqlTest {
         login(email, RESET_PASSWORD, 200);
 
         String changeToken = verificationToken(email, "PASSWORD_CHANGE");
+        mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content(changeJson(RESET_PASSWORD, "short", changeToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4013));
+        login(email, RESET_PASSWORD, 200);
+
         mockMvc.perform(patch("/api/v1/auth/password")
                         .header("Authorization", authorization)
                         .contentType("application/json")
