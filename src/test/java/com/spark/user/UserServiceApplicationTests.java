@@ -37,6 +37,14 @@ class UserServiceApplicationTests {
                 "/api/v1/users/{userId}/address",
                 "/api/v1/users/{userId}/address/{addressId}",
                 "/api/v1/users/{userId}/account",
+                "/api/v1/users/{userId}/payout-account/onboarding-link",
+                "/api/v1/users/{userId}/payout-account/status",
+                "UNREGISTERED",
+                "404/4200",
+                "404/4201",
+                "502/5020",
+                "회원 정보를 찾을 수 없습니다.",
+                "정산 계좌가 등록되어 있지 않습니다.",
                 "/api/v1/terms",
                 "/api/v1/admin/{userId}");
         assertThat(body).doesNotContain("/api/v1/members");

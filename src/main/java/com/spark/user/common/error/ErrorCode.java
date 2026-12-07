@@ -35,6 +35,9 @@ public enum ErrorCode {
     // 400은 4000, 401은 4100, 임시 403은 4300이라 비어 있는 404 자리는 4200이다.
     // 없는 배송지는 400/4000을 유지한다. 프로필 조회의 회원 부재는 이 번호로 바꾸지 않았다.
     MEMBER_NOT_FOUND(404, 4200, "회원 정보를 찾을 수 없습니다."),
+    // FIXME: 404 대역은 #9와 같이 합의 전이다. 4201은 배송지가 쓰는 4200의 다음 번호이고 기존 코드와 겹치지 않는다.
+    // 매핑이 없는 온보딩 링크에만 쓴다. 상태 조회의 매핑 없음은 이 코드가 아니다. (#35)
+    PAYOUT_ACCOUNT_NOT_REGISTERED(404, 4201, "정산 계좌가 등록되어 있지 않습니다."),
 
     // FIXME: 403 코드 대역이 정해지기 전의 임시 번호. 공유 명세에는 넣지 않는다. (#6)
     OTHER_MEMBER_PROFILE(403, 4300, "다른 회원의 정보는 조회할 수 없습니다."),
@@ -47,7 +50,11 @@ public enum ErrorCode {
     // HTTP 429 (9000~). common-api의 예외 범위다.
     EMAIL_SEND_TOO_FREQUENT(429, 9000, "이메일 인증번호 재발송 대기 시간이 지나지 않았습니다."),
     EMAIL_SEND_LIMIT_EXCEEDED(429, 9001, "이메일 인증번호 발송 횟수를 초과했습니다."),
-    EMAIL_VERIFICATION_ATTEMPT_LIMIT(429, 9002, "이메일 인증 시도 횟수를 초과했습니다.");
+    EMAIL_VERIFICATION_ATTEMPT_LIMIT(429, 9002, "이메일 인증 시도 횟수를 초과했습니다."),
+
+    // FIXME: 502 대역은 합의 전이다. 5020은 기존 코드와 겹치지 않는다.
+    // 설정이 없거나 Stripe 호출에 실패하면 완료로 보지 않는다. (#35)
+    PAYOUT_ONBOARDING_UNAVAILABLE(502, 5020, "정산 계좌 온보딩을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
 
     private final int httpStatus;
     private final int code;

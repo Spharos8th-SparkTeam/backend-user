@@ -78,7 +78,8 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 - 서비스 이름: `user-service`
 - 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`
 - `/api/v1/auth/**` 전체는 공개가 아니다. 소셜 가입·로그인, 비밀번호 변경·재설정은 토큰 없이 열지 않는다. 비밀번호 재설정의 공개 범위는 재설정 증표와 함께 구현할 때 정한다.
-- 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}/address/{addressId}`, `GET|HEAD|POST /api/v1/users/{userId}/account`
+- 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}/address/{addressId}`, `GET|HEAD|POST /api/v1/users/{userId}/account`, `GET|HEAD /api/v1/users/{userId}/payout-account/status`, `POST /api/v1/users/{userId}/payout-account/onboarding-link`
+- 정산 계좌 온보딩 두 경로는 로그인한 본인만 호출한다. 회원 원장이 없으면 `404`/`4200`이다. 상태 조회는 매핑이 없으면 `200`이고 `registrationStatus`는 `UNREGISTERED`다. 링크 발급은 매핑이 없으면 `404`/`4201`이다. Stripe 호출 실패나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 완료로 두지 않는다. `4200`은 배송지와 같은 번호다. `4201`과 `5020`은 기존 코드와 겹치지 않고, 404 대역과 502 대역은 합의 전이다.
 - `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.
 - `POST /api/v1/auth/logout`, 토큰 갱신, 가입 후 자동 로그인은 이 접근 제어에 포함하지 않았다.
 - 로그인 200의 `Authorization` 응답 헤더를 브라우저까지 전달하고, 위 CORS 노출 헤더를 붙인다.
@@ -97,4 +98,4 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 
 가입 `201`은 계정만 만든다. `AuthService.signup`은 토큰을 발급하지 않고, 가입 응답에 `Authorization`을 붙이지 않는다. 프론트는 가입이 성공한 뒤 같은 이메일과 비밀번호로 `POST /api/v1/auth/login`을 한 번 호출한다. 토큰은 그 로그인 `200`의 `Authorization: Bearer <accessToken>`이다. 갱신과 로그아웃은 연결하지 않았다.
 
-DB에 없는 본인 UUID의 응답 번호는 정하지 않았다. 404 코드 대역이 없어 지금은 번호 없는 서버 오류다.
+프로필 조회의 DB에 없는 본인 UUID는 아직 번호 없는 서버 오류다. 배송지와 정산 계좌 온보딩은 `404`/`4200`이다. 404 코드 대역은 합의 전이다.

@@ -470,3 +470,37 @@
 - SMTP `smtp.gmail.com`, `587`, `true`와 `MAIL_FROM` Secret 전달은 유지한다. `GATEWAY_INTERNAL_TOKEN_SECRET`은 저장소 Secret 목록에 없다. 회원 서비스와 Dev Gateway에 같은 값이 주입된 뒤에만 배포할 수 있고, 배포 전에 등록해야 한다. 키를 만들거나 Gateway 기본 키를 넣지 않는다.
 - `./gradlew test`는 17개 스위트, 99건 통과, 실패 0이다. `DB_PASSWORD`가 없어 local MySQL 테스트는 실행되지 않았다. 격리 MySQL `127.0.0.1:33066`에서 issuer, audience, TTL을 프로세스 환경변수로 주지 않았고 dev 프로필이 그 값을 읽었다. 로그인 상태는 200이고 `Authorization`은 Bearer다. 토큰과 Secret은 출력하지 않았다. SMTP 구현은 `SmtpEmailSender`이고 실제 메일은 보내지 않았다. 확인용 테스트와 DB 컨테이너는 지웠다.
 - Prod 파일과 공유 Dev 배포는 바꾸지 않았다. 머지와 배포는 하지 않는다.
+
+## 2026-12-07
+
+- 이슈 [#35](https://github.com/Spharos8th-SparkTeam/backend-user/issues/35), 브랜치 `feature/35-stripeConnectOnboarding`, worktree `C:\Users\G07\Downloads\user-repo-wt-stripe`. 기준은 `origin/develop` `67bf868`이다. #26과 다른 머지 worktree는 쓰지 않았다. 저장소에 `AGENTS.md`는 없다.
+- 본인 인증으로 `POST /api/v1/users/{userId}/payout-account/onboarding-link`와 `GET /api/v1/users/{userId}/payout-account/status`를 추가했다. Stripe 계정 ID는 `member_stripe_account`에서만 읽고, 복귀만으로 `COMPLETE`가 되지 않는다. 매핑이 없으면 상태는 `UNREGISTERED`, 링크는 `404`/`4201`이다. 호출 실패는 `502`/`5020`이다. `4201`과 `5020`은 대역 합의 전 번호다. 기존 `/account`와 `payout_account`는 그대로다.
+- SQL은 `docs/sql/member-stripe-account.sql`만 추가했다. 격리 MySQL `127.0.0.1:13348`의 `member_stripe`에 `member-init.sql`과 그 파일을 적용했다. 테이블 8개, 지정 회원 1명, 매핑 0건이다. 요청에 온 계정 ID가 `acct_` 값이 아니라 비워 두었고 Sandbox는 호출하지 않았다. `STRIPE_SECRET_KEY`는 비어 있다. 공유 Dev·Prod와 배포 설정은 바꾸지 않았다.
+- 테스트 더블: `./gradlew test` 108건 통과, 실패 0, 건너뜀 0. 미인증 `401`/`4103`, 다른 회원 `403`/`4300`, 링크 발급, 같은 계정 재사용, 미완료 조회가 `INCOMPLETE`인 것을 확인했다. 격리 DB `stripeLocalTest` 1건 통과, 실패 0, 건너뜀 0. 회원당 하나와 계정 ID 중복이 거절됐다. standalone OpenAPI에 두 경로, Bearer, 응답 필드 `url`/`expiresAt`/`userId`/`registrationStatus`가 있다. 실제 Sandbox 결과는 없다.
+- 푸시, PR, 머지, 배포는 하지 않았다.
+
+## 2026-12-07
+
+- 이슈 #35 Sandbox 확인. 기존 격리 MySQL `127.0.0.1:13348`의 `member_stripe`만 사용했다. 지정 회원 1명, 매핑 1건이다. `bootRun`은 `local`이고 Tomcat `53386`이다. 공유 DB, 푸시, 배포는 하지 않았다.
+- 테스트 회원 로그인 200, Bearer 있음, 본인 `userId` 일치. 상태 API는 링크 발급 전에 `200`/`COMPLETE`다. 온보딩 링크 POST는 `201`이고 `url`, `expiresAt`이 있다. URL은 `https`의 `connect.stripe.com`이고 만료 시각은 미래다. 키, 비밀번호, Bearer, URL은 남기지 않았다.
+- 첫 링크는 브라우저가 두 번 열어 갱신 주소로 갔다. `127.0.0.1:3000`은 연결이 거절됐다. 같은 회원으로 링크를 다시 발급해 한 번만 열었다. Stripe 테스트 화면은 전화번호 입력 단계다. 여기서 멈췄다.
+- 복귀 URL 도착: 아니다. 브라우저는 `http://127.0.0.1:3000/mypage/accounts`가 아니라 갱신 주소 `http://127.0.0.1:3000/mypage/accounts?stripe=refresh`에서 `ERR_CONNECTION_REFUSED`다. 프런트 페이지는 열리지 않았고 마이페이지 자동 반영은 미검증이다.
+- 상태 API 재조회: `200`, 본인 `userId` 일치, `registrationStatus`는 `COMPLETE`다. 링크 발급 전부터 `COMPLETE`였으므로 이번 화면 진행을 신규 인증 완료로 기록하지 않는다.
+
+## 2026-12-07
+
+- 이슈 #35. 프런트 `frontend-user`의 `/mypage/accounts`는 메뉴 문구만 있고 페이지와 상태 API 호출은 없다. `127.0.0.1:3000`은 원래 연결이 거절됐다. 커밋하지 않는 로컬 확인 페이지를 그 주소에 띄웠다. 정상 복귀와 `?stripe=refresh` 모두 200이고, 상태 API는 호출하지 않는다. 프런트 마이페이지 자동 반영은 미검증이다.
+- 기존 Sandbox 연결 계정 2건은 상태 기준으로 `COMPLETE`다. Accounts v1 생성은 거절되어 v2 Express 계정을 새로 만들었다. 격리 DB `member_stripe`의 지정 회원 매핑만 그 계정으로 바꿨다. 공유 DB와 배포는 건드리지 않았다.
+- 링크 발급 전 상태 API는 `200`, 본인 `userId` 일치, `INCOMPLETE`다. 이어서 온보딩 링크 POST는 `201`이고 `url`, `expiresAt`이 있다. 주소는 `https`의 `connect.stripe.com`이고 만료 시각은 미래다. 링크는 curl이나 미리보기로 열지 않고 브라우저에서 한 번만 열었다. Stripe 테스트 화면은 전화번호 입력 단계다. 여기서 멈췄다.
+- 복귀 경로와 복귀 후 상태 API는 아직이다.
+- 한국어 선택 직후 로컬 확인 페이지에 도착했다. 경로는 정상 복귀가 아니고 `?stripe=refresh`다. 같은 시각 갱신 주소 도착이 두 번 기록됐다. 상태 API는 `200`, 본인 `userId` 일치, `INCOMPLETE`다. 매핑은 바꾸지 않았다.
+- 같은 회원으로 링크를 다시 발급했다. POST는 `201`이고 `url`, `expiresAt`이 있다. 주소는 `https`의 `connect.stripe.com`이고 만료 시각은 미래다. curl이나 미리보기 없이 브라우저에서 한 번만 열었다. 화면 언어는 한국어이고 전화번호 입력 단계다. 여기서 멈췄다.
+- 온보딩 후 로컬 확인 페이지 도착은 정상 복귀다. `17:17`에 `kind=return`, 경로는 `/mypage/accounts`이고 `?stripe=refresh`가 아니다. 새 계정과 링크는 만들지 않았다. 같은 지정 회원의 기존 매핑으로 상태 API는 `200`, 본인 `userId` 일치, `COMPLETE`다. 직전 조회는 `INCOMPLETE`였다.
+- 같은 계정의 Stripe 조회는 `200`이다. `details_submitted`, `payouts_enabled`, `charges_enabled`는 모두 true다. `currently_due`, `past_due`, `pending_verification`, `eventually_due`, `future_requirements`는 0건이고 `disabled_reason`과 요구사항 오류는 없다. 계좌번호와 신원정보 원문은 남기지 않았다. 프런트 마이페이지 자동 반영은 미검증이다.
+
+## 2026-12-07
+
+- 이슈 #35 문서와 Swagger를 코드에 맞췄다. 회원 없음은 `404`/`4200`, 링크의 매핑 없음은 `404`/`4201`, Stripe 실패는 `502`/`5020`, 상태의 매핑 없음은 `200`/`UNREGISTERED`다. `4201`은 배송지가 쓰는 `4200`의 다음 번호다. `5020`은 기존 코드에 없는 502 대역의 번호다. 둘 다 기존 코드 값과 겹치지 않는다. 404 대역과 502 대역은 팀 합의 전이다.
+- 이번 재실행은 Sandbox를 호출하지 않았다. 위에 적은 Sandbox 확인과 별개다. `./gradlew test`는 19개 스위트, 109건 통과, 실패 0, 건너뜀 0이다. 회원 없음 `404`/`4200`을 포함한다. `stripeLocalTest`는 1건 통과, 실패 0, 건너뜀 0이다. 격리 MySQL만 쓰고 Stripe는 더블이다.
+- 배포 워크플로와 Secret 등록은 바꾸지 않았다. 푸시, PR, 머지, 배포는 하지 않는다.
+

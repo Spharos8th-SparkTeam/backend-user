@@ -30,7 +30,11 @@ SIGNUP 이메일 인증만 아래 제한을 적용한다. 수는 팀 합의 전 
 - `POST /api/v1/auth/signup`, `/login`, `/social/signup`, `/social/login`, `/logout`, `/password/reset`, `PATCH /password`
 - `GET`, `PATCH`, `DELETE /api/v1/users/{userId}`
 - `POST`, `GET /api/v1/users/{userId}/address`, `/account`
+- `POST /api/v1/users/{userId}/payout-account/onboarding-link`
+- `GET /api/v1/users/{userId}/payout-account/status`
 - `GET /api/v1/terms`, `GET /api/v1/admin/{userId}`
+
+기존 `POST`/`GET /account`는 그대로다. Stripe 온보딩은 그 경로와 `payout_account`를 쓰지 않는다. 이미 연결된 계정만 다룬다. 로그인한 본인만 호출한다. 계정 ID는 요청으로 받지 않고 `member_stripe_account`에서 찾는다. 링크 응답은 이동할 URL과 만료 시각이다. 상태의 `COMPLETE`는 Stripe 계정 조회 결과만 반영한다. 회원 원장이 없으면 `404`/`4200`이다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 링크 발급은 `404`/`4201`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 완료로 표시하지 않는다. `4200`은 배송지와 같은 번호다. `4201`은 그 다음 번호이고, `5020`과 함께 기존 코드 값과 겹치지 않는다. 404 대역과 502 대역은 팀 합의 전이다.
 
 ## 기술 스택
 
@@ -64,13 +68,52 @@ src/main/java/com/spark/user/
 ├── user/
 ├── address/
 ├── account/
+├── payout/
 ├── terms/
 └── admin/
 ```
 
 각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
-빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 테이블도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
+빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 테이블도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다. `member_stripe_account`는 `docs/sql/member-stripe-account.sql`만 추가한다. `MemberStripeAccount`가 들어간 앱은 `ddl-auto: validate`라서 이 테이블이 없으면 기동하지 못한다. 적용 순서는 기존 DB 복사본에서 그 파일만 검증하고, 대상 DB에 같은 파일을 적용한 뒤, 앱을 배포한다. 테이블이 있는 DB에 `member-init.sql`을 다시 적용하지 않는다. `payout_account`는 만들지 않는다.
+
+## Stripe 온보딩 로컬 확인
+
+이 작업 트리는 격리 MySQL `127.0.0.1:13348`의 `member_stripe`만 쓴다. 접속 값, 테스트 회원, `STRIPE_TEST_CONNECTED_ACCOUNT_ID`는 Git에 없는 `.env.stripe.local`에만 있다. `STRIPE_SECRET_KEY`는 비워 둔다. 실제 Sandbox 호출 전에 같은 Sandbox의 `sk_test_` 값을 그 칸에만 붙인다.
+
+1. 작업 트리 `C:\Users\G07\Downloads\user-repo-wt-stripe`에서 `.env.stripe.local`을 연다. `STRIPE_SECRET_KEY`에 비밀키를 넣고, `STRIPE_TEST_CONNECTED_ACCOUNT_ID`에 팀 Sandbox Connected Account ID를 넣는다. 파일은 커밋하지 않는다.
+2. 같은 폴더에서 `.\scripts\link-stripe-account.ps1`을 실행한다. 계정 ID가 `acct_`로 시작하는 값이 있을 때만 지정 회원 한 명에게 매핑을 넣는다. 이미 있으면 그 계정을 유지한다. 스크립트는 키와 계정 ID를 출력하지 않는다.
+3. `JWT_SECRET_BASE64`가 있는 상태로 `.\gradlew.bat bootRun`을 실행한다. `local` 프로필이 `.env.stripe.local`을 읽는다. 콘솔 포트로 Swagger를 연다.
+4. `.env.stripe.local`의 테스트 회원으로 `POST /api/v1/auth/login`한다. 응답 헤더 `Authorization`을 저장한다.
+5. 본인 `userId`로 `POST /api/v1/users/{userId}/payout-account/onboarding-link`를 호출하고, 응답 URL로 브라우저를 연다. URL 전체를 로그나 채팅에 남기지 않는다.
+6. Stripe가 복귀 주소로 돌아오면 `GET /api/v1/users/{userId}/payout-account/status`로 상태를 본다. 화면을 마쳤다는 이유만으로 `COMPLETE`가 되면 안 된다.
+7. 링크가 만료되어 갱신 주소로 오면 같은 토큰으로 5번을 다시 호출하고, 새 URL로 이동한다.
+
+프런트 순서는 로그인 후 계좌 등록 버튼에서 5번, 응답 URL로 이동, 복귀 화면에서 6번이다. 갱신 화면에서는 5번을 다시 호출한다. 이 저장소는 그 화면을 포함하지 않는다. 재발급은 클라이언트가 같은 링크 API를 다시 호출할 때만 된다.
+
+`scripts/link-stripe-account.ps1`은 격리 컨테이너 `member-stripe-mysql`의 `member_stripe`만 갱신한다. 공유 Dev·Prod에는 연결하지 않는다. 공유 Dev에서 테스트하려면 대상 DB에 테이블을 만든 뒤, 그 Dev 테스트 회원과 같은 Sandbox의 연결 계정을 `member_stripe_account`에 따로 넣는다. 앱은 이 행을 만들지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다.
+
+## Stripe 설정 이름
+
+로컬 `local` 프로필만 `application-local.yml`에서 다음 환경변수를 읽는다. `.env.stripe.local`은 `local`이 추가로 가져오고 Git에는 올리지 않는다.
+
+| 프로퍼티 | local 환경변수 | 비었을 때 |
+|---|---|---|
+| `stripe.connect.secret-key` | `STRIPE_SECRET_KEY` | 온보딩 호출이 `502`/`5020` |
+| `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` | 온보딩 호출이 `502`/`5020` |
+| `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` | 온보딩 호출이 `502`/`5020` |
+| `stripe.connect.api-base-url` | `STRIPE_API_BASE_URL` | `https://api.stripe.com` |
+
+`dev`와 `prod` 프로필에는 이 placeholder가 없다. 배포 컨테이너의 완화 바인딩 이름은 아래다. `STRIPE_SECRET_KEY`와 `STRIPE_API_BASE_URL`은 Dev에서 `secret-key`, `api-base-url`에 연결되지 않는다.
+
+| 프로퍼티 | Dev·Prod에 넣을 환경변수 |
+|---|---|
+| `stripe.connect.secret-key` | `STRIPE_CONNECT_SECRET_KEY` |
+| `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` |
+| `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` |
+| `stripe.connect.api-base-url` | `STRIPE_CONNECT_API_BASE_URL` |
+
+`STRIPE_CONNECT_API_BASE_URL`이 없으면 Java 기본값 `https://api.stripe.com`을 쓴다. 복귀·갱신 주소는 실제 프론트 주소여야 한다. 현재 `Deploy-Dev`와 `Deploy-Prod`는 이 변수를 넘기지 않는다. 이번 변경은 워크플로와 Secret 등록을 바꾸지 않는다. 변수가 없으면 앱은 기동하고, 매핑이 있는 온보딩 호출만 `502`/`5020`이다. 테이블이 없으면 그 전에 `validate`에서 기동이 실패한다.
 
 ## HS256 로컬 테스트
 
