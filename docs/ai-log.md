@@ -457,6 +457,13 @@
 - 프로세스 환경변수 `JWT_ISSUER=http://process-env.test`, `JWT_AUDIENCE=process-env-audience`로 이 클래스 6건을 다시 실행했다. 통과 6, 실패 0, 건너뜀 0. `.env`와 사용자·시스템 환경변수는 바꾸지 않았고 실행 뒤 프로세스 값은 지웠다.
 - 배포 전 확인은 로컬 결과와 구분한다. 팀 `backend-user`에 Secret 이름 `JWT_SECRET_BASE64_PROD`는 있다. 값은 읽지 않았다. 프론트 로그인 후 Gateway 경유 본인 조회 200은 실행하지 않았다.
 
+## 2026-12-04
+
+- 이슈 #20, PR #21, `feature/20-enableDevDeploy`. `requireMemberUuid`는 기존 인증 UUID가 있어도 `X-Internal-Token`이 있으면 `sub`와 비교한다. 헤더가 없으면 그 UUID를 그대로 반환한다. 불일치와 검증 실패는 `401`/`4105`다.
+- 공유 Dev `Deploy-Dev`만 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET`을 회원 서비스 컨테이너의 같은 환경변수로 넣는다. 빈 값이면 `docker rm` 전에 실패한다. CI-CD 조건, 러너, `Deploy-Prod`는 그대로다. 비밀값 원문은 문서와 로그에 없다.
+- Gateway와 맞출 항목은 `docs/email-login-access.md`에 적었다. Secret 등록, 배포, Gateway 저장소 수정, 머지는 하지 않았다.
+- `CurrentMemberGatewayTokenTest` 10건, `UserServiceAccessTest` 5건 통과. 실패 0, 건너뜀 0. 공유 Dev 배포와 Gateway 경유 호출은 하지 않았다.
+
 ## 2026-12-06
 
 - 이슈 #25, 브랜치 `feature/25-passwordReset`. `origin/develop` `b6af8f3`에서 시작했다. `feature/20-enableDevDeploy` `c54e9d0`은 작업 트리가 깨끗해서 그대로 뒀다.
@@ -464,3 +471,10 @@
 - 스키마 변경은 없다. `gradle.yml`, 공유 DB, 배포는 수정하지 않았다.
 - `./gradlew test` 93건 통과, 실패 0, 건너뜀 0. 잘못된 증표는 이전 비밀번호가 유지되고, 성공 뒤에는 이전 비밀번호 로그인 실패·새 비밀번호 성공을 단위 테스트로 확인했다.
 - 로컬 MySQL은 `127.0.0.1:3306`과 `13306`이 닫혀 있고 Docker 데몬과 `.env`가 없어 `PasswordResetLocalMysqlTest`는 실행하지 않았다.
+
+## 2026-12-07
+
+- 이슈 #33, `feature/33-devLoginBearer`. 별도 합의값이 없어 로컬 연동 값 `JWT_ISSUER=http://user-service.local`, `JWT_AUDIENCE=respark`, `JWT_ACCESS_TOKEN_TTL=PT1H`를 Dev 설정안으로 `application-dev.yml`에 둔다. 팀 확인이 필요하다. 워크플로에는 이 세 값을 넣지 않는다.
+- SMTP `smtp.gmail.com`, `587`, `true`와 `MAIL_FROM` Secret 전달은 유지한다. `GATEWAY_INTERNAL_TOKEN_SECRET`은 저장소 Secret 목록에 없다. 회원 서비스와 Dev Gateway에 같은 값이 주입된 뒤에만 배포할 수 있고, 배포 전에 등록해야 한다. 키를 만들거나 Gateway 기본 키를 넣지 않는다.
+- `./gradlew test`는 17개 스위트, 99건 통과, 실패 0이다. `DB_PASSWORD`가 없어 local MySQL 테스트는 실행되지 않았다. 격리 MySQL `127.0.0.1:33066`에서 issuer, audience, TTL을 프로세스 환경변수로 주지 않았고 dev 프로필이 그 값을 읽었다. 로그인 상태는 200이고 `Authorization`은 Bearer다. 토큰과 Secret은 출력하지 않았다. SMTP 구현은 `SmtpEmailSender`이고 실제 메일은 보내지 않았다. 확인용 테스트와 DB 컨테이너는 지웠다.
+- Prod 파일과 공유 Dev 배포는 바꾸지 않았다. 머지와 배포는 하지 않는다.
