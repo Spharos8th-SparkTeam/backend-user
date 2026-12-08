@@ -464,6 +464,14 @@
 - Gateway와 맞출 항목은 `docs/email-login-access.md`에 적었다. Secret 등록, 배포, Gateway 저장소 수정, 머지는 하지 않았다.
 - `CurrentMemberGatewayTokenTest` 10건, `UserServiceAccessTest` 5건 통과. 실패 0, 건너뜀 0. 공유 Dev 배포와 Gateway 경유 호출은 하지 않았다.
 
+## 2026-12-06
+
+- 이슈 #25, 브랜치 `feature/25-passwordReset`. `origin/develop` `b6af8f3`에서 시작했다. `feature/20-enableDevDeploy` `c54e9d0`은 작업 트리가 깨끗해서 그대로 뒀다.
+- 비밀번호 재설정은 로그인 없이 `PASSWORD_RESET` 증표로 해시를 바꾸고 증표를 한 번 소비한다. 변경은 로그인, 현재 비밀번호, `PASSWORD_CHANGE` 증표가 모두 있어야 한다. 틀린 증표와 틀린 현재 비밀번호는 저장하지 않는다. `WITHDRAW` 발송·확인도 같은 증표를 준다. 탈퇴 API 소비는 다음 작업이다.
+- 스키마 변경은 없다. `gradle.yml`, 공유 DB, 배포는 수정하지 않았다.
+- `./gradlew test` 93건 통과, 실패 0, 건너뜀 0. 잘못된 증표는 이전 비밀번호가 유지되고, 성공 뒤에는 이전 비밀번호 로그인 실패·새 비밀번호 성공을 단위 테스트로 확인했다.
+- 로컬 MySQL은 `127.0.0.1:3306`과 `13306`이 닫혀 있고 Docker 데몬과 `.env`가 없어 `PasswordResetLocalMysqlTest`는 실행하지 않았다.
+
 ## 2026-12-07
 
 - 이슈 #33, `feature/33-devLoginBearer`. 별도 합의값이 없어 로컬 연동 값 `JWT_ISSUER=http://user-service.local`, `JWT_AUDIENCE=respark`, `JWT_ACCESS_TOKEN_TTL=PT1H`를 Dev 설정안으로 `application-dev.yml`에 둔다. 팀 확인이 필요하다. 워크플로에는 이 세 값을 넣지 않는다.
@@ -511,3 +519,23 @@
 - 공유 Dev 배포 선행조건은 그 SQL, Stripe 비밀키·복귀·갱신 주소, 테스트 회원 매핑이다. 신규 계정 자동 생성과 마이페이지 연동은 후속이다.
 - Sandbox 정상 복귀와 `INCOMPLETE` → `COMPLETE`는 2026-12-07 기록이다. 이번 예시 수정으로 테스트와 Sandbox는 다시 실행하지 않았다.
 
+## 2026-12-07
+
+- 이슈 #25, PR #26, `feature/25-passwordReset`. 원격 head `f0cc064`에서 시작했다. 가입·재설정·변경의 새 비밀번호에 같은 10~20자·3종류 규칙을 적용한다. 맞지 않으면 해시 전에 `400`/`4013`이다. 72바이트 초과는 `400`/`4011`이다. 로그인과 변경의 현재 비밀번호는 이 규칙으로 거절하지 않는다.
+- 스키마, `gradle.yml`, `application-dev.yml`, 공유 DB, 배포는 수정하지 않았다. 푸시와 PR 머지는 하지 않았다.
+- `./gradlew.bat test --offline` 18개 스위트, 105건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다.
+- 격리 MySQL 8.0.46 `127.0.0.1:33077`의 빈 `member_pr26_policy`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건. `PasswordResetLocalMysqlTest` 1건 통과. 규칙에 맞지 않는 새 비밀번호는 `400`/`4013`이고 증표는 남는다. 그 뒤 재설정·변경은 204이고, 이전 비밀번호 로그인은 `401`/`4100`, 새 비밀번호 로그인은 200, 같은 증표 재사용은 `400`/`4006`이다. 확인 후 컨테이너는 지웠다.
+
+## 2026-12-08
+
+- 이슈 #27, PR #28, `feature/27-memberWithdraw`. `origin/develop`의 #26 머지 `ba39e43`을 일반 merge했다. Gateway 내부 토큰 검증과 탈퇴 회원 차단을 둘 다 남겼다. 비밀번호 재설정 변경은 develop과 같아 이 diff에 다시 넣지 않았다.
+- `DELETE /api/v1/users/{userId}`는 본인 Bearer, `currentPassword`, `WITHDRAW` 확인 200의 `verificationToken`이 필요하다. 성공 204는 `WITHDRAWN`과 `withdrawn_at`만 저장하고 증표를 한 번 소비한다.
+- `./gradlew.bat test`는 DB 없이 20개 스위트, 111건 통과, 실패 0, 건너뜀 0이다. `local-mysql` 태그는 이 태스크에서 빠진다.
+- 격리 MySQL 8.0.46 `127.0.0.1:33078`의 빈 `member_pr28`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건. `WithdrawLocalMysqlTest` 1건 통과. `SIGNUP`과 `PASSWORD_RESET` 증표는 `400`/`4004`이고 탈퇴하지 않는다. 틀린 현재 비밀번호는 `401`/`4100`이고 증표는 남는다. 성공 `204` 뒤 `status`는 `WITHDRAWN`이고 `withdrawn_at`이 있으며 증표는 소비된다. 탈퇴 전 토큰의 본인 조회는 `401`/`4102`다. 확인 후 행은 0건이고 컨테이너는 지웠다.
+- 공유 DB, Gateway, Secret, 워크플로, 배포, 머지는 하지 않았다.
+
+## 2026-12-08
+
+- 이슈 #35, `feature/35-stripeConnectOnboarding`. `origin/develop` `8bcc0bf`(#40 포함)를 일반 merge했다. 정산 온보딩만 남기고 Google 소셜 구현은 넣지 않았다. 비밀번호 재설정과 탈퇴 동작은 develop과 같다.
+- `./gradlew.bat test --offline`는 22개 스위트, 123건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 기존 로컬 DB를 바꾸지 않으려고 실행하지 않았다. `git diff --check`는 충돌 표시와 공백 오류가 없다.
+- 푸시, PR 머지, 배포는 하지 않았다.

@@ -131,19 +131,66 @@ public class AuthController {
 
     @PostMapping("/password/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
     @Operation(
             summary = "비밀번호 재설정",
-            description = "비밀번호는 변경하지 않는다. 재설정 증표가 생기기 전에는 로그인 없이 열지 않는다.")
-    public void resetPassword(@Valid @RequestBody AuthPasswordResetRequestDto request) {
+            description = "로그인하지 않는다. Authorization을 넣지 않는다. "
+                    + "PASSWORD_RESET 확인 200의 verificationToken으로 "
+                    + "이메일, 용도, 만료, 미사용, 증표 일치를 확인한 뒤 비밀번호 해시를 바꾸고 증표를 한 번 소비한다. "
+                    + "새 비밀번호 JSON 필드 이름은 password다. "
+                    + "SIGNUP 등 다른 용도 증표와 이메일 불일치는 400/4004이고 저장하지 않는다. "
+                    + "없는 계정, 정지, 탈퇴는 같은 401/4100이다. "
+                    + "새 비밀번호는 가입과 같이 10~20자이며 숫자, 영문 대문자, 영문 소문자, "
+                    + "특수문자(! ~ - * ^) 중 3종류 이상이어야 한다. "
+                    + "규칙에 맞지 않거나 UTF-8 72바이트를 넘으면 해시하기 전에 거절하고 증표는 남는다.")
+    public void resetPassword(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = AuthPasswordResetRequestDto.class),
+                            examples = @ExampleObject(
+                                    name = "비밀번호 재설정",
+                                    summary = "로그인 없이 재설정",
+                                    description = "Bearer를 넣지 않는다. "
+                                            + "verificationToken은 PASSWORD_RESET 확인 200의 값이다. "
+                                            + "새 비밀번호 필드 이름은 password다.",
+                                    value = "{\"email\":\"user@example.com\","
+                                            + "\"verificationToken\":\"example-verification-token\","
+                                            + "\"password\":\"NewPassword123!\"}")))
+            @Valid @RequestBody AuthPasswordResetRequestDto request) {
         authService.resetPassword(request);
     }
 
     @PatchMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
-    @Operation(summary = "비밀번호 변경", description = "비밀번호는 변경하지 않는다. 로그인이 필요하다.")
-    public void updatePassword(@Valid @RequestBody AuthPasswordUpdateRequestDto request) {
+    @Operation(
+            summary = "비밀번호 변경",
+            description = "Bearer 액세스 토큰, 현재 비밀번호, PASSWORD_CHANGE 확인 200의 verificationToken이 모두 필요하다. "
+                    + "증표 이메일은 로그인 회원 이메일과 같아야 한다. 성공하면 해시를 바꾸고 증표를 한 번 소비한다. "
+                    + "새 비밀번호 JSON 필드 이름은 password다. currentPassword는 현재 비밀번호다. "
+                    + "SIGNUP 등 다른 용도 증표와 이메일 불일치는 400/4004이고 저장하지 않는다. "
+                    + "현재 비밀번호가 틀리면 401/4100이고 증표와 해시를 유지한다. "
+                    + "새 비밀번호 규칙 불일치도 증표를 소비하지 않는다. "
+                    + "정지 401/4101, 탈퇴 401/4102는 로그인과 같다. "
+                    + "새 비밀번호는 가입·재설정과 같은 10~20자 규칙을 적용한다. "
+                    + "현재 비밀번호는 저장 해시만 확인한다.")
+    public void updatePassword(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = AuthPasswordUpdateRequestDto.class),
+                            examples = @ExampleObject(
+                                    name = "비밀번호 변경",
+                                    summary = "로그인 후 변경",
+                                    description = "Swagger Authorize에 로그인 200 토큰을 넣는다. "
+                                            + "verificationToken은 PASSWORD_CHANGE 확인 200의 값이다. "
+                                            + "currentPassword는 현재 비밀번호, password는 새 비밀번호다.",
+                                    value = "{\"currentPassword\":\"OldPassword123!\","
+                                            + "\"verificationToken\":\"example-verification-token\","
+                                            + "\"password\":\"NewPassword123!\"}")))
+            @Valid @RequestBody AuthPasswordUpdateRequestDto request) {
         authService.updatePassword(request);
     }
 }

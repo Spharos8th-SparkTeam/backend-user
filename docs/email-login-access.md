@@ -18,6 +18,34 @@
 
 Swagger Authorize에는 `Bearer`를 붙이지 않는다. Swagger가 헤더에 `Bearer`를 한 번 붙인다. 프론트와 curl의 `Authorization`에는 `Bearer`를 한 번만 붙인다.
 
+## Swagger에서 비밀번호 재설정·변경
+
+이메일 인증 `POST /api/v1/email/verifications`에서 용도별 예시를 고른다. 발송 예시에는 `email`과 `purpose`만 있다. `verificationCode`는 확인 요청에만 넣고, `123456`은 자리표시자다. 발송 `201`에는 `verificationToken`이 없다. 확인 `200`의 `verificationToken`만 다음 요청에 넣는다.
+
+재설정은 로그인하지 않는다. Authorize를 비운다.
+
+1. 예시 `PASSWORD_RESET 발송`을 보낸다. 기대는 `201`이고 `verificationToken`은 없다.
+2. 예시 `PASSWORD_RESET 확인`에서 `verificationCode`만 이메일함의 6자리로 바꾼다. 기대는 `200`이고 `verificationToken`이 있다.
+3. `POST /api/v1/auth/password/reset` 예시 `비밀번호 재설정`을 고른다. 필드는 `email`, `verificationToken`, `password`다. `password`가 새 비밀번호다. `verificationToken`만 2번의 값으로 바꾼다. 기대는 `204`다.
+
+`SIGNUP` 증표나 `PASSWORD_CHANGE` 증표, 다른 이메일은 `400`/`4004`다. 없는 계정, 정지, 탈퇴는 같은 `401`/`4100`이다. 새 비밀번호 규칙 불일치는 `400`/`4013`이고 증표는 남아서 같은 값으로 다시 보낼 수 있다.
+
+변경은 로그인 `200`의 토큰이 필요하다. Swagger Authorize에는 Bearer를 뺀 토큰만 넣는다.
+
+1. 예시 `PASSWORD_CHANGE 발송`은 `201`이고 증표가 없다.
+2. 예시 `PASSWORD_CHANGE 확인`은 `verificationCode`를 넣고 `200`의 `verificationToken`을 받는다.
+3. `PATCH /api/v1/auth/password` 예시 `비밀번호 변경`을 고른다. 필드는 `currentPassword`, `verificationToken`, `password`다. `currentPassword`는 현재 비밀번호, `password`는 새 비밀번호, `verificationToken`은 2번의 값이다. 기대는 `204`다.
+
+다른 용도 증표와 이메일 불일치는 `400`/`4004`다. 틀린 현재 비밀번호는 `401`/`4100`이고 해시와 증표는 남는다. 정지 `401`/`4101`, 탈퇴 `401`/`4102`는 로그인과 같다. `PASSWORD_RESET` 증표는 변경에 쓰지 않는다.
+
+## 재설정 뒤 기존 토큰
+
+비밀번호를 바꾼 뒤 이미 발급한 액세스 토큰을 바로 버리는 범위는 정하지 않았다. 이 변경은 토큰을 폐기하지 않는다. `passwordChangedAt`은 자격 증명에 저장만 한다.
+
+회원 API 검증은 HS256 서명, `iss`, `aud`, `exp`, `sub`다. 발급 시각과 `passwordChangedAt`은 비교하지 않는다. 회원 서비스만 막으려면 보호 API에서 토큰 `iat`가 `passwordChangedAt` 이후인지 보면 된다. 그 검사는 회원 서비스로 들어오는 요청만 거절한다.
+
+Gateway는 서명, `exp`, UUID인 `sub`, 설정된 `iss`와 `aud`를 본다. 회원 토큰에는 `jti`가 없어서 폐기 목록을 타지 않는다. 전체 서비스를 막으려면 Gateway가 같은 시각 비교를 하거나, 토큰에 `jti`를 넣어 비밀번호 변경 때 폐기 목록에 올려야 한다. 다른 서비스가 액세스 토큰을 직접 검증하면 그 검증에도 같은 조건이 필요하다. Gateway 저장소는 이번 회원 변경에 넣지 않는다.
+
 ## 프론트
 
 `POST /api/v1/auth/login`
@@ -58,7 +86,7 @@ Authorization: Bearer <accessToken>
 
 `userId`는 로그인 본문의 `userId`다. 토큰의 `sub`와 경로가 같으면 `200` 프로필이다.
 
-틀린 비밀번호, 없는 회원, 자격 증명이 없으면 `401`/`4100`이다. 정지 `401`/`4101`, 탈퇴 `401`/`4102`다. 이 응답에는 `Authorization`이 없다.
+틀린 비밀번호, 없는 회원, 자격 증명이 없으면 `401`/`4100`이다. 정지 `401`/`4101`, 탈퇴 `401`/`4102`다. 이 응답에는 `Authorization`이 없다. 탈퇴 뒤에 남아 있는 액세스 토큰으로 보호 API를 호출해도 `401`/`4102`다. 토큰 서명을 저장소에서 지우지는 않는다.
 
 토큰이 없거나 만료되었거나 서명이 틀리면 본인 조회는 `401`이다. 코드는 없음 `4103`, 만료 `4104`, 그 외 검증 실패 `4105`다. 다른 회원이면 `403`/`4300`이다. 관리자 조회는 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 회원 수정·탈퇴, 배송지, 정산 계좌도 같은 `Authorization` 값이 필요하고, 경로의 회원 UUID가 토큰과 같아야 한다. 그 기능은 아직 저장하거나 삭제하지 않는다. 새로고침 후 세션 복원, 토큰 갱신, 로그아웃은 연결하지 않았다. 복원할 때는 클라이언트가 가진 같은 `Authorization` 값으로 본인 조회를 호출하면 된다.
 
@@ -76,8 +104,10 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 ## Gateway
 
 - 서비스 이름: `user-service`
-- 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`
-- `/api/v1/auth/**` 전체는 공개가 아니다. 소셜 가입·로그인, 비밀번호 변경·재설정은 토큰 없이 열지 않는다. 비밀번호 재설정의 공개 범위는 재설정 증표와 함께 구현할 때 정한다.
+- 회원 서비스 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/password/reset`. 비밀번호 API 중 비로그인 공개는 재설정 POST뿐이다.
+- `PATCH /api/v1/auth/password`는 회원 서비스의 보호 경로다. Bearer, 현재 비밀번호, `PASSWORD_CHANGE` 증표가 모두 필요하다.
+- Gateway 공개 POST에는 아직 `POST /api/v1/auth/password/reset`이 없다. 그 반영은 이 회원 변경과 따로 한다. Gateway에서도 `PATCH /api/v1/auth/password`는 보호 경로로 둔다.
+- `/api/v1/auth/**` 전체는 공개가 아니다. 소셜 가입·로그인은 토큰 없이 열지 않는다. 비밀번호 재설정은 로그인 없이 `PASSWORD_RESET` 확인 200의 증표로 연다. 증표는 이메일·용도가 같아야 하고 성공 시 한 번만 쓴다. 없는 계정·정지·탈퇴는 같은 `401`/`4100`이다.
 - 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}/address/{addressId}`, `GET|HEAD|POST /api/v1/users/{userId}/account`, `GET|HEAD /api/v1/users/{userId}/payout-account/status`, `POST /api/v1/users/{userId}/payout-account/onboarding-link`
 - 정산 계좌 온보딩 두 경로는 로그인한 본인만 호출한다. 회원 원장이 없으면 `404`/`4200`이다. 상태 조회는 매핑이 없으면 `200`이고 `registrationStatus`는 `UNREGISTERED`다. 링크 발급은 매핑이 없으면 `404`/`4201`이다. Stripe 호출 실패나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 완료로 두지 않는다. `4200`은 배송지와 같은 번호다. `4201`과 `5020`은 기존 코드와 겹치지 않고, 404 대역과 502 대역은 합의 전이다.
 - `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.

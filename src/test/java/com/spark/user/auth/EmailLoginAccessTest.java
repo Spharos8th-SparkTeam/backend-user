@@ -77,6 +77,8 @@ class EmailLoginAccessTest {
         String passwordHash = new BCryptOneWayHasher().hash(PASSWORD);
         lenient().when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(member));
         lenient().when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
+        lenient().when(memberRepository.findByMemberUuidForUpdate(member.getMemberUuid()))
+                .thenReturn(Optional.of(member));
         lenient().when(credentialRepository.findById(member.getMemberUuid()))
                 .thenReturn(Optional.of(MemberCredential.create(member.getMemberUuid(), passwordHash)));
         ShippingAddress address = ShippingAddress.create(
@@ -264,8 +266,8 @@ class EmailLoginAccessTest {
                         .content("""
                                 {"email":"%s","password":"NewPassword1!"}
                                 """.formatted(EMAIL)))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(4103));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
         mockMvc.perform(patch("/api/v1/auth/password")
                         .contentType("application/json")
                         .content("""
@@ -325,7 +327,8 @@ class EmailLoginAccessTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nickname").value("changed"));
         mockMvc.perform(delete("/api/v1/users/" + userId).header("Authorization", authorization))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
         mockMvc.perform(get("/api/v1/users/" + userId).header("Authorization", authorization))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
@@ -357,7 +360,8 @@ class EmailLoginAccessTest {
                         .content("""
                                 {"email":"%s","password":"NewPassword1!"}
                                 """.formatted(EMAIL)))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType("application/json")
                         .content(loginJson(EMAIL, PASSWORD)))

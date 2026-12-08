@@ -162,7 +162,8 @@ class RequestDtoBindingTest {
                         .content("""
                                 {
                                   "currentPassword": "OldPassword1!",
-                                  "password": "NewPassword1!"
+                                  "password": "NewPassword1!",
+                                  "verificationToken": "example-verification-token"
                                 }
                                 """))
                 .andExpect(status().isNoContent());
@@ -172,12 +173,15 @@ class RequestDtoBindingTest {
         AuthPasswordUpdateRequestDto request = captor.getValue();
         assertThat(request.getCurrentPassword()).isEqualTo("OldPassword1!");
         assertThat(request.getPassword()).isEqualTo("NewPassword1!");
+        assertThat(request.getVerificationToken()).isEqualTo("example-verification-token");
 
         String serialized = jsonMapper.writeValueAsString(request);
         assertThat(serialized).doesNotContain("currentPassword");
         assertThat(serialized).doesNotContain("password");
+        assertThat(serialized).doesNotContain("verificationToken");
         assertThat(serialized).doesNotContain("OldPassword1!");
         assertThat(serialized).doesNotContain("NewPassword1!");
+        assertThat(serialized).doesNotContain("example-verification-token");
 
         mockMvc.perform(patch("/api/v1/auth/password")
                         .header("Authorization", authorization)
