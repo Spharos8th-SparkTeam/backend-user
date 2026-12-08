@@ -264,8 +264,8 @@ class EmailLoginAccessTest {
                         .content("""
                                 {"email":"%s","password":"NewPassword1!"}
                                 """.formatted(EMAIL)))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(4103));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
         mockMvc.perform(patch("/api/v1/auth/password")
                         .contentType("application/json")
                         .content("""
@@ -357,7 +357,8 @@ class EmailLoginAccessTest {
                         .content("""
                                 {"email":"%s","password":"NewPassword1!"}
                                 """.formatted(EMAIL)))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4004));
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType("application/json")
                         .content(loginJson(EMAIL, PASSWORD)))

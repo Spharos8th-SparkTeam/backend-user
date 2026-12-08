@@ -26,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -252,24 +253,65 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void deferredPurposesAreRejectedBeforeSendOrConfirm() {
+    void passwordAndWithdrawPurposesIssueOneTimeToken() {
         for (String purpose : List.of("PASSWORD_RESET", "PASSWORD_CHANGE", "WITHDRAW")) {
-            assertThatThrownBy(() -> service.createEmailVerification(new EmailVerificationRequestDto(
+            EmailChallenge challenge = EmailChallenge.issue(
                     "user@example.com",
                     purpose,
-                    null)))
-                    .extracting("errorCode")
-                    .isEqualTo(ErrorCode.EMAIL_PURPOSE_NOT_SUPPORTED);
-            assertThatThrownBy(() -> service.createEmailVerification(new EmailVerificationRequestDto(
+                    hasher.hash("123456"),
+                    NOW.plusMinutes(5));
+            when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc(any(), any()))
+                    .thenReturn(Optional.empty());
+            when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc("user@example.com", purpose))
+                    .thenReturn(Optional.of(challenge));
+
+            var sent = service.createEmailVerification(new EmailVerificationRequestDto(
                     "user@example.com",
                     purpose,
-                    "123456")))
+                    null));
+            assertThat(sent.getVerificationToken()).isNull();
+            verify(emailSender).sendVerificationCode(eq("user@example.com"), eq(purpose), any(), any());
+
+            var confirmed = service.createEmailVerification(new EmailVerificationRequestDto(
+                    "user@example.com",
+                    purpose,
+                    "123456"));
+            assertThat(confirmed.getVerificationToken()).isNotBlank();
+            assertThat(service.requireConsumableProof(
+                    "user@example.com",
+                    purpose,
+                    confirmed.getVerificationToken())).isSameAs(challenge);
+            assertThatThrownBy(() -> service.requireConsumableProof(
+                    "other@example.com",
+                    purpose,
+                    confirmed.getVerificationToken()))
                     .extracting("errorCode")
-                    .isEqualTo(ErrorCode.EMAIL_PURPOSE_NOT_SUPPORTED);
+                    .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
+            assertThatThrownBy(() -> service.requireConsumableProof(
+                    "user@example.com",
+                    "SIGNUP",
+                    confirmed.getVerificationToken()))
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
         }
-        verify(emailSender, never()).sendVerificationCode(any(), any(), any(), any());
+    }
+
+    @Test
+    void unsupportedPurposeIsRejectedBeforeSendOrConfirm() {
+        assertThatThrownBy(() -> service.createEmailVerification(new EmailVerificationRequestDto(
+                "user@example.com",
+                "OTHER",
+                null)))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EMAIL_PURPOSE_NOT_SUPPORTED);
+        assertThatThrownBy(() -> service.createEmailVerification(new EmailVerificationRequestDto(
+                "user@example.com",
+                "OTHER",
+                "123456")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EMAIL_PURPOSE_NOT_SUPPORTED);
+        verify(emailSender, never()).sendVerificationCode(any(), eq("OTHER"), any(), any());
         verify(repository, never()).saveAndFlush(any());
-        verify(repository, never()).findFirstByEmailAndPurposeOrderByChallengeIdDesc(any(), any());
     }
 
     @Test
