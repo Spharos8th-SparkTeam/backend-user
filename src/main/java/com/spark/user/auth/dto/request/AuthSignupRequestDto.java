@@ -40,7 +40,7 @@ public class AuthSignupRequestDto {
             description = "신규 이메일 가입 비밀번호. 10~20자이며 숫자, 영문 대문자, 영문 소문자, "
                     + "특수문자(! ~ - * ^) 중 3종류 이상이어야 한다. "
                     + "UTF-8 기준 72바이트를 넘으면 거절한다. 응답에 포함하지 않는다. "
-                    + "로그인, 비밀번호 변경, 재설정에는 이 규칙을 적용하지 않는다.",
+                    + "재설정·변경의 새 비밀번호도 같은 규칙이다. 로그인과 현재 비밀번호에는 적용하지 않는다.",
             accessMode = Schema.AccessMode.WRITE_ONLY,
             example = "Password123!")
     private String password;

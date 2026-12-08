@@ -18,6 +18,34 @@
 
 Swagger Authorize에는 `Bearer`를 붙이지 않는다. Swagger가 헤더에 `Bearer`를 한 번 붙인다. 프론트와 curl의 `Authorization`에는 `Bearer`를 한 번만 붙인다.
 
+## Swagger에서 비밀번호 재설정·변경
+
+이메일 인증 `POST /api/v1/email/verifications`에서 용도별 예시를 고른다. 발송 예시에는 `email`과 `purpose`만 있다. `verificationCode`는 확인 요청에만 넣고, `123456`은 자리표시자다. 발송 `201`에는 `verificationToken`이 없다. 확인 `200`의 `verificationToken`만 다음 요청에 넣는다.
+
+재설정은 로그인하지 않는다. Authorize를 비운다.
+
+1. 예시 `PASSWORD_RESET 발송`을 보낸다. 기대는 `201`이고 `verificationToken`은 없다.
+2. 예시 `PASSWORD_RESET 확인`에서 `verificationCode`만 이메일함의 6자리로 바꾼다. 기대는 `200`이고 `verificationToken`이 있다.
+3. `POST /api/v1/auth/password/reset` 예시 `비밀번호 재설정`을 고른다. 필드는 `email`, `verificationToken`, `password`다. `password`가 새 비밀번호다. `verificationToken`만 2번의 값으로 바꾼다. 기대는 `204`다.
+
+`SIGNUP` 증표나 `PASSWORD_CHANGE` 증표, 다른 이메일은 `400`/`4004`다. 없는 계정, 정지, 탈퇴는 같은 `401`/`4100`이다. 새 비밀번호 규칙 불일치는 `400`/`4013`이고 증표는 남아서 같은 값으로 다시 보낼 수 있다.
+
+변경은 로그인 `200`의 토큰이 필요하다. Swagger Authorize에는 Bearer를 뺀 토큰만 넣는다.
+
+1. 예시 `PASSWORD_CHANGE 발송`은 `201`이고 증표가 없다.
+2. 예시 `PASSWORD_CHANGE 확인`은 `verificationCode`를 넣고 `200`의 `verificationToken`을 받는다.
+3. `PATCH /api/v1/auth/password` 예시 `비밀번호 변경`을 고른다. 필드는 `currentPassword`, `verificationToken`, `password`다. `currentPassword`는 현재 비밀번호, `password`는 새 비밀번호, `verificationToken`은 2번의 값이다. 기대는 `204`다.
+
+다른 용도 증표와 이메일 불일치는 `400`/`4004`다. 틀린 현재 비밀번호는 `401`/`4100`이고 해시와 증표는 남는다. 정지 `401`/`4101`, 탈퇴 `401`/`4102`는 로그인과 같다. `PASSWORD_RESET` 증표는 변경에 쓰지 않는다.
+
+## 재설정 뒤 기존 토큰
+
+비밀번호를 바꾼 뒤 이미 발급한 액세스 토큰을 바로 버리는 범위는 정하지 않았다. 이 변경은 토큰을 폐기하지 않는다. `passwordChangedAt`은 자격 증명에 저장만 한다.
+
+회원 API 검증은 HS256 서명, `iss`, `aud`, `exp`, `sub`다. 발급 시각과 `passwordChangedAt`은 비교하지 않는다. 회원 서비스만 막으려면 보호 API에서 토큰 `iat`가 `passwordChangedAt` 이후인지 보면 된다. 그 검사는 회원 서비스로 들어오는 요청만 거절한다.
+
+Gateway는 서명, `exp`, UUID인 `sub`, 설정된 `iss`와 `aud`를 본다. 회원 토큰에는 `jti`가 없어서 폐기 목록을 타지 않는다. 전체 서비스를 막으려면 Gateway가 같은 시각 비교를 하거나, 토큰에 `jti`를 넣어 비밀번호 변경 때 폐기 목록에 올려야 한다. 다른 서비스가 액세스 토큰을 직접 검증하면 그 검증에도 같은 조건이 필요하다. Gateway 저장소는 이번 회원 변경에 넣지 않는다.
+
 ## 프론트
 
 `POST /api/v1/auth/login`
@@ -76,8 +104,10 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 ## Gateway
 
 - 서비스 이름: `user-service`
-- 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/password/reset`
-- `/api/v1/auth/**` 전체는 공개가 아니다. 소셜 가입·로그인과 비밀번호 변경은 토큰 없이 열지 않는다. 비밀번호 재설정은 로그인 없이 `PASSWORD_RESET` 확인 200의 증표로 연다. 증표는 이메일·용도가 같아야 하고 성공 시 한 번만 쓴다. 비밀번호 변경은 로그인, 현재 비밀번호, `PASSWORD_CHANGE` 증표가 모두 필요하다.
+- 회원 서비스 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/password/reset`. 비밀번호 API 중 비로그인 공개는 재설정 POST뿐이다.
+- `PATCH /api/v1/auth/password`는 회원 서비스의 보호 경로다. Bearer, 현재 비밀번호, `PASSWORD_CHANGE` 증표가 모두 필요하다.
+- Gateway 공개 POST에는 아직 `POST /api/v1/auth/password/reset`이 없다. 그 반영은 이 회원 변경과 따로 한다. Gateway에서도 `PATCH /api/v1/auth/password`는 보호 경로로 둔다.
+- `/api/v1/auth/**` 전체는 공개가 아니다. 소셜 가입·로그인은 토큰 없이 열지 않는다. 비밀번호 재설정은 로그인 없이 `PASSWORD_RESET` 확인 200의 증표로 연다. 증표는 이메일·용도가 같아야 하고 성공 시 한 번만 쓴다. 없는 계정·정지·탈퇴는 같은 `401`/`4100`이다.
 - 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}/address/{addressId}`, `GET|HEAD|POST /api/v1/users/{userId}/account`
 - `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.
 - `POST /api/v1/auth/logout`, 토큰 갱신, 가입 후 자동 로그인은 이 접근 제어에 포함하지 않았다.
@@ -87,6 +117,10 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 - `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64다. 기본 비밀값은 없다.
 - 예시 검증: 그 비밀값으로 HS256 서명을 확인하고, `iss`는 `JWT_ISSUER`, `aud`는 `JWT_AUDIENCE`, `exp`는 현재 시각 이후, `sub`는 회원 UUID다.
 - Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값과 issuer, audience가 필요하다. 이 저장소는 Gateway 설정과 배포 Secret을 바꾸지 않는다.
+- 회원 서비스로 넘기는 내부 토큰 헤더는 `X-Internal-Token`이다. 서명은 HS256이고 `sub`는 로그인 액세스 토큰과 같은 회원 UUID다. 비밀값은 `GATEWAY_INTERNAL_TOKEN_SECRET`이며 32바이트 이상 키의 표준 Base64다. 회원 서비스는 서명과 `sub`만 비교한다. issuer, audience는 내부 토큰에서 보지 않는다.
+- 헤더가 없으면 기존 인증으로 확보한 회원 UUID만 사용한다. 직접 호출은 이 경로다. 헤더가 있으면 그 `sub`가 기존 회원 UUID와 같아야 한다. 불일치, 서명 실패, 만료, UUID가 아닌 `sub`는 `401`/`4105`다.
+- 공유 Dev의 `Deploy-Dev`는 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET`을 회원 서비스 컨테이너의 같은 이름 환경변수로 넣는다. 값이 비어 있으면 기존 컨테이너를 지우기 전에 잡이 실패한다. Gateway가 내부 토큰에 서명하는 키와 이 Secret은 같은 값이어야 한다. 값은 저장소, 문서, 로그에 적지 않는다.
+- `Deploy-Prod`는 이 환경변수를 넘기지 않는다. Prod에서 `X-Internal-Token`을 보내려면 같은 이름 Secret 전달을 따로 맞춘 뒤 켠다.
 - 전환 후 기존 RS256 토큰은 거절된다. 사용자는 다시 로그인한다.
 
 ## 가입 뒤 로그인

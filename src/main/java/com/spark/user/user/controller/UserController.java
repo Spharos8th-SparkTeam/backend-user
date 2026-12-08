@@ -1,11 +1,17 @@
 package com.spark.user.user.controller;
 
 import com.spark.user.common.config.SwaggerConfig;
+import com.spark.user.common.error.ErrorResponseDto;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
 import com.spark.user.user.dto.request.UserWithdrawRequestDto;
 import com.spark.user.user.dto.response.UserResponseDto;
 import com.spark.user.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -56,13 +62,65 @@ public class UserController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(
             summary = "회원 탈퇴",
-            description = "로그인한 본인만 탈퇴한다. WITHDRAW 확인 200의 verificationToken과 현재 비밀번호를 둘 다 확인한 뒤 "
-                    + "status를 WITHDRAWN으로 저장하고 withdrawnAt을 채운다. 성공한 증표는 한 번만 쓴다. "
-                    + "틀린 현재 비밀번호는 증표를 소비하지 않는다. "
-                    + "탈퇴 뒤 재로그인과 기존 토큰의 보호 API는 401이다. "
+            description = "Swagger에서 이 순서대로 실행한다. "
+                    + "1) POST /api/v1/auth/login 200의 Authorization에서 Bearer 뒤를 복사해 Authorize에 넣는다. "
+                    + "2) POST /api/v1/email/verifications에서 예시 WITHDRAW 발송을 고른다. "
+                    + "email과 purpose WITHDRAW만 보내고 verificationCode는 넣지 않는다. 성공은 201이고 증표는 없다. "
+                    + "3) 같은 URL에서 예시 WITHDRAW 확인을 고른다. verificationCode만 이메일함의 6자리로 바꾼다. "
+                    + "성공 200의 verificationToken만 복사한다. "
+                    + "4) 이 DELETE를 연다. 경로 userId는 로그인 200의 userId다. "
+                    + "currentPassword는 현재 비밀번호, verificationToken은 3번의 값이다. 성공은 204다. "
+                    + "본인 Bearer, currentPassword, WITHDRAW 확인 200의 verificationToken이 모두 필요하다. "
+                    + "성공하면 status를 WITHDRAWN으로 저장하고 withdrawnAt을 채운 뒤 증표를 한 번 소비한다. "
+                    + "다른 용도 증표는 400/4004이고 저장하지 않는다. "
+                    + "틀린 현재 비밀번호는 401/4100이고 증표는 남는다. "
+                    + "탈퇴 전 토큰으로 본인 조회를 하면 401/4102다. "
                     + "거래·결제·채팅 데이터 삭제와 보관 범위는 합의 전이라 회원 행과 다른 서비스 데이터는 지우지 않는다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "탈퇴 상태를 저장하고 WITHDRAW 증표를 소비했다. 본문은 없다."),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "WITHDRAW 확인 200 증표가 아니거나 비어 있다. 회원 상태는 바꾸지 않는다.",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDto.class),
+                            examples = @ExampleObject(
+                                    name = "다른 용도 증표",
+                                    value = "{\"timestamp\":\"2026-12-08 10:00:00.000\",\"status\":400,"
+                                            + "\"code\":4004,\"message\":\"이메일 인증을 완료해야 합니다.\"}"))),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "현재 비밀번호가 틀리거나, 탈퇴 전 토큰으로 다시 호출했다.",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDto.class),
+                            examples = {
+                                    @ExampleObject(
+                                            name = "틀린 현재 비밀번호",
+                                            value = "{\"timestamp\":\"2026-12-08 10:00:00.000\",\"status\":401,"
+                                                    + "\"code\":4100,\"message\":\"이메일 또는 비밀번호가 올바르지 않습니다.\"}"),
+                                    @ExampleObject(
+                                            name = "탈퇴 전 토큰",
+                                            value = "{\"timestamp\":\"2026-12-08 10:00:00.000\",\"status\":401,"
+                                                    + "\"code\":4102,\"message\":\"탈퇴한 회원은 로그인할 수 없습니다.\"}")
+                            }))
+    })
     public void deleteUser(
             @PathVariable UUID userId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = UserWithdrawRequestDto.class),
+                            examples = @ExampleObject(
+                                    name = "회원 탈퇴",
+                                    summary = "WITHDRAW 확인 뒤 탈퇴",
+                                    description = "Authorize에 로그인 200 토큰을 넣는다. "
+                                            + "currentPassword는 현재 비밀번호다. "
+                                            + "verificationToken은 WITHDRAW 확인 200의 값이다. "
+                                            + "성공은 204다.",
+                                    value = "{\"currentPassword\":\"OldPassword123!\","
+                                            + "\"verificationToken\":\"example-verification-token\"}")))
             @Valid @RequestBody(required = false) UserWithdrawRequestDto request) {
         userService.deleteUser(userId, request);
     }

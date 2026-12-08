@@ -457,6 +457,13 @@
 - 프로세스 환경변수 `JWT_ISSUER=http://process-env.test`, `JWT_AUDIENCE=process-env-audience`로 이 클래스 6건을 다시 실행했다. 통과 6, 실패 0, 건너뜀 0. `.env`와 사용자·시스템 환경변수는 바꾸지 않았고 실행 뒤 프로세스 값은 지웠다.
 - 배포 전 확인은 로컬 결과와 구분한다. 팀 `backend-user`에 Secret 이름 `JWT_SECRET_BASE64_PROD`는 있다. 값은 읽지 않았다. 프론트 로그인 후 Gateway 경유 본인 조회 200은 실행하지 않았다.
 
+## 2026-12-04
+
+- 이슈 #20, PR #21, `feature/20-enableDevDeploy`. `requireMemberUuid`는 기존 인증 UUID가 있어도 `X-Internal-Token`이 있으면 `sub`와 비교한다. 헤더가 없으면 그 UUID를 그대로 반환한다. 불일치와 검증 실패는 `401`/`4105`다.
+- 공유 Dev `Deploy-Dev`만 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET`을 회원 서비스 컨테이너의 같은 환경변수로 넣는다. 빈 값이면 `docker rm` 전에 실패한다. CI-CD 조건, 러너, `Deploy-Prod`는 그대로다. 비밀값 원문은 문서와 로그에 없다.
+- Gateway와 맞출 항목은 `docs/email-login-access.md`에 적었다. Secret 등록, 배포, Gateway 저장소 수정, 머지는 하지 않았다.
+- `CurrentMemberGatewayTokenTest` 10건, `UserServiceAccessTest` 5건 통과. 실패 0, 건너뜀 0. 공유 Dev 배포와 Gateway 경유 호출은 하지 않았다.
+
 ## 2026-12-06
 
 - 이슈 #25, 브랜치 `feature/25-passwordReset`. `origin/develop` `b6af8f3`에서 시작했다. `feature/20-enableDevDeploy` `c54e9d0`은 작업 트리가 깨끗해서 그대로 뒀다.
@@ -465,9 +472,24 @@
 - `./gradlew test` 93건 통과, 실패 0, 건너뜀 0. 잘못된 증표는 이전 비밀번호가 유지되고, 성공 뒤에는 이전 비밀번호 로그인 실패·새 비밀번호 성공을 단위 테스트로 확인했다.
 - 로컬 MySQL은 `127.0.0.1:3306`과 `13306`이 닫혀 있고 Docker 데몬과 `.env`가 없어 `PasswordResetLocalMysqlTest`는 실행하지 않았다.
 
-## 2026-12-06
+## 2026-12-07
 
-- 이슈 #27, 브랜치 `feature/27-memberWithdraw`. `feature/25-passwordReset`에서 시작했다. develop에는 증표 소비 코드가 없다.
-- 탈퇴는 본인 경로, `WITHDRAW` 증표, 현재 비밀번호를 확인한 뒤 `status=WITHDRAWN`과 `withdrawnAt`만 저장한다. 회원 행, 배송지, 자격 증명은 지우지 않는다. 거래·결제·채팅 삭제와 보관 범위는 합의 전이다.
-- 탈퇴 뒤 재로그인은 `401`/`4102`다. 기존 액세스 토큰으로 본인 조회도 `401`/`4102`다. 토큰 폐기 저장소는 만들지 않았다.
-- `./gradlew test` 97건 통과, 실패 0, 건너뜀 0. SQL 적용은 없다. `gradle.yml`과 공유 DB는 수정하지 않았다. 로컬 MySQL은 여전히 닫혀 있다.
+- 이슈 #33, `feature/33-devLoginBearer`. 별도 합의값이 없어 로컬 연동 값 `JWT_ISSUER=http://user-service.local`, `JWT_AUDIENCE=respark`, `JWT_ACCESS_TOKEN_TTL=PT1H`를 Dev 설정안으로 `application-dev.yml`에 둔다. 팀 확인이 필요하다. 워크플로에는 이 세 값을 넣지 않는다.
+- SMTP `smtp.gmail.com`, `587`, `true`와 `MAIL_FROM` Secret 전달은 유지한다. `GATEWAY_INTERNAL_TOKEN_SECRET`은 저장소 Secret 목록에 없다. 회원 서비스와 Dev Gateway에 같은 값이 주입된 뒤에만 배포할 수 있고, 배포 전에 등록해야 한다. 키를 만들거나 Gateway 기본 키를 넣지 않는다.
+- `./gradlew test`는 17개 스위트, 99건 통과, 실패 0이다. `DB_PASSWORD`가 없어 local MySQL 테스트는 실행되지 않았다. 격리 MySQL `127.0.0.1:33066`에서 issuer, audience, TTL을 프로세스 환경변수로 주지 않았고 dev 프로필이 그 값을 읽었다. 로그인 상태는 200이고 `Authorization`은 Bearer다. 토큰과 Secret은 출력하지 않았다. SMTP 구현은 `SmtpEmailSender`이고 실제 메일은 보내지 않았다. 확인용 테스트와 DB 컨테이너는 지웠다.
+- Prod 파일과 공유 Dev 배포는 바꾸지 않았다. 머지와 배포는 하지 않는다.
+
+## 2026-12-07
+
+- 이슈 #25, PR #26, `feature/25-passwordReset`. 원격 head `f0cc064`에서 시작했다. 가입·재설정·변경의 새 비밀번호에 같은 10~20자·3종류 규칙을 적용한다. 맞지 않으면 해시 전에 `400`/`4013`이다. 72바이트 초과는 `400`/`4011`이다. 로그인과 변경의 현재 비밀번호는 이 규칙으로 거절하지 않는다.
+- 스키마, `gradle.yml`, `application-dev.yml`, 공유 DB, 배포는 수정하지 않았다. 푸시와 PR 머지는 하지 않았다.
+- `./gradlew.bat test --offline` 18개 스위트, 105건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다.
+- 격리 MySQL 8.0.46 `127.0.0.1:33077`의 빈 `member_pr26_policy`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건. `PasswordResetLocalMysqlTest` 1건 통과. 규칙에 맞지 않는 새 비밀번호는 `400`/`4013`이고 증표는 남는다. 그 뒤 재설정·변경은 204이고, 이전 비밀번호 로그인은 `401`/`4100`, 새 비밀번호 로그인은 200, 같은 증표 재사용은 `400`/`4006`이다. 확인 후 컨테이너는 지웠다.
+
+## 2026-12-08
+
+- 이슈 #27, PR #28, `feature/27-memberWithdraw`. `origin/develop`의 #26 머지 `ba39e43`을 일반 merge했다. Gateway 내부 토큰 검증과 탈퇴 회원 차단을 둘 다 남겼다. 비밀번호 재설정 변경은 develop과 같아 이 diff에 다시 넣지 않았다.
+- `DELETE /api/v1/users/{userId}`는 본인 Bearer, `currentPassword`, `WITHDRAW` 확인 200의 `verificationToken`이 필요하다. 성공 204는 `WITHDRAWN`과 `withdrawn_at`만 저장하고 증표를 한 번 소비한다.
+- `./gradlew.bat test`는 DB 없이 20개 스위트, 111건 통과, 실패 0, 건너뜀 0이다. `local-mysql` 태그는 이 태스크에서 빠진다.
+- 격리 MySQL 8.0.46 `127.0.0.1:33078`의 빈 `member_pr28`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건. `WithdrawLocalMysqlTest` 1건 통과. `SIGNUP`과 `PASSWORD_RESET` 증표는 `400`/`4004`이고 탈퇴하지 않는다. 틀린 현재 비밀번호는 `401`/`4100`이고 증표는 남는다. 성공 `204` 뒤 `status`는 `WITHDRAWN`이고 `withdrawn_at`이 있으며 증표는 소비된다. 탈퇴 전 토큰의 본인 조회는 `401`/`4102`다. 확인 후 행은 0건이고 컨테이너는 지웠다.
+- 공유 DB, Gateway, Secret, 워크플로, 배포, 머지는 하지 않았다.

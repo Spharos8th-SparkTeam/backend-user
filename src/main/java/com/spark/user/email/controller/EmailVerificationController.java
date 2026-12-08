@@ -32,9 +32,9 @@ public class EmailVerificationController {
     @Operation(
             summary = "이메일 인증 발송/확인",
             description = "SIGNUP, PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW를 처리한다. "
-                    + "verificationCode 필드가 없으면 발송(201), 값이 있으면 확인(200)이다. "
+                    + "verificationCode는 확인 요청에만 넣는다. 필드가 없으면 발송(201), 값이 있으면 확인(200)이다. "
                     + "빈 문자열과 공백은 확인으로 보고 6자리가 아니면 400이다. "
-                    + "확인이 성공하면 용도별 일회용 verificationToken을 반환한다. 발송 응답에는 포함하지 않는다. "
+                    + "확인 200만 용도별 일회용 verificationToken을 반환한다. 발송 201에는 없다. "
                     + "확인은 발송 때 저장한 주소와 같은 요청만 받는다. "
                     + "이메일과 용도마다 재발송 간격, 시간당 발송 한도, 인증번호 실패 횟수를 넘기면 429이다. "
                     + "인증번호와 증표 원문은 DB와 로그에 남기지 않는다. "
@@ -46,21 +46,58 @@ public class EmailVerificationController {
                     content = @Content(
                             mediaType = "application/json",
                             schema = @Schema(implementation = EmailVerificationResponseDto.class),
-                            examples = @ExampleObject(
-                                    name = "발송",
-                                    value = "{\"email\":\"user@example.com\",\"purpose\":\"SIGNUP\","
-                                            + "\"expiresAt\":\"2026-11-29T20:10:00\"}"))),
+                            examples = {
+                                    @ExampleObject(
+                                            name = "SIGNUP 발송",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"SIGNUP\","
+                                                    + "\"expiresAt\":\"2026-11-29T20:10:00\"}"),
+                                    @ExampleObject(
+                                            name = "PASSWORD_RESET 발송",
+                                            description = "verificationToken은 없다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_RESET\","
+                                                    + "\"expiresAt\":\"2026-11-29T20:10:00\"}"),
+                                    @ExampleObject(
+                                            name = "PASSWORD_CHANGE 발송",
+                                            description = "verificationToken은 없다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_CHANGE\","
+                                                    + "\"expiresAt\":\"2026-11-29T20:10:00\"}"),
+                                    @ExampleObject(
+                                            name = "WITHDRAW 발송",
+                                            description = "verificationToken은 없다. 이 다음 확인 200의 증표를 탈퇴 DELETE에 넣는다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"WITHDRAW\","
+                                                    + "\"expiresAt\":\"2026-11-29T20:10:00\"}")
+                            })),
             @ApiResponse(
                     responseCode = "200",
-                    description = "인증번호 확인. verificationToken이 있다.",
+                    description = "인증번호 확인. verificationToken이 있다. verificationCode는 응답에 없다.",
                     content = @Content(
                             mediaType = "application/json",
                             schema = @Schema(implementation = EmailVerificationResponseDto.class),
-                            examples = @ExampleObject(
-                                    name = "확인",
-                                    value = "{\"email\":\"user@example.com\",\"purpose\":\"SIGNUP\","
-                                            + "\"expiresAt\":\"2026-11-29T20:10:00\","
-                                            + "\"verificationToken\":\"example-verification-token\"}"))),
+                            examples = {
+                                    @ExampleObject(
+                                            name = "SIGNUP 확인",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"SIGNUP\","
+                                                    + "\"expiresAt\":\"2026-11-29T20:10:00\","
+                                                    + "\"verificationToken\":\"example-verification-token\"}"),
+                                    @ExampleObject(
+                                            name = "PASSWORD_RESET 확인",
+                                            description = "이 verificationToken만 재설정 POST에 넣는다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_RESET\","
+                                                    + "\"expiresAt\":\"2026-11-29T20:10:00\","
+                                                    + "\"verificationToken\":\"example-verification-token\"}"),
+                                    @ExampleObject(
+                                            name = "PASSWORD_CHANGE 확인",
+                                            description = "이 verificationToken만 변경 PATCH에 넣는다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_CHANGE\","
+                                                    + "\"expiresAt\":\"2026-11-29T20:10:00\","
+                                                    + "\"verificationToken\":\"example-verification-token\"}"),
+                                    @ExampleObject(
+                                            name = "WITHDRAW 확인",
+                                            description = "이 verificationToken과 현재 비밀번호를 탈퇴 DELETE에 넣는다. 성공은 204다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"WITHDRAW\","
+                                                    + "\"expiresAt\":\"2026-11-29T20:10:00\","
+                                                    + "\"verificationToken\":\"example-verification-token\"}")
+                            })),
             @ApiResponse(
                     responseCode = "429",
                     description = "이메일·용도별 발송 간격, 시간당 발송 한도, 인증 시도 제한",
@@ -93,6 +130,48 @@ public class EmailVerificationController {
                                                     + "발송한 주소의 실제 이메일함에서 받은 6자리로 바꾼다. "
                                                     + "성공은 200이고 증표가 있다.",
                                             value = "{\"email\":\"user@example.com\",\"purpose\":\"SIGNUP\","
+                                                    + "\"verificationCode\":\"123456\"}"),
+                                    @ExampleObject(
+                                            name = "PASSWORD_RESET 발송",
+                                            summary = "PASSWORD_RESET 발송",
+                                            description = "email과 purpose만 보낸다. verificationCode는 넣지 않는다. "
+                                                    + "성공은 201이고 verificationToken은 없다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_RESET\"}"),
+                                    @ExampleObject(
+                                            name = "PASSWORD_RESET 확인",
+                                            summary = "PASSWORD_RESET 확인",
+                                            description = "verificationCode만 확인 요청에 넣는다. "
+                                                    + "123456은 자리표시자다. 성공 200의 verificationToken을 "
+                                                    + "비밀번호 재설정 POST에 넣는다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_RESET\","
+                                                    + "\"verificationCode\":\"123456\"}"),
+                                    @ExampleObject(
+                                            name = "PASSWORD_CHANGE 발송",
+                                            summary = "PASSWORD_CHANGE 발송",
+                                            description = "email과 purpose만 보낸다. verificationCode는 넣지 않는다. "
+                                                    + "성공은 201이고 verificationToken은 없다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_CHANGE\"}"),
+                                    @ExampleObject(
+                                            name = "PASSWORD_CHANGE 확인",
+                                            summary = "PASSWORD_CHANGE 확인",
+                                            description = "verificationCode만 확인 요청에 넣는다. "
+                                                    + "123456은 자리표시자다. 성공 200의 verificationToken을 "
+                                                    + "비밀번호 변경 PATCH에 넣는다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_CHANGE\","
+                                                    + "\"verificationCode\":\"123456\"}"),
+                                    @ExampleObject(
+                                            name = "WITHDRAW 발송",
+                                            summary = "WITHDRAW 발송",
+                                            description = "로그인 회원의 email과 purpose WITHDRAW만 보낸다. "
+                                                    + "verificationCode는 넣지 않는다. 성공은 201이고 verificationToken은 없다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"WITHDRAW\"}"),
+                                    @ExampleObject(
+                                            name = "WITHDRAW 확인",
+                                            summary = "WITHDRAW 확인",
+                                            description = "verificationCode만 확인 요청에 넣는다. "
+                                                    + "123456은 자리표시자다. 성공 200의 verificationToken과 "
+                                                    + "현재 비밀번호를 DELETE /api/v1/users/{userId}에 넣는다. 성공은 204다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"WITHDRAW\","
                                                     + "\"verificationCode\":\"123456\"}")
                             }))
             @Valid @RequestBody EmailVerificationRequestDto request) {

@@ -40,7 +40,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -119,22 +118,25 @@ class AuthServiceSignupTest {
     }
 
     @Test
-    void signupPasswordPolicyDoesNotApplyToLoginOrPasswordChange() {
-        // 가입 규칙에 못 미치는 비밀번호도 로그인·변경 경로에서는 4013으로 거절하지 않는다.
-        when(emailVerificationService.requireConsumableProof(any(), eq("PASSWORD_RESET"), any()))
-                .thenThrow(new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED));
+    void newPasswordPolicySkipsLoginAndCurrentPassword() {
+        // 로그인과 현재 비밀번호는 4013으로 거절하지 않는다. 새 비밀번호만 거절한다.
         assertThatThrownBy(() -> authService.login(new AuthLoginRequestDto("user@example.com", "short")))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
         assertThatThrownBy(() -> authService.resetPassword(
                         new AuthPasswordResetRequestDto("user@example.com", "token", "short")))
                 .extracting("errorCode")
-                .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
+                .isEqualTo(ErrorCode.INVALID_SIGNUP_PASSWORD);
         assertThatThrownBy(() -> authService.updatePassword(
-                        new AuthPasswordUpdateRequestDto("short", "short", "token")))
+                        new AuthPasswordUpdateRequestDto("short", "NewPassword1!", "token")))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.LOGIN_REQUIRED);
+        assertThatThrownBy(() -> authService.updatePassword(
+                        new AuthPasswordUpdateRequestDto("Password123!", "short", "token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_SIGNUP_PASSWORD);
         verify(hasher, never()).hash(any());
+        verify(emailVerificationService, never()).requireConsumableProof(any(), any(), any());
     }
 
     @Test
