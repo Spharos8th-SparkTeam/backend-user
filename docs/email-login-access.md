@@ -106,7 +106,7 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 - 서비스 이름: `user-service`
 - 회원 서비스 공개 경로: `GET /api/v1/terms`, `POST /api/v1/email/verifications`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/social/signup`, `POST /api/v1/auth/social/login`, `POST /api/v1/auth/password/reset`. 비밀번호 API 중 비로그인 공개는 재설정 POST뿐이다. Google 소셜 가입·로그인도 로그인 전에 연다.
 - `PATCH /api/v1/auth/password`는 회원 서비스의 보호 경로다. Bearer, 현재 비밀번호, `PASSWORD_CHANGE` 증표가 모두 필요하다.
-- Gateway 공개 POST에는 아직 `POST /api/v1/auth/password/reset`, `POST /api/v1/auth/social/login`, `POST /api/v1/auth/social/signup`이 없다. 그 반영은 이 회원 변경과 따로 한다. Gateway에서도 `PATCH /api/v1/auth/password`는 보호 경로로 둔다. 사용 중인 Gateway `main`의 `AccessIdentityGatewayFilter.isPublicPost`에 이 POST가 없으면 Gateway는 회원 서비스에 도달하기 전에 `401` `UNAUTHORIZED`를 반환한다. Gateway 저장소는 이 작업에서 수정하지 않았다.
+- Gateway `main`의 공개 POST에는 `POST /api/v1/auth/password/reset`이 있다. `POST /api/v1/auth/social/login`과 `POST /api/v1/auth/social/signup`은 아직 없다. 소셜 두 POST는 Gateway 저장소의 별도 변경이다. 그 변경이 배포되기 전에는 Gateway가 회원 서비스에 도달하기 전에 `401` `UNAUTHORIZED`를 반환한다. Gateway에서도 `PATCH /api/v1/auth/password`는 보호 경로로 둔다. Client Secret은 넣지 않는다.
 - `/api/v1/auth/**` 전체는 공개가 아니다. 비밀번호 재설정은 로그인 없이 `PASSWORD_RESET` 확인 200의 증표로 연다. 증표는 이메일·용도가 같아야 하고 성공 시 한 번만 쓴다. 없는 계정·정지·탈퇴는 같은 `401`/`4100`이다.
 - 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}/address/{addressId}`, `GET|HEAD|POST /api/v1/users/{userId}/account`
 - `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.

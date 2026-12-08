@@ -29,7 +29,7 @@ eureka:
   instance:
     instance-id: ${spring.application.name}:${random.value}
 
-# 팀 합의 전 로컬 검증용 임시값. SIGNUP과 SOCIAL_SIGNUP에 적용한다.
+# 팀 합의 전 로컬 검증용 임시값. SIGNUP, SOCIAL_SIGNUP, PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW에 용도별로 적용한다.
 user:
   email-verification:
     resend-interval: 60s

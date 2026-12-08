@@ -425,6 +425,9 @@ Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 | 대상 | `JWT_AUDIENCE` | `JWT_AUDIENCE_PROD` |
 | 유효 시간 | `JWT_ACCESS_TOKEN_TTL` | `JWT_ACCESS_TOKEN_TTL_PROD` |
 | Gateway 내부 토큰 | `GATEWAY_INTERNAL_TOKEN_SECRET` | 이번 변경에서 전달하지 않음 |
+| Google Client ID | `GOOGLE_CLIENT_ID` | `GOOGLE_CLIENT_ID` |
+
+Google ID 토큰 audience는 로컬, Dev, Prod가 모두 환경변수 `GOOGLE_CLIENT_ID`를 읽는다. 로컬은 저장소 루트 `.env`의 `GOOGLE_CLIENT_ID`를 쓴다. `Deploy-Dev`와 `Deploy-Prod`는 GitHub Actions 저장소 Secret `GOOGLE_CLIENT_ID` 하나를 컨테이너의 같은 이름 환경변수로 넣는다. Dev와 Prod는 그 값을 같이 쓰고, `_DEV`, `_PROD` Secret과 `vars.*`는 쓰지 않는다. 프론트 환경변수 `AUTH_GOOGLE_ID`는 이 값과 같아야 한다. Client Secret은 회원 서비스와 Gateway에 넣지 않는다. 값이 없으면 앱과 이메일 가입·로그인은 기동하고, Google 인증은 성공으로 처리하지 않는다. 값은 저장소, 로그, 문서에 적지 않는다.
 
 DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱은 외부에서 주입한 전체 JDBC URL을 쓴다. Dev·Prod Secret에는 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 포함한 전체 URL을 넣는다. Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 이 예시를 워크플로 파일에 적지 않는다. 주석인 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 주소는 `http://eureka:8761/eureka/`이고, Deploy-Prod가 등록, 조회, IP 우선을 컨테이너 환경변수로 넣는다.
 
