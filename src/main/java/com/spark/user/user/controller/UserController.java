@@ -4,6 +4,7 @@ import com.spark.user.common.config.SwaggerConfig;
 import com.spark.user.common.error.ErrorResponseDto;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
 import com.spark.user.user.dto.request.UserWithdrawRequestDto;
+import com.spark.user.user.dto.response.PublicProfileResponseDto;
 import com.spark.user.user.dto.response.UserResponseDto;
 import com.spark.user.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,12 +33,12 @@ import java.util.UUID;
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor
 @Tag(name = "회원", description = "회원 프로필")
-@SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class UserController {
 
     private final UserService userService;
 
     @GetMapping("/{userId}")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
     @Operation(
             summary = "회원 조회",
             description = "로그인 200의 userId와 Authorization을 쓴다. "
@@ -47,7 +48,55 @@ public class UserController {
         return userService.getUser(userId);
     }
 
+    @GetMapping("/{userId}/public-profile")
+    @Operation(
+            summary = "판매자 공개 프로필 조회",
+            description = "로그인하지 않아도 호출한다. Swagger Authorize는 비우고 요청 본문은 보내지 않는다. "
+                    + "경로 userId는 회원 UUID다. "
+                    + "ACTIVE 회원만 200이고 본문은 userId, nickname, profileImageKey 세 필드다. "
+                    + "사진이 없으면 profileImageKey는 null이다. "
+                    + "없는 회원, 정지 회원, 탈퇴 회원은 같은 404다. "
+                    + "이메일, 상점 소개, 거래 건수, 평점, 후기는 반환하지 않는다. "
+                    + "본인 조회 GET /api/v1/users/{userId}와 프로필 수정, 탈퇴는 토큰이 필요하다.")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "ACTIVE 회원의 공개 프로필이다. Authorize와 요청 본문은 없다.",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = PublicProfileResponseDto.class),
+                            examples = {
+                                    @ExampleObject(
+                                            name = "사진 없음",
+                                            summary = "비로그인 조회, 사진 없음",
+                                            description = "Authorize를 비우고 GET만 실행한다. profileImageKey는 null이다.",
+                                            value = "{\"userId\":\"11111111-1111-4111-8111-111111111111\","
+                                                    + "\"nickname\":\"respark\",\"profileImageKey\":null}"),
+                                    @ExampleObject(
+                                            name = "사진 있음",
+                                            summary = "비로그인 조회, 사진 있음",
+                                            description = "Authorize를 비우고 GET만 실행한다.",
+                                            value = "{\"userId\":\"11111111-1111-4111-8111-111111111111\","
+                                                    + "\"nickname\":\"respark\","
+                                                    + "\"profileImageKey\":\"profiles/respark.png\"}")
+                            })),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "없는 회원, 정지 회원, 탈퇴 회원은 같은 본문이다.",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDto.class),
+                            examples = @ExampleObject(
+                                    name = "공개 프로필 없음",
+                                    value = "{\"timestamp\":\"2026-12-08 10:00:00.000\",\"status\":404,"
+                                            + "\"code\":4200,\"message\":\"회원 정보를 찾을 수 없습니다.\"}")))
+    })
+    public PublicProfileResponseDto getPublicProfile(@PathVariable UUID userId) {
+        return userService.getPublicProfile(userId);
+    }
+
     @PatchMapping("/{userId}")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
     @Operation(
             summary = "회원 수정",
             description = "로그인한 회원의 nickname, profileImageKey, preferredLanguage를 선택적으로 저장한다. "
@@ -60,6 +109,7 @@ public class UserController {
 
     @DeleteMapping("/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
     @Operation(
             summary = "회원 탈퇴",
             description = "Swagger에서 이 순서대로 실행한다. "

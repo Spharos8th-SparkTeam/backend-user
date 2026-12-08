@@ -1,5 +1,8 @@
 package com.spark.user.auth;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.spark.user.address.entity.ShippingAddress;
 import com.spark.user.address.repository.ShippingAddressRepository;
 import com.spark.user.common.crypto.BCryptOneWayHasher;
@@ -21,7 +24,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.lang.reflect.Field;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -398,6 +405,94 @@ class EmailLoginAccessTest {
 
         mockMvc.perform(post("/api/v1/auth/logout"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void publicProfileIsOpenAndOwnProfileStaysProtected() throws Exception {
+        String userId = member.getMemberUuid().toString();
+        MvcResult open = mockMvc.perform(get("/api/v1/users/" + userId + "/public-profile"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(userId))
+                .andExpect(jsonPath("$.nickname").value("respark"))
+                .andExpect(jsonPath("$.profileImageKey").value(nullValue()))
+                .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(jsonPath("$.preferredLanguage").doesNotExist())
+                .andExpect(jsonPath("$.status").doesNotExist())
+                .andExpect(jsonPath("$.emailVerifiedAt").doesNotExist())
+                .andReturn();
+        Map<String, Object> body = new ObjectMapper().readValue(
+                open.getResponse().getContentAsString(),
+                new TypeReference<Map<String, Object>>() {
+                });
+        assertThat(body.keySet()).containsExactlyInAnyOrder("userId", "nickname", "profileImageKey");
+
+        member.updateProfile(null, "profiles/respark.png", null);
+        mockMvc.perform(get("/api/v1/users/" + userId + "/public-profile"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profileImageKey").value("profiles/respark.png"))
+                .andExpect(jsonPath("$.email").doesNotExist());
+
+        mockMvc.perform(get("/api/v1/users/" + userId))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.code").value(4103));
+
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType("application/json")
+                        .content(loginJson(EMAIL, PASSWORD)))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = LoginJwtTestSupport.accessToken(LoginJwtTestSupport.authorization(login));
+        mockMvc.perform(get("/api/v1/users/" + UUID.randomUUID())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value(4300));
+
+        MvcResult missing = hiddenPublicProfile(UUID.randomUUID());
+        Member suspended = Member.createForSignup("suspended-public@example.com", "stopped", "ko");
+        replaceStatus(suspended, "SUSPENDED");
+        lenient().when(memberRepository.findByMemberUuid(suspended.getMemberUuid()))
+                .thenReturn(Optional.of(suspended));
+        Member withdrawn = Member.createForSignup("withdrawn-public@example.com", "left", "ko");
+        withdrawn.withdraw(LocalDateTime.of(2026, 12, 8, 0, 0));
+        lenient().when(memberRepository.findByMemberUuid(withdrawn.getMemberUuid()))
+                .thenReturn(Optional.of(withdrawn));
+        assertSameNotFound(missing, hiddenPublicProfile(suspended.getMemberUuid()));
+        assertSameNotFound(missing, hiddenPublicProfile(withdrawn.getMemberUuid()));
+
+        MvcResult docs = mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn();
+        JsonNode paths = new ObjectMapper().readTree(docs.getResponse().getContentAsString()).path("paths");
+        JsonNode publicSecurity = paths.path("/api/v1/users/{userId}/public-profile").path("get").path("security");
+        assertThat(publicSecurity.isMissingNode() || publicSecurity.isEmpty()).isTrue();
+        assertThat(paths.path("/api/v1/users/{userId}").path("get").path("security").toString()).contains("bearerAuth");
+        assertThat(paths.path("/api/v1/users/{userId}").path("patch").path("security").toString()).contains("bearerAuth");
+        assertThat(paths.path("/api/v1/users/{userId}").path("delete").path("security").toString()).contains("bearerAuth");
+    }
+
+    private MvcResult hiddenPublicProfile(UUID userId) throws Exception {
+        return mockMvc.perform(get("/api/v1/users/" + userId + "/public-profile"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value(4200))
+                .andExpect(jsonPath("$.message").value("회원 정보를 찾을 수 없습니다."))
+                .andReturn();
+    }
+
+    private static void assertSameNotFound(MvcResult left, MvcResult right) throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode leftBody = mapper.readTree(left.getResponse().getContentAsString());
+        JsonNode rightBody = mapper.readTree(right.getResponse().getContentAsString());
+        assertThat(right.getResponse().getStatus()).isEqualTo(left.getResponse().getStatus());
+        assertThat(rightBody.path("status").asInt()).isEqualTo(leftBody.path("status").asInt());
+        assertThat(rightBody.path("code").asInt()).isEqualTo(leftBody.path("code").asInt());
+        assertThat(rightBody.path("message").asText()).isEqualTo(leftBody.path("message").asText());
+    }
+
+    private static void replaceStatus(Member member, String status) throws Exception {
+        Field field = Member.class.getDeclaredField("status");
+        field.setAccessible(true);
+        field.set(member, status);
     }
 
     private static String loginJson(String email, String password) {

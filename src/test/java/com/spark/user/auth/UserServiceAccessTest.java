@@ -7,14 +7,19 @@ import com.spark.user.email.service.EmailVerificationService;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
+import com.spark.user.user.dto.response.PublicProfileResponseDto;
 import com.spark.user.user.dto.response.UserResponseDto;
 import com.spark.user.user.service.UserService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
+import java.lang.reflect.Field;
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -101,6 +106,63 @@ class UserServiceAccessTest {
                 .isEqualTo(ErrorCode.OTHER_MEMBER_PROFILE);
         verify(memberRepository, never()).findByMemberUuid(any());
         verify(memberRepository, never()).findByMemberUuidForUpdate(any());
+    }
+
+    @Test
+    void returnsPublicProfileWithoutLogin() throws Exception {
+        Member member = Member.createForSignup("user@example.com", "respark", "ko");
+        when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
+
+        PublicProfileResponseDto response = userService.getPublicProfile(member.getMemberUuid());
+
+        assertThat(response.getUserId()).isEqualTo(member.getMemberUuid());
+        assertThat(response.getNickname()).isEqualTo("respark");
+        assertThat(response.getProfileImageKey()).isNull();
+        JsonNode json = new ObjectMapper().valueToTree(response);
+        assertThat(json.fieldNames()).toIterable().containsExactlyInAnyOrder(
+                "userId", "nickname", "profileImageKey");
+        assertThat(json.get("profileImageKey").isNull()).isTrue();
+        verify(memberRepository).findByMemberUuid(member.getMemberUuid());
+        verify(memberRepository, never()).findByMemberUuidForUpdate(any());
+    }
+
+    @Test
+    void hidesMissingSuspendedAndWithdrawnProfilesAsTheSameNotFound() throws Exception {
+        UUID missingUserId = UUID.randomUUID();
+        when(memberRepository.findByMemberUuid(missingUserId)).thenReturn(Optional.empty());
+        BusinessException missing = publicProfileError(missingUserId);
+
+        Member suspended = Member.createForSignup("suspended@example.com", "stopped", "ko");
+        replaceStatus(suspended, "SUSPENDED");
+        when(memberRepository.findByMemberUuid(suspended.getMemberUuid())).thenReturn(Optional.of(suspended));
+        BusinessException suspendedError = publicProfileError(suspended.getMemberUuid());
+
+        Member withdrawn = Member.createForSignup("gone@example.com", "left", "ko");
+        withdrawn.withdraw(LocalDateTime.of(2026, 12, 8, 0, 0));
+        when(memberRepository.findByMemberUuid(withdrawn.getMemberUuid())).thenReturn(Optional.of(withdrawn));
+        BusinessException withdrawnError = publicProfileError(withdrawn.getMemberUuid());
+
+        assertThat(missing.getErrorCode()).isEqualTo(ErrorCode.MEMBER_NOT_FOUND);
+        assertThat(suspendedError.getErrorCode()).isSameAs(missing.getErrorCode());
+        assertThat(withdrawnError.getErrorCode()).isSameAs(missing.getErrorCode());
+        assertThat(missing.getErrorCode().getHttpStatus()).isEqualTo(404);
+        assertThat(suspendedError.getErrorCode().getMessage()).isEqualTo(missing.getErrorCode().getMessage());
+        assertThat(withdrawnError.getErrorCode().getCode()).isEqualTo(missing.getErrorCode().getCode());
+    }
+
+    private BusinessException publicProfileError(UUID userId) {
+        try {
+            userService.getPublicProfile(userId);
+        } catch (BusinessException exception) {
+            return exception;
+        }
+        throw new AssertionError("404가 없습니다.");
+    }
+
+    private static void replaceStatus(Member member, String status) throws Exception {
+        Field field = Member.class.getDeclaredField("status");
+        field.setAccessible(true);
+        field.set(member, status);
     }
 
     private static <T> ObjectProvider<T> providerOf(T value) {

@@ -11,7 +11,7 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 
 로컬 실행은 기존 MySQL에 빈 회원 DB를 한 번 만든 뒤, IDE 또는 저장소 루트의 Gradle `bootRun`으로 `local` 프로필을 실행한다. Mac과 Windows 모두 같다. 준비물, 입력 위치, Swagger와 Workbench 확인은 아래 실행 방법에 있다. 커스텀 시작 스크립트와 별도 Docker MySQL은 일반 실행 절차가 아니다.
 
-`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 HS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 비밀값, 발급자, 대상, 유효 시간은 외부 설정 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. `JWT_SECRET_BASE64`는 32바이트 이상을 표준 Base64로 인코딩한 값이고 기본 비밀값은 없다. 발급과 Spring Security 검증이 그 값을 함께 쓴다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값과 issuer, audience가 필요하다. 이미 발급된 RS256 토큰은 거절되므로 다시 로그인한다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/password/reset`이다. 재설정 요청 필드는 `email`, `verificationToken`, `password`다. `password`가 새 비밀번호다. 로그인한 변경 `PATCH /api/v1/auth/password`는 Bearer, `currentPassword`, `verificationToken`, `password`가 필요하다. 재설정은 `PASSWORD_RESET` 증표가 맞고 한 번만 쓰인다. 없는 계정, 정지, 탈퇴의 공개 재설정은 같은 `401`/`4100`이다. 로그인과 로그인한 변경은 정지 `401`/`4101`, 탈퇴 `401`/`4102`를 유지한다. 다른 용도 증표와 이메일 불일치는 `400`/`4004`다. 틀린 증표는 저장하지 않는다. `DELETE /api/v1/users/{userId}`는 본인 Bearer, `currentPassword`, `WITHDRAW` 확인 200의 `verificationToken`이 모두 필요하다. 성공 `204`는 `WITHDRAWN`과 `withdrawnAt`만 저장하고 증표를 한 번 소비한다. 틀린 현재 비밀번호는 `401`/`4100`이고 증표는 남는다. 다른 용도 증표는 `400`/`4004`이고 저장하지 않는다. 탈퇴 전 토큰으로 본인 조회를 하면 `401`/`4102`다. 거래·결제·채팅 데이터 삭제와 보관 범위는 합의 전이라 회원 행은 지우지 않는다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Gmail은 `smtp.gmail.com:587`과 STARTTLS를 쓰고, 발신 계정·발신 주소·앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
+`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 HS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 비밀값, 발급자, 대상, 유효 시간은 외부 설정 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. `JWT_SECRET_BASE64`는 32바이트 이상을 표준 Base64로 인코딩한 값이고 기본 비밀값은 없다. 발급과 Spring Security 검증이 그 값을 함께 쓴다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값과 issuer, audience가 필요하다. 이미 발급된 RS256 토큰은 거절되므로 다시 로그인한다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. `GET /api/v1/users/{userId}/public-profile`은 로그인과 요청 본문 없이 판매자의 `userId`, `nickname`, `profileImageKey`만 반환한다. 사진이 없으면 `profileImageKey`는 null이다. ACTIVE 회원만 `200`이고, 없는 회원·정지 회원·탈퇴 회원은 같은 `404`/`4200`이다. 이메일, 상점 소개, 거래 건수, 평점, 후기는 포함하지 않는다. 본인 조회와 프로필 수정·탈퇴의 인증은 그대로다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/password/reset`이다. 재설정 요청 필드는 `email`, `verificationToken`, `password`다. `password`가 새 비밀번호다. 로그인한 변경 `PATCH /api/v1/auth/password`는 Bearer, `currentPassword`, `verificationToken`, `password`가 필요하다. 재설정은 `PASSWORD_RESET` 증표가 맞고 한 번만 쓰인다. 없는 계정, 정지, 탈퇴의 공개 재설정은 같은 `401`/`4100`이다. 로그인과 로그인한 변경은 정지 `401`/`4101`, 탈퇴 `401`/`4102`를 유지한다. 다른 용도 증표와 이메일 불일치는 `400`/`4004`다. 틀린 증표는 저장하지 않는다. `DELETE /api/v1/users/{userId}`는 본인 Bearer, `currentPassword`, `WITHDRAW` 확인 200의 `verificationToken`이 모두 필요하다. 성공 `204`는 `WITHDRAWN`과 `withdrawnAt`만 저장하고 증표를 한 번 소비한다. 틀린 현재 비밀번호는 `401`/`4100`이고 증표는 남는다. 다른 용도 증표는 `400`/`4004`이고 저장하지 않는다. 탈퇴 전 토큰으로 본인 조회를 하면 `401`/`4102`다. 거래·결제·채팅 데이터 삭제와 보관 범위는 합의 전이라 회원 행은 지우지 않는다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Gmail은 `smtp.gmail.com:587`과 STARTTLS를 쓰고, 발신 계정·발신 주소·앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
 
 이메일 인증은 이메일과 용도마다 아래 제한을 적용한다. 수는 팀 합의 전 로컬 검증용 임시값이다.
 
@@ -29,6 +29,7 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 - `POST /api/v1/email/verifications`
 - `POST /api/v1/auth/signup`, `/login`, `/social/signup`, `/social/login`, `/logout`, `/password/reset`, `PATCH /password`
 - `GET`, `PATCH`, `DELETE /api/v1/users/{userId}`
+- `GET /api/v1/users/{userId}/public-profile`
 - `POST`, `GET /api/v1/users/{userId}/address`, `/account`
 - `GET /api/v1/terms`, `GET /api/v1/admin/{userId}`
 
@@ -84,7 +85,7 @@ src/main/java/com/spark/user/
    | Windows PowerShell | `.\gradlew.bat bootRun` |
 
 4. **Swagger를 열고 로그인한다.** 콘솔의 `Tomcat started on port` 뒤 숫자로 `http://127.0.0.1:<포트>/swagger-ui.html`을 연다. `POST /api/v1/auth/login`이 `200`이면 본문에서 `userId`를 복사하고, 응답 헤더 `Authorization`에서 `Bearer `를 뺀 토큰을 Swagger **Authorize**에 넣는다. 이전 RS256 토큰이 저장돼 있다면 지우고 이번 로그인 토큰을 넣는다.
-5. **같은 회원으로 보호 API를 확인한다.** `GET /api/v1/users/{userId}`와 `GET /api/v1/users/{userId}/address`가 모두 `200`인지 본다. 배송지를 등록하지 않은 계정의 목록은 `[]`다. Authorize를 지우고 다시 호출하면 `401`이다.
+5. **같은 회원으로 보호 API를 확인한다.** `GET /api/v1/users/{userId}`와 `GET /api/v1/users/{userId}/address`가 모두 `200`인지 본다. 배송지를 등록하지 않은 계정의 목록은 `[]`다. Authorize를 지우고 다시 호출하면 `401`이다. Authorize를 비운 `GET /api/v1/users/{userId}/public-profile`은 ACTIVE 회원이면 `200`이고 본문은 `userId`, `nickname`, `profileImageKey`뿐이다.
 
 ## 실행 방법
 
@@ -142,7 +143,7 @@ IntelliJ로 실행할 경우 `com.spark.user.UserServiceApplication`, JDK 17, �
 
 터미널이나 IntelliJ Run 콘솔에서 `Tomcat started on port` 뒤 숫자를 찾는다. 예를 들어 `54321`이면 `http://127.0.0.1:54321/swagger-ui.html`을 연다. `GET /api/v1/terms` 실행 결과가 `200`이고 SERVICE, PRIVACY, PAYMENT, MARKETING이 있으면 DB 연결을 확인한 것이다.
 
-로그인 확인은 같은 주소에서 이어간다. `POST /api/v1/auth/login`이 `200`이면 응답 헤더 `Authorization`의 Bearer를 저장한다. Swagger Authorize에는 `Bearer`를 뺀 토큰만 넣는다. 본문 `userId`로 `GET /api/v1/users/{userId}`와 `GET /api/v1/users/{userId}/address`를 확인한다. 토큰이 없으면 `401`이고, 다른 회원 UUID는 `403`이다. 입력 예시는 [회원 앱만 켜서 테스트](#4-회원-앱만-켜서-테스트)와 [PR #11 배송지 수동 테스트](#팀원-수동-테스트-pr-11-배송지)에 있다.
+로그인 확인은 같은 주소에서 이어간다. `POST /api/v1/auth/login`이 `200`이면 응답 헤더 `Authorization`의 Bearer를 저장한다. Swagger Authorize에는 `Bearer`를 뺀 토큰만 넣는다. 본문 `userId`로 `GET /api/v1/users/{userId}`와 `GET /api/v1/users/{userId}/address`를 확인한다. 토큰이 없으면 `401`이고, 다른 회원 UUID는 `403`이다. 같은 `userId`의 `GET /api/v1/users/{userId}/public-profile`은 Authorize 없이 `200`이다. 입력 예시는 [회원 앱만 켜서 테스트](#4-회원-앱만-켜서-테스트)와 [PR #11 배송지 수동 테스트](#팀원-수동-테스트-pr-11-배송지)에 있다.
 
 ### DB 준비 상세
 
@@ -353,7 +354,7 @@ Write-Output ("JWT 설정 파일: " + (Join-Path $jwtDir "jwt.env"))
 
 - 현재 기본 배송지에 `defaultAddress: false`를 보내면 `400`, code `4015`다. 스키마는 활성 기본 배송지 0건을 허용한다.
 - 없는 `addressId`는 `400`, code `4000`이다. 404 코드 대역이 없어 기존 400을 쓴다.
-- 회원 행이 없을 때의 `404`/`4200`은 제안이다. 400은 `4000`, 401은 `4100`, 임시 403은 `4300`이라 비어 있는 404 자리에 `4200`을 두었다. 프로필 조회는 이 번호로 바꾸지 않았고, 회원 행이 없으면 여전히 번호 없는 서버 오류다.
+- 회원 행이 없을 때의 `404`/`4200`은 제안이다. 400은 `4000`, 401은 `4100`, 임시 403은 `4300`이라 비어 있는 404 자리에 `4200`을 두었다. 본인 프로필 조회는 이 번호로 바꾸지 않았고, 회원 행이 없으면 여전히 번호 없는 서버 오류다. 공개 프로필만 없는 회원, 정지, 탈퇴를 같은 `404`/`4200`으로 반환한다.
 
 #### 검증 기록
 

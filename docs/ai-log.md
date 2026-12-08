@@ -493,3 +493,10 @@
 - `./gradlew.bat test`는 DB 없이 20개 스위트, 111건 통과, 실패 0, 건너뜀 0이다. `local-mysql` 태그는 이 태스크에서 빠진다.
 - 격리 MySQL 8.0.46 `127.0.0.1:33078`의 빈 `member_pr28`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건. `WithdrawLocalMysqlTest` 1건 통과. `SIGNUP`과 `PASSWORD_RESET` 증표는 `400`/`4004`이고 탈퇴하지 않는다. 틀린 현재 비밀번호는 `401`/`4100`이고 증표는 남는다. 성공 `204` 뒤 `status`는 `WITHDRAWN`이고 `withdrawn_at`이 있으며 증표는 소비된다. 탈퇴 전 토큰의 본인 조회는 `401`/`4102`다. 확인 후 행은 0건이고 컨테이너는 지웠다.
 - 공유 DB, Gateway, Secret, 워크플로, 배포, 머지는 하지 않았다.
+
+## 2026-12-08
+
+- 이슈 #37, `feature/37-publicProfile`. `origin/develop` `33364e2`에서 시작했다. `GET /api/v1/users/{userId}/public-profile`은 로그인과 본문 없이 ACTIVE 회원의 `userId`, `nickname`, `profileImageKey`만 반환한다. 사진이 없으면 null이다. 없는 회원, 정지, 탈퇴는 같은 `404`/`4200`이다.
+- 본인 조회, 수정, 탈퇴의 인증은 그대로다. 스키마와 Secret은 바꾸지 않았다.
+- `./gradlew.bat test`는 DB 없이 20개 스위트, 116건 통과, 실패 0, 건너뜀 0이다. `git diff --check`는 통과했다.
+- Gateway `127.0.0.1:8000`, 회원 앱, Eureka는 떠 있지 않아 Gateway 경유 비교는 하지 않았다. 기존 `user-signup-mysql` `127.0.0.1:13306`은 시작하거나 바꾸지 않았다.
