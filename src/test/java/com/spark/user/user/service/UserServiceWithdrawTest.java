@@ -15,6 +15,7 @@ import com.spark.user.user.dto.request.UserWithdrawRequestDto;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -27,6 +28,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -50,6 +52,7 @@ class UserServiceWithdrawTest {
         member = Member.createForSignup(EMAIL, "respark", "ko");
         credential = MemberCredential.create(member.getMemberUuid(), hasher.hash(PASSWORD));
         when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
+        when(memberRepository.findByMemberUuidForUpdate(member.getMemberUuid())).thenReturn(Optional.of(member));
         when(memberRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(credentialRepository.findById(member.getMemberUuid())).thenReturn(Optional.of(credential));
         userService = new UserService(
@@ -112,7 +115,11 @@ class UserServiceWithdrawTest {
 
         assertThat(member.getStatus()).isEqualTo("WITHDRAWN");
         assertThat(member.getWithdrawnAt()).isNotNull();
-        verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        InOrder order = inOrder(memberRepository, emailVerificationService);
+        order.verify(memberRepository).findByMemberUuidForUpdate(member.getMemberUuid());
+        order.verify(memberRepository).saveAndFlush(member);
+        order.verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        verify(memberRepository, never()).findByMemberUuid(any());
         assertThatThrownBy(() -> userService.getUser(member.getMemberUuid()))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.MEMBER_WITHDRAWN);

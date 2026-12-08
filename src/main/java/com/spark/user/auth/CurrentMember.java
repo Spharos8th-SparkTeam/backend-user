@@ -50,22 +50,27 @@ public class CurrentMember {
     }
 
     public UUID requireMemberUuid() {
-        ErrorCode failure = FAILURE.get();
-        if (failure != null) {
-            throw new BusinessException(failure);
-        }
-        UUID memberUuid = MEMBER_UUID.get();
-        if (memberUuid != null) {
-            verifyGatewayMember(memberUuid);
-            rejectWithdrawn(memberUuid);
-            return memberUuid;
-        }
-        UUID authenticatedMemberUuid = authenticatedMemberUuid();
-        rejectWithdrawn(authenticatedMemberUuid);
-        return authenticatedMemberUuid;
+        UUID memberUuid = authenticatedMemberUuid();
+        rejectWithdrawn(memberUuid);
+        return memberUuid;
     }
 
-    // 서명이 유효한 토큰이어도 탈퇴 회원은 보호 API를 열지 않는다.
+    // 토큰, Gateway 내부 토큰, 경로의 본인 UUID만 대조한다. 회원 행은 읽지 않는다.
+    public void requireOwnAuthenticatedUser(UUID userId) {
+        UUID authenticatedMemberUuid = authenticatedMemberUuid();
+        if (!authenticatedMemberUuid.equals(userId)) {
+            throw new BusinessException(ErrorCode.OTHER_MEMBER_PROFILE);
+        }
+    }
+
+    public void requireOwnUser(UUID userId) {
+        UUID authenticatedMemberUuid = requireMemberUuid();
+        if (!authenticatedMemberUuid.equals(userId)) {
+            throw new BusinessException(ErrorCode.OTHER_MEMBER_PROFILE);
+        }
+    }
+
+    // 읽기 API는 잠금 없이 탈퇴 회원을 막는다. 쓰기 잠금보다 먼저 호출하지 않는다.
     private void rejectWithdrawn(UUID memberUuid) {
         if (memberRepository == null) {
             return;
@@ -80,17 +85,19 @@ public class CurrentMember {
         }
     }
 
-    public void requireOwnUser(UUID userId) {
-        UUID authenticatedMemberUuid = requireMemberUuid();
-        if (!authenticatedMemberUuid.equals(userId)) {
-            throw new BusinessException(ErrorCode.OTHER_MEMBER_PROFILE);
-        }
-    }
-
     private UUID authenticatedMemberUuid() {
-        UUID memberUuid = jwtMemberUuid();
-        verifyGatewayMember(memberUuid);
-        return memberUuid;
+        ErrorCode failure = FAILURE.get();
+        if (failure != null) {
+            throw new BusinessException(failure);
+        }
+        UUID memberUuid = MEMBER_UUID.get();
+        if (memberUuid != null) {
+            verifyGatewayMember(memberUuid);
+            return memberUuid;
+        }
+        UUID jwtMemberUuid = jwtMemberUuid();
+        verifyGatewayMember(jwtMemberUuid);
+        return jwtMemberUuid;
     }
 
     private void verifyGatewayMember(UUID memberUuid) {

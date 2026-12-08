@@ -58,8 +58,9 @@ public class UserService {
 
     @Transactional
     public UserResponseDto updateUser(UUID userId, UserUpdateRequestDto request) {
-        currentMember.requireOwnUser(userId);
-        Member member = requireMember(userId);
+        currentMember.requireOwnAuthenticatedUser(userId);
+        Member member = requireMemberForUpdate(userId);
+        rejectWithdrawn(member);
         member.updateProfile(
                 normalizeNickname(request.getNickname()),
                 request.getProfileImageKey(),
@@ -75,12 +76,12 @@ public class UserService {
     // 거래·결제·채팅 데이터 삭제와 보관 범위는 합의 전이다. 회원 상태만 탈퇴로 바꾼다.
     @Transactional
     public void deleteUser(UUID userId, UserWithdrawRequestDto request) {
-        currentMember.requireOwnUser(userId);
+        currentMember.requireOwnAuthenticatedUser(userId);
         if (request == null || request.getVerificationToken() == null || request.getVerificationToken().isBlank()) {
             throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
         rejectPasswordOverBcryptLimit(request.getCurrentPassword());
-        Member member = requireMember(userId);
+        Member member = requireMemberForUpdate(userId);
         rejectInactive(member);
         EmailChallenge proof = emailVerificationService.requireConsumableProof(
                 member.getEmail(),
@@ -99,6 +100,12 @@ public class UserService {
     private Member requireMember(UUID userId) {
         // 404 코드 대역이 없어, 없는 회원은 클라이언트 오류 번호를 만들지 않는다.
         return members().findByMemberUuid(userId)
+                .orElseThrow(() -> new IllegalStateException("회원 원장을 찾을 수 없습니다."));
+    }
+
+    // 프로필 수정과 탈퇴의 첫 회원 조회다. 잠금 전에 읽으면 탈퇴 시각을 덮어쓸 수 있다.
+    private Member requireMemberForUpdate(UUID userId) {
+        return members().findByMemberUuidForUpdate(userId)
                 .orElseThrow(() -> new IllegalStateException("회원 원장을 찾을 수 없습니다."));
     }
 
@@ -131,6 +138,12 @@ public class UserService {
                 .status(member.getStatus())
                 .emailVerifiedAt(member.getEmailVerifiedAt())
                 .build();
+    }
+
+    private static void rejectWithdrawn(Member member) {
+        if (member.isWithdrawn()) {
+            throw new BusinessException(ErrorCode.MEMBER_WITHDRAWN);
+        }
     }
 
     private static void rejectInactive(Member member) {

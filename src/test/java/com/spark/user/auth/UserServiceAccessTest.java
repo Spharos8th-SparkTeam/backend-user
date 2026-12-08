@@ -100,6 +100,7 @@ class UserServiceAccessTest {
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.OTHER_MEMBER_PROFILE);
         verify(memberRepository, never()).findByMemberUuid(any());
+        verify(memberRepository, never()).findByMemberUuidForUpdate(any());
     }
 
     private static <T> ObjectProvider<T> providerOf(T value) {
