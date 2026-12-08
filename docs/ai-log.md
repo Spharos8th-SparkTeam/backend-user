@@ -504,3 +504,10 @@
 - 이번 재실행은 Sandbox를 호출하지 않았다. 위에 적은 Sandbox 확인과 별개다. `./gradlew test`는 19개 스위트, 109건 통과, 실패 0, 건너뜀 0이다. 회원 없음 `404`/`4200`을 포함한다. `stripeLocalTest`는 1건 통과, 실패 0, 건너뜀 0이다. 격리 MySQL만 쓰고 Stripe는 더블이다.
 - 배포 워크플로와 Secret 등록은 바꾸지 않았다. 푸시, PR, 머지, 배포는 하지 않는다.
 
+## 2026-12-08
+
+- 이슈 #35, `feature/35-stripeConnectOnboarding`. 상태 200 예시에 `UNREGISTERED`, `INCOMPLETE`, `COMPLETE`를 넣고 링크 201 예시에 `url`, `expiresAt`을 넣었다. CSV의 예시 값과 같다. 워크플로와 SQL 파일은 바꾸지 않았다.
+- 적용 순서는 기존 DB에 `docs/sql/member-stripe-account.sql`만 추가한 뒤 앱을 배포한다. `member-init.sql`은 다시 적용하지 않는다.
+- 공유 Dev 배포 선행조건은 그 SQL, Stripe 비밀키·복귀·갱신 주소, 테스트 회원 매핑이다. 신규 계정 자동 생성과 마이페이지 연동은 후속이다.
+- Sandbox 정상 복귀와 `INCOMPLETE` → `COMPLETE`는 2026-12-07 기록이다. 이번 예시 수정으로 테스트와 Sandbox는 다시 실행하지 않았다.
+

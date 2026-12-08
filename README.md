@@ -91,7 +91,7 @@ src/main/java/com/spark/user/
 
 프런트 순서는 로그인 후 계좌 등록 버튼에서 5번, 응답 URL로 이동, 복귀 화면에서 6번이다. 갱신 화면에서는 5번을 다시 호출한다. 이 저장소는 그 화면을 포함하지 않는다. 재발급은 클라이언트가 같은 링크 API를 다시 호출할 때만 된다.
 
-`scripts/link-stripe-account.ps1`은 격리 컨테이너 `member-stripe-mysql`의 `member_stripe`만 갱신한다. 공유 Dev·Prod에는 연결하지 않는다. 공유 Dev에서 테스트하려면 대상 DB에 테이블을 만든 뒤, 그 Dev 테스트 회원과 같은 Sandbox의 연결 계정을 `member_stripe_account`에 따로 넣는다. 앱은 이 행을 만들지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다.
+`scripts/link-stripe-account.ps1`은 격리 컨테이너 `member-stripe-mysql`의 `member_stripe`만 갱신한다. 공유 Dev·Prod에는 연결하지 않는다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`만 적용하고, Stripe 비밀키·복귀 주소·갱신 주소를 컨테이너에 넣고, 테스트 회원과 미리 연결된 Sandbox 계정을 `member_stripe_account`에 매핑한다. 워크플로는 이 SQL과 Stripe 환경변수를 넣지 않는다. 앱은 계정을 만들지 않는다. 신규 계정 자동 생성과 실제 마이페이지 연동은 후속이다. 계정 ID와 비밀키는 저장소에 적지 않는다.
 
 ## Stripe 설정 이름
 
