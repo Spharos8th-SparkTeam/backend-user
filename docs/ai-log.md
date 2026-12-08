@@ -507,3 +507,8 @@
 - `application-dev.yml`과 `.github/workflows/gradle.yml`은 `origin/develop`과 같다. Dev의 `JWT_ISSUER` `http://user-service.local`, `JWT_AUDIENCE` `respark`, `JWT_ACCESS_TOKEN_TTL` `PT1H`, SMTP `smtp.gmail.com` `587` `true`, `MAIL_FROM`, `GATEWAY_INTERNAL_TOKEN_SECRET` 전달은 유지했다.
 - Eureka 등록 변경은 `application.yml`, `application-local.yml`, `application-prod.yml`, `application-standalone.yml`, `.env.example`, README에 남아 있다. 공유 DB, 배포, 푸시는 하지 않았다.
 - `./gradlew.bat test --offline` 99건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다.
+
+## 2026-12-08
+
+- 이슈 #29, PR #30. README에서 `Deploy-Dev`가 주석이라는 설명을 고쳤다. `develop` 머지 후 그 잡이 실행되고, 워크플로는 초기화 SQL을 적용하지 않는다. `.github/workflows/gradle.yml`과 YAML은 바꾸지 않았다.
+- 이 문서 수정으로 테스트와 배포는 다시 실행하지 않았다. 직전 단위 테스트 99건은 위 기록이다.
