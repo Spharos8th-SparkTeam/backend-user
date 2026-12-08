@@ -464,9 +464,51 @@
 - Gateway와 맞출 항목은 `docs/email-login-access.md`에 적었다. Secret 등록, 배포, Gateway 저장소 수정, 머지는 하지 않았다.
 - `CurrentMemberGatewayTokenTest` 10건, `UserServiceAccessTest` 5건 통과. 실패 0, 건너뜀 0. 공유 Dev 배포와 Gateway 경유 호출은 하지 않았다.
 
+## 2026-12-06
+
+- 이슈 #29, `feature/29-localEurekaAndMemberInit`. 기준은 `origin/develop` `c83f38d`(PR #21 머지). worktree `C:\Users\study\member-repo-wt-29`만 수정했다. `~/member_repo`의 `feature/27-memberWithdraw`와 로컬 `.env`는 그대로다.
+- `application-local.yml`의 `enabled`, `register-with-eureka`, `fetch-registry` 기본값을 `true`로 바꿨다. `EUREKA_CLIENT_ENABLED=false`면 끈다. `defaultZone`은 `http://localhost:8761/eureka/`다. `application.yml`, Dev/Prod, `gradle.yml`, Gateway, 인증 코드는 바꾸지 않았다. `.env.example`과 README의 로컬 기본 `false` 안내만 맞췄다.
+- `EUREKA_CLIENT_ENABLED`를 넣지 않은 `local` `bootRun`. Tomcat `11711`. Eureka 대시보드 `USER-SERVICE` `UP`, 등록 204. Gateway는 `C:\Users\study\pr14-verify\gateway` `develop` `436b051`. Gateway 본인 조회 200은 `/user-service` 접두 경로 `GET /user-service/api/v1/users/{userId}`다. 같은 접두의 로그인도 200이다. 회원 서비스 직접 호출도 로그인·본인 조회 200이다. Gateway의 `/api/v1/users/{userId}`는 404다.
+- 시간 기본값은 기존 `docs/sql/member-init.sql`을 검증한 결과다. 로컬 `127.0.0.1:13326`의 빈 `member_init_check_29`에 한 번 적용했다. `SHOW CREATE TABLE member`에 `created_at`과 `updated_at` 기본값이 있었다. 두 컬럼을 뺀 INSERT는 둘 다 채워졌고, 수정 후 `created_at`은 같고 `updated_at`만 바뀌었다. SQL은 수정하지 않았다. 테스트 행과 스키마는 지웠다. `member_pr_verify`와 Dev·Prod는 실행하지 않았고, 팀원 기존 DB의 `SHOW CREATE TABLE`은 보지 않았다.
+- README는 기본 등록을 쓰려면 `EUREKA_CLIENT_ENABLED` 줄을 삭제하거나 주석 처리한다고 적는다. `false`는 등록을 끄는 예제에만 둔다. `.env.example`의 주석 처리된 `EUREKA_CLIENT_ENABLED=false`와 같다.
+- `git diff --check`는 문제 없었다. `./gradlew.bat test` 99건 통과, 실패 0, 건너뜀 0.
+
+## 2026-12-06
+
+- 이슈 #29, `feature/29-localEurekaAndMemberInit`. worktree `C:\Users\study\member-repo-wt-29`만 수정했다. `~/member_repo`의 `feature/27-memberWithdraw`와 로컬 `.env` 파일은 그대로다. 커밋, 푸시, PR #30 수정은 하지 않았다.
+- 공통 `application.yml`은 Eureka 등록·조회를 켠다. `defaultZone`은 `http://eureka:8761/eureka/`이고 `prefer-ip-address`는 `true`다. 인스턴스 id는 `${spring.application.name}:${random.value}`다. 공통이 꺼져 있다고 적은 주석은 이 동작에 맞췄다.
+- `application-local.yml`은 유지했다. 활성화·등록·조회 기본값은 `true`다. `defaultZone`은 `${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}`다. `application-dev.yml`과 `application-prod.yml`의 설정 값은 유지했다. Prod 주석만 공통이 등록·조회를 켠다고 고쳤다.
+- `application-standalone.yml`은 `eureka.client.enabled: false`다. DB 없는 테스트가 Eureka에 접속하지 않게 한다. SQL, 인증 코드, Gateway, 배포 워크플로는 수정하지 않았다.
+- `git diff --check`는 문제 없었다. `./gradlew.bat test` 17개 스위트, 99건 통과, 실패 0, 오류 0, 건너뜀 0. 로컬 MySQL 테스트 클래스는 이 기본 테스트 집합에 없었다.
+- 프로세스에 `EUREKA_CLIENT_ENABLED`는 없었다. 별도로 `true`를 넣지 않았다. 확인 시작 때 `8761`과 Gateway `8000`은 닫혀 있었다. 로컬 Eureka는 이미지 `steeltoeoss/eureka-server` 컨테이너 `local-eureka-verify-29`로 `8761`에 띄웠고 대시보드 200이었다. 멈춰 있던 `member-mysql`, `user-signup-mysql`도 다시 켰다. `.env` 파일은 고치지 않고 그 파일을 읽어 `local` `bootRun`을 시도했다.
+- 회원 서비스는 기동하지 못했다. MySQL이 `root`@`172.17.0.1` 접속을 거절했다. 비밀번호는 사용됐다. Eureka `USER-SERVICE` UP, Gateway 경유 본인 UUID 조회 200, 회원 서비스 직접 호출은 이번 실행에서 확인하지 못했다. Gateway 저장소는 수정하지 않았고 `develop` `436b051`이다. `8000`은 띄우지 않았다.
+- 앞서 확인한 회원 시간 기본값은 그대로다. 로컬 `127.0.0.1:13326`의 빈 `member_init_check_29`에 기존 `docs/sql/member-init.sql`을 한 번 적용했다. `SHOW CREATE TABLE member`에 `created_at`과 `updated_at` 기본값이 있었다. 두 컬럼을 뺀 INSERT는 둘 다 채워졌고, 수정 후 `created_at`은 같고 `updated_at`만 바뀌었다. SQL은 수정하지 않았다. 테스트 행과 스키마는 지웠다. 이번 변경으로 SQL을 다시 실행하지 않았다.
+
+## 2026-12-06
+
+- 이슈 #29, `feature/29-localEurekaAndMemberInit`. 공통 Eureka YAML을 줄바꿈이 보이게 다시 확인했다. `application.yml`의 활성화·등록·조회 `true`는 각각 한 번이다. `application-local.yml`의 `defaultZone`은 `http://localhost:8761/eureka/`다. `application-standalone.yml`은 `eureka.client.enabled: false` 한 번이다. Prod 설정 값은 유지하고, 주석은 Prod가 등록·조회, `http://eureka:8761/eureka/`, IP 우선을 그 파일에 명시한다고 고쳤다. `~/member_repo`, `.env`, #26, #28은 건드리지 않았다.
+- 단위 테스트는 이번 기동에서 다시 실행하지 않았다. 공통 Eureka를 넣은 뒤의 `./gradlew.bat test`는 99건 통과, 실패 0, 건너뜀 0이다.
+- `127.0.0.1:13326`의 `member-pr-verify-mysql`은 테스트 전용이다. 기본 스키마 `member_pr_verify`에 접속됐고 테이블이 이미 있어 `member-init.sql`은 다시 적용하지 않았다. 접속 값은 이번 `bootRun` 프로세스에만 넣었다. `.env`는 수정하지 않았다. `EUREKA_CLIENT_ENABLED`는 주지 않았다. 프로필은 `local`이다.
+- 최신 기동은 Tomcat `3603`이다. Eureka `USER-SERVICE`는 `UP`, 등록 204, 포트 `3603`, 호스트 `localhost`다. 인스턴스 id에 포트 0은 없다. Gateway는 `C:\Users\study\pr14-verify\gateway` `develop` `436b051`, 포트 `8000`이다. `/user-service` 접두의 로그인 200, 같은 접두의 본인 UUID 조회 200이다. 회원 서비스 직접 본인 조회도 200이다. 접두 없는 Gateway 경로는 이번 실행에서 다시 보지 않았다.
+- 확인용 가입 계정은 조회 200 뒤에 `member_pr_verify`에서 지웠다. 회원 0건, 인증 챌린지 0건이다.
+- 앞서 확인한 시간 기본값은 이번 기동과 별개다. 빈 `member_init_check_29`에 기존 SQL을 한 번 적용했을 때 두 시간 컬럼 기본값이 있었고, 컬럼을 뺀 INSERT는 값을 채웠고, UPDATE 후 `created_at`은 유지되고 `updated_at`만 바뀌었다. 그 스키마는 이미 지워져 있다. 이번 기동으로 SQL을 다시 실행하지 않았다.
+- 기존 DB 확인 때 켜 둔 `member-mysql`과 `user-signup-mysql`은 다시 멈췄다. 3306의 root 계정, 권한, 비밀번호, 볼륨은 바꾸지 않았다. 이번 검증으로 띄운 Mailpit, 회원 서비스, Gateway, 로컬 Eureka는 종료했다. `member-pr-verify-mysql`은 유지했다.
+
 ## 2026-12-07
 
 - 이슈 #33, `feature/33-devLoginBearer`. 별도 합의값이 없어 로컬 연동 값 `JWT_ISSUER=http://user-service.local`, `JWT_AUDIENCE=respark`, `JWT_ACCESS_TOKEN_TTL=PT1H`를 Dev 설정안으로 `application-dev.yml`에 둔다. 팀 확인이 필요하다. 워크플로에는 이 세 값을 넣지 않는다.
 - SMTP `smtp.gmail.com`, `587`, `true`와 `MAIL_FROM` Secret 전달은 유지한다. `GATEWAY_INTERNAL_TOKEN_SECRET`은 저장소 Secret 목록에 없다. 회원 서비스와 Dev Gateway에 같은 값이 주입된 뒤에만 배포할 수 있고, 배포 전에 등록해야 한다. 키를 만들거나 Gateway 기본 키를 넣지 않는다.
 - `./gradlew test`는 17개 스위트, 99건 통과, 실패 0이다. `DB_PASSWORD`가 없어 local MySQL 테스트는 실행되지 않았다. 격리 MySQL `127.0.0.1:33066`에서 issuer, audience, TTL을 프로세스 환경변수로 주지 않았고 dev 프로필이 그 값을 읽었다. 로그인 상태는 200이고 `Authorization`은 Bearer다. 토큰과 Secret은 출력하지 않았다. SMTP 구현은 `SmtpEmailSender`이고 실제 메일은 보내지 않았다. 확인용 테스트와 DB 컨테이너는 지웠다.
 - Prod 파일과 공유 Dev 배포는 바꾸지 않았다. 머지와 배포는 하지 않는다.
+
+## 2026-12-07
+
+- 이슈 #29, PR #30, `feature/29-localEurekaAndMemberInit`. `origin/develop` `67bf868`을 이 브랜치에 병합했다. 내용 충돌은 `docs/ai-log.md`뿐이고 양쪽 기록을 날짜 순서로 남겼다.
+- `application-dev.yml`과 `.github/workflows/gradle.yml`은 `origin/develop`과 같다. Dev의 `JWT_ISSUER` `http://user-service.local`, `JWT_AUDIENCE` `respark`, `JWT_ACCESS_TOKEN_TTL` `PT1H`, SMTP `smtp.gmail.com` `587` `true`, `MAIL_FROM`, `GATEWAY_INTERNAL_TOKEN_SECRET` 전달은 유지했다.
+- Eureka 등록 변경은 `application.yml`, `application-local.yml`, `application-prod.yml`, `application-standalone.yml`, `.env.example`, README에 남아 있다. 공유 DB, 배포, 푸시는 하지 않았다.
+- `./gradlew.bat test --offline` 99건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다.
+
+## 2026-12-08
+
+- 이슈 #29, PR #30. README에서 `Deploy-Dev`가 주석이라는 설명을 고쳤다. `develop` 머지 후 그 잡이 실행되고, 워크플로는 초기화 SQL을 적용하지 않는다. `.github/workflows/gradle.yml`과 YAML은 바꾸지 않았다.
+- 이 문서 수정으로 테스트와 배포는 다시 실행하지 않았다. 직전 단위 테스트 99건은 위 기록이다.

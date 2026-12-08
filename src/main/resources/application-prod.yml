@@ -20,7 +20,7 @@ springdoc:
   swagger-ui:
     enabled: false
 
-# 공통 application.yml은 Eureka 클라이언트를 끈다. prod는 그 값을 덮어 등록한다.
+# Prod는 등록·조회, http://eureka:8761/eureka/, IP 우선을 이 파일에 명시한다.
 # Gateway discovery locator가 임의 포트를 이 등록으로 찾는다.
 eureka:
   client:

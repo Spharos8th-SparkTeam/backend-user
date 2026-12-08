@@ -19,14 +19,18 @@ springdoc:
     path: /swagger-ui.html
     persist-authorization: true
 
-# 기본은 등록하지 않는다. dev와 prod 프로필이 켠다. local 은 이 값을 유지한다.
+# 공통은 Eureka에 등록하고 조회한다. 주소는 http://eureka:8761/eureka/ 이고 IP를 우선한다.
+# local 은 그 주소를 localhost로 덮어쓴다. standalone 은 클라이언트를 끈다.
 # server.port 가 0이면 기본 인스턴스 id가 포트 0으로 남는다. id에는 포트를 넣지 않는다.
 eureka:
   client:
-    enabled: false
-    register-with-eureka: false
-    fetch-registry: false
+    enabled: true
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: http://eureka:8761/eureka/
   instance:
+    prefer-ip-address: true
     instance-id: ${spring.application.name}:${random.value}
 
 # 팀 합의 전 로컬 검증용 임시값. SIGNUP에만 적용한다.
