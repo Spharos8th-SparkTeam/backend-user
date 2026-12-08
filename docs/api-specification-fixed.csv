@@ -264,7 +264,11 @@
   ""verificationToken"": ""example-verification-token"",
   ""password"": ""NewPassword123!""
 }",,204,Bearer와 현재 비밀번호와 PASSWORD_CHANGE 확인 200 증표. 요청 필드는 currentPassword, verificationToken, password다. password가 새 비밀번호다. 다른 용도 증표와 이메일 불일치는 400/4004다. 틀린 currentPassword는 401/4100이고 해시와 증표는 남는다. 정지 401/4101, 탈퇴 401/4102는 로그인과 같다. 성공 시 1회 사용. 새 password는 가입·재설정과 같은 10~20자·3종류 규칙이다. 불일치는 400/4013이고 72바이트 초과는 400/4011이며 증표는 남는다. currentPassword는 저장 해시만 확인한다.
-회원,회원 탈퇴,DELETE,/api/v1,/users/{userId},,,204,WITHDRAW 인증 완료 전제
+회원,회원 탈퇴,DELETE,/api/v1,/users/{userId},"ex)
+{
+  ""currentPassword"": ""OldPassword123!"",
+  ""verificationToken"": ""example-verification-token""
+}",,204,본인 Bearer와 currentPassword, WITHDRAW 확인 200의 verificationToken. 성공 204는 WITHDRAWN과 withdrawnAt만 저장하고 증표를 1회 소비한다. 다른 용도 증표는 400/4004이고 저장하지 않는다. 틀린 currentPassword는 401/4100이고 증표는 남는다. 탈퇴 전 토큰의 본인 조회는 401/4102다. 거래 데이터 범위는 합의 전
 회원,이용약관 목록/상세 조회,GET,/api/v1,/terms,,"ex)
 [
   {

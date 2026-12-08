@@ -60,6 +60,11 @@ public class EmailVerificationController {
                                             name = "PASSWORD_CHANGE 발송",
                                             description = "verificationToken은 없다.",
                                             value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_CHANGE\","
+                                                    + "\"expiresAt\":\"2026-11-29T20:10:00\"}"),
+                                    @ExampleObject(
+                                            name = "WITHDRAW 발송",
+                                            description = "verificationToken은 없다. 이 다음 확인 200의 증표를 탈퇴 DELETE에 넣는다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"WITHDRAW\","
                                                     + "\"expiresAt\":\"2026-11-29T20:10:00\"}")
                             })),
             @ApiResponse(
@@ -84,6 +89,12 @@ public class EmailVerificationController {
                                             name = "PASSWORD_CHANGE 확인",
                                             description = "이 verificationToken만 변경 PATCH에 넣는다.",
                                             value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_CHANGE\","
+                                                    + "\"expiresAt\":\"2026-11-29T20:10:00\","
+                                                    + "\"verificationToken\":\"example-verification-token\"}"),
+                                    @ExampleObject(
+                                            name = "WITHDRAW 확인",
+                                            description = "이 verificationToken과 현재 비밀번호를 탈퇴 DELETE에 넣는다. 성공은 204다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"WITHDRAW\","
                                                     + "\"expiresAt\":\"2026-11-29T20:10:00\","
                                                     + "\"verificationToken\":\"example-verification-token\"}")
                             })),
@@ -147,6 +158,20 @@ public class EmailVerificationController {
                                                     + "123456은 자리표시자다. 성공 200의 verificationToken을 "
                                                     + "비밀번호 변경 PATCH에 넣는다.",
                                             value = "{\"email\":\"user@example.com\",\"purpose\":\"PASSWORD_CHANGE\","
+                                                    + "\"verificationCode\":\"123456\"}"),
+                                    @ExampleObject(
+                                            name = "WITHDRAW 발송",
+                                            summary = "WITHDRAW 발송",
+                                            description = "로그인 회원의 email과 purpose WITHDRAW만 보낸다. "
+                                                    + "verificationCode는 넣지 않는다. 성공은 201이고 verificationToken은 없다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"WITHDRAW\"}"),
+                                    @ExampleObject(
+                                            name = "WITHDRAW 확인",
+                                            summary = "WITHDRAW 확인",
+                                            description = "verificationCode만 확인 요청에 넣는다. "
+                                                    + "123456은 자리표시자다. 성공 200의 verificationToken과 "
+                                                    + "현재 비밀번호를 DELETE /api/v1/users/{userId}에 넣는다. 성공은 204다.",
+                                            value = "{\"email\":\"user@example.com\",\"purpose\":\"WITHDRAW\","
                                                     + "\"verificationCode\":\"123456\"}")
                             }))
             @Valid @RequestBody EmailVerificationRequestDto request) {

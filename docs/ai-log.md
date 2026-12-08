@@ -485,3 +485,11 @@
 - 스키마, `gradle.yml`, `application-dev.yml`, 공유 DB, 배포는 수정하지 않았다. 푸시와 PR 머지는 하지 않았다.
 - `./gradlew.bat test --offline` 18개 스위트, 105건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다.
 - 격리 MySQL 8.0.46 `127.0.0.1:33077`의 빈 `member_pr26_policy`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건. `PasswordResetLocalMysqlTest` 1건 통과. 규칙에 맞지 않는 새 비밀번호는 `400`/`4013`이고 증표는 남는다. 그 뒤 재설정·변경은 204이고, 이전 비밀번호 로그인은 `401`/`4100`, 새 비밀번호 로그인은 200, 같은 증표 재사용은 `400`/`4006`이다. 확인 후 컨테이너는 지웠다.
+
+## 2026-12-08
+
+- 이슈 #27, PR #28, `feature/27-memberWithdraw`. `origin/develop`의 #26 머지 `ba39e43`을 일반 merge했다. Gateway 내부 토큰 검증과 탈퇴 회원 차단을 둘 다 남겼다. 비밀번호 재설정 변경은 develop과 같아 이 diff에 다시 넣지 않았다.
+- `DELETE /api/v1/users/{userId}`는 본인 Bearer, `currentPassword`, `WITHDRAW` 확인 200의 `verificationToken`이 필요하다. 성공 204는 `WITHDRAWN`과 `withdrawn_at`만 저장하고 증표를 한 번 소비한다.
+- `./gradlew.bat test`는 DB 없이 20개 스위트, 111건 통과, 실패 0, 건너뜀 0이다. `local-mysql` 태그는 이 태스크에서 빠진다.
+- 격리 MySQL 8.0.46 `127.0.0.1:33078`의 빈 `member_pr28`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건. `WithdrawLocalMysqlTest` 1건 통과. `SIGNUP`과 `PASSWORD_RESET` 증표는 `400`/`4004`이고 탈퇴하지 않는다. 틀린 현재 비밀번호는 `401`/`4100`이고 증표는 남는다. 성공 `204` 뒤 `status`는 `WITHDRAWN`이고 `withdrawn_at`이 있으며 증표는 소비된다. 탈퇴 전 토큰의 본인 조회는 `401`/`4102`다. 확인 후 행은 0건이고 컨테이너는 지웠다.
+- 공유 DB, Gateway, Secret, 워크플로, 배포, 머지는 하지 않았다.

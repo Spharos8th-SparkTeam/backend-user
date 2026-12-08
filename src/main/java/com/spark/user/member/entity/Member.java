@@ -84,6 +84,11 @@ public class Member extends BaseEntity {
         }
     }
 
+    public void withdraw(LocalDateTime withdrawnAt) {
+        this.status = "WITHDRAWN";
+        this.withdrawnAt = withdrawnAt;
+    }
+
     public boolean isActive() {
         return "ACTIVE".equals(status);
     }

@@ -157,6 +157,35 @@ class AddressServiceTest {
     }
 
     @Test
+    void withdrawnMemberDoesNotReadAddresses() {
+        member.withdraw(LocalDateTime.of(2026, 12, 8, 1, 0));
+        UUID addressId = UUID.randomUUID();
+        AddressCreateRequestDto createRequest = new AddressCreateRequestDto(
+                "홍길동",
+                "010-0000-0000",
+                "서울시 중구 세종대로 110",
+                "1층",
+                "04524",
+                true);
+        AddressUpdateRequestDto updateRequest = new AddressUpdateRequestDto("바꿈", null, null, null, null, true);
+
+        assertThatThrownBy(() -> addressService.createAddress(member.getMemberUuid(), createRequest))
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(ErrorCode.MEMBER_WITHDRAWN);
+        assertThatThrownBy(() -> addressService.updateAddress(member.getMemberUuid(), addressId, updateRequest))
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(ErrorCode.MEMBER_WITHDRAWN);
+        assertThatThrownBy(() -> addressService.deleteAddress(member.getMemberUuid(), addressId))
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(ErrorCode.MEMBER_WITHDRAWN);
+
+        verify(memberRepository, never()).findByMemberUuid(any());
+        verify(addressRepository, never()).findByAddressUuidAndDeletedAtIsNull(any());
+        verify(addressRepository, never()).findByMemberUuidAndDefaultAddressTrueAndDeletedAtIsNull(any());
+        verify(addressRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void defaultAddressCannotBeDeleted() {
         ShippingAddress address = ShippingAddress.create(
                 member.getMemberUuid(),
