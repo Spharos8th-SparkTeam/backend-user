@@ -16,13 +16,14 @@ public enum ErrorCode {
     INVALID_VERIFICATION_CODE(400, 4007, "인증번호가 올바르지 않습니다."),
     VERIFICATION_NOT_FOUND(400, 4008, "이메일 인증 정보를 찾을 수 없습니다."),
     PASSWORD_TOO_LONG(400, 4011, "비밀번호는 72바이트를 넘을 수 없습니다."),
-    EMAIL_PURPOSE_NOT_SUPPORTED(400, 4012, "현재 이메일 인증은 회원가입과 소셜 회원가입만 지원합니다."),
-    GOOGLE_EMAIL_MISMATCH(400, 4016, "Google 계정 이메일과 인증한 이메일이 다릅니다."),
+    EMAIL_PURPOSE_NOT_SUPPORTED(400, 4012, "지원하지 않는 이메일 인증 용도입니다."),
+    // 가입·재설정·변경의 새 비밀번호가 같은 규칙이다. 로그인과 현재 비밀번호는 이 코드로 거절하지 않는다.
     INVALID_SIGNUP_PASSWORD(400, 4013,
             "비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(! ~ - * ^) 중 3종류 이상이어야 합니다."),
     DEFAULT_ADDRESS_NOT_DELETABLE(400, 4014, "기본 배송지는 삭제할 수 없습니다."),
     // FIXME: 스키마는 활성 기본 배송지 0건을 허용한다. 삭제 4014가 기본을 남기므로 해제는 합의 전 이 번호로 거절한다. (#9)
     DEFAULT_ADDRESS_REQUIRED(400, 4015, "기본 배송지는 다른 배송지로 바꾼 뒤에 해제할 수 있습니다."),
+    GOOGLE_EMAIL_MISMATCH(400, 4016, "Google 계정 이메일과 인증한 이메일이 다릅니다."),
 
     // HTTP 401 (4100~4199)
     INVALID_EMAIL_OR_PASSWORD(401, 4100, "이메일 또는 비밀번호가 올바르지 않습니다."),

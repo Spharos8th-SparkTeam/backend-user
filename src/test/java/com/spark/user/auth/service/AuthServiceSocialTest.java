@@ -26,6 +26,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -60,6 +61,7 @@ class AuthServiceSocialTest {
                 emailVerificationService,
                 termsService,
                 mock(com.spark.user.common.crypto.OneWayHasher.class),
+                Clock.systemUTC(),
                 new com.spark.user.auth.service.SignupNicknameGenerator(() -> "freshname01"),
                 providerOf((PlatformTransactionManager) null),
                 providerOf(loginAccessToken),

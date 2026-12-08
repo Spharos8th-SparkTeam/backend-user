@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -178,6 +179,7 @@ class AuthServiceLoginTest {
                 mock(EmailVerificationService.class),
                 mock(TermsService.class),
                 hasher,
+                Clock.systemUTC(),
                 new SignupNicknameGenerator(() -> "freshname01"),
                 providerOf((PlatformTransactionManager) null),
                 providerOf(tokens),

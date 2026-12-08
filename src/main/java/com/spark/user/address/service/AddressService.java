@@ -8,6 +8,7 @@ import com.spark.user.address.repository.ShippingAddressRepository;
 import com.spark.user.auth.CurrentMember;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
+import com.spark.user.member.entity.Member;
 import com.spark.user.member.repository.MemberRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -44,7 +45,7 @@ public class AddressService {
 
     @Transactional
     public AddressResponseDto createAddress(UUID userId, AddressCreateRequestDto request) {
-        currentMember.requireOwnUser(userId);
+        currentMember.requireOwnAuthenticatedUser(userId);
         lockOwnMember(userId);
         boolean makeDefault = Boolean.TRUE.equals(request.getDefaultAddress());
         if (makeDefault) {
@@ -64,7 +65,7 @@ public class AddressService {
 
     @Transactional
     public AddressResponseDto updateAddress(UUID userId, UUID addressId, AddressUpdateRequestDto request) {
-        currentMember.requireOwnUser(userId);
+        currentMember.requireOwnAuthenticatedUser(userId);
         lockOwnMember(userId);
         ShippingAddress address = requireOwnAddress(userId, addressId);
         if (Boolean.TRUE.equals(request.getDefaultAddress())) {
@@ -85,7 +86,7 @@ public class AddressService {
 
     @Transactional
     public void deleteAddress(UUID userId, UUID addressId) {
-        currentMember.requireOwnUser(userId);
+        currentMember.requireOwnAuthenticatedUser(userId);
         lockOwnMember(userId);
         ShippingAddress address = requireOwnAddress(userId, addressId);
         address.markDeleted(LocalDateTime.now());
@@ -116,8 +117,9 @@ public class AddressService {
     // 배송지와 기본 배송지는 이 잠금 다음에 읽는다.
     // 잠금 없이 수정이 주소를 읽으면, 먼저 커밋된 삭제의 deleted_at을 다시 비울 수 있다.
     private void lockOwnMember(UUID userId) {
-        if (members().findByMemberUuidForUpdate(userId).isEmpty()) {
-            throw missingMember();
+        Member member = members().findByMemberUuidForUpdate(userId).orElseThrow(AddressService::missingMember);
+        if (member.isWithdrawn()) {
+            throw new BusinessException(ErrorCode.MEMBER_WITHDRAWN);
         }
     }
 

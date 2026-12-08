@@ -23,3 +23,14 @@ eureka:
       defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://eureka:8761/eureka/}
   instance:
     prefer-ip-address: ${EUREKA_INSTANCE_PREFER_IP_ADDRESS:true}
+
+# 계정, 앱 비밀번호, 발신 주소는 배포 Secret이다.
+MAIL_HOST: smtp.gmail.com
+MAIL_PORT: "587"
+MAIL_SMTP_STARTTLS: "true"
+
+# 코드가 읽는 키 이름이다. 별도 합의값이 없어 로컬 연동 값을 Dev 설정안으로 둔다.
+# 공유 Dev Gateway·프론트와 같은지 팀 확인이 필요하다.
+JWT_ISSUER: http://user-service.local
+JWT_AUDIENCE: respark
+JWT_ACCESS_TOKEN_TTL: PT1H

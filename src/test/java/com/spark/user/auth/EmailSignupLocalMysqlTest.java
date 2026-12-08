@@ -939,7 +939,7 @@ class EmailSignupLocalMysqlTest {
     }
 
     @Test
-    void rejectsDeferredPurposesBeforeSendOrConfirm() throws Exception {
+    void passwordAndWithdrawPurposesReturnOneTimeToken() throws Exception {
         for (String purpose : List.of("PASSWORD_RESET", "PASSWORD_CHANGE", "WITHDRAW")) {
             String email = email();
             mockMvc.perform(post("/api/v1/email/verifications")
@@ -947,19 +947,29 @@ class EmailSignupLocalMysqlTest {
                             .content("""
                                     {"email":"%s","purpose":"%s"}
                                     """.formatted(email, purpose)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.status").value(400))
-                    .andExpect(jsonPath("$.code").value(4012))
-                    .andExpect(jsonPath("$.message").value("현재 이메일 인증은 회원가입과 소셜 회원가입만 지원합니다."));
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.verificationToken").doesNotExist());
+            String code = sentCode.get();
+            assertThat(code).hasSize(6);
+            String wrongCode = "000000".equals(code) ? "000001" : "000000";
             mockMvc.perform(post("/api/v1/email/verifications")
                             .contentType("application/json")
                             .content("""
-                                    {"email":"%s","purpose":"%s","verificationCode":"123456"}
-                                    """.formatted(email, purpose)))
+                                    {"email":"%s","purpose":"%s","verificationCode":"%s"}
+                                    """.formatted(email, purpose, wrongCode)))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value(4012));
-            assertThat(challengeCount(email)).isZero();
-            verify(emailSender, never()).sendVerificationCode(eq(email), eq(purpose), any(), any());
+                    .andExpect(jsonPath("$.code").value(4007));
+            String token = JsonPath.read(mockMvc.perform(post("/api/v1/email/verifications")
+                            .contentType("application/json")
+                            .content("""
+                                    {"email":"%s","purpose":"%s","verificationCode":"%s"}
+                                    """.formatted(email, purpose, code)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.purpose").value(purpose))
+                    .andExpect(jsonPath("$.verificationToken").isNotEmpty())
+                    .andReturn().getResponse().getContentAsString(), "$.verificationToken");
+            assertThat(token).isNotEqualTo(code);
+            verify(emailSender).sendVerificationCode(eq(email), eq(purpose), any(), eq(code));
         }
     }
 

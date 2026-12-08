@@ -31,6 +31,7 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -119,19 +120,25 @@ class AuthServiceSignupTest {
     }
 
     @Test
-    void signupPasswordPolicyDoesNotApplyToLoginOrPasswordChange() {
-        // 가입 규칙에 못 미치는 비밀번호도 로그인·변경 경로에서는 4013으로 거절하지 않는다.
+    void newPasswordPolicySkipsLoginAndCurrentPassword() {
+        // 로그인과 현재 비밀번호는 4013으로 거절하지 않는다. 새 비밀번호만 거절한다.
         assertThatThrownBy(() -> authService.login(new AuthLoginRequestDto("user@example.com", "short")))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
         assertThatThrownBy(() -> authService.resetPassword(
-                        new AuthPasswordResetRequestDto("user@example.com", "short")))
+                        new AuthPasswordResetRequestDto("user@example.com", "token", "short")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_SIGNUP_PASSWORD);
+        assertThatThrownBy(() -> authService.updatePassword(
+                        new AuthPasswordUpdateRequestDto("short", "NewPassword1!", "token")))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.LOGIN_REQUIRED);
-        assertThatThrownBy(() -> authService.updatePassword(new AuthPasswordUpdateRequestDto("short", "short")))
+        assertThatThrownBy(() -> authService.updatePassword(
+                        new AuthPasswordUpdateRequestDto("Password123!", "short", "token")))
                 .extracting("errorCode")
-                .isEqualTo(ErrorCode.LOGIN_REQUIRED);
+                .isEqualTo(ErrorCode.INVALID_SIGNUP_PASSWORD);
         verify(hasher, never()).hash(any());
+        verify(emailVerificationService, never()).requireConsumableProof(any(), any(), any());
     }
 
     @Test
@@ -352,6 +359,7 @@ class AuthServiceSignupTest {
                 emailVerificationService,
                 termsService,
                 hasher,
+                Clock.systemUTC(),
                 nicknameGenerator,
                 transactionManager,
                 providerOf((LoginAccessToken) null),

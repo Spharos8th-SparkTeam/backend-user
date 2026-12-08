@@ -1,21 +1,85 @@
-﻿구분,요구사항 이름,HTTP Method,Version,URI,req(요청),res(응답),상태코드,비고
-회원,이메일 인증번호 발송/확인,POST,/api/v1,/email/verifications,"발송 ex)
+구분,요구사항 이름,HTTP Method,Version,URI,req(요청),res(응답),상태코드,비고
+회원,이메일 인증번호 발송/확인,POST,/api/v1,/email/verifications,"발송 SIGNUP ex)
 {
   ""email"": ""user@example.com"",
   ""purpose"": ""SIGNUP""
 }
 
-확인 ex)
+확인 SIGNUP ex)
 {
   ""email"": ""user@example.com"",
   ""purpose"": ""SIGNUP"",
   ""verificationCode"": ""123456""
-}","ex)
+}
+
+발송 PASSWORD_RESET ex)
+{
+  ""email"": ""user@example.com"",
+  ""purpose"": ""PASSWORD_RESET""
+}
+
+확인 PASSWORD_RESET ex)
+{
+  ""email"": ""user@example.com"",
+  ""purpose"": ""PASSWORD_RESET"",
+  ""verificationCode"": ""123456""
+}
+
+발송 PASSWORD_CHANGE ex)
+{
+  ""email"": ""user@example.com"",
+  ""purpose"": ""PASSWORD_CHANGE""
+}
+
+확인 PASSWORD_CHANGE ex)
+{
+  ""email"": ""user@example.com"",
+  ""purpose"": ""PASSWORD_CHANGE"",
+  ""verificationCode"": ""123456""
+}","발송 201 ex)
 {
   ""email"": ""user@example.com"",
   ""purpose"": ""SIGNUP"",
   ""expiresAt"": ""2026-11-27T07:40:00""
-}",201(발송) / 200(확인),우선순위. purpose는 SIGNUP 또는 SOCIAL_SIGNUP. 두 증표는 서로 쓸 수 없다. 확인 200만 verificationToken을 준다. 응답에 코드/해시 없음. 발송 제한은 용도별로 센다.
+}
+
+확인 200 ex)
+{
+  ""email"": ""user@example.com"",
+  ""purpose"": ""SIGNUP"",
+  ""expiresAt"": ""2026-11-27T07:40:00"",
+  ""verificationToken"": ""example-verification-token""
+}
+
+발송 201 PASSWORD_RESET ex)
+{
+  ""email"": ""user@example.com"",
+  ""purpose"": ""PASSWORD_RESET"",
+  ""expiresAt"": ""2026-11-27T07:40:00""
+}
+
+확인 200 PASSWORD_RESET ex)
+{
+  ""email"": ""user@example.com"",
+  ""purpose"": ""PASSWORD_RESET"",
+  ""expiresAt"": ""2026-11-27T07:40:00"",
+  ""verificationToken"": ""example-verification-token""
+}
+
+발송 201 PASSWORD_CHANGE ex)
+{
+  ""email"": ""user@example.com"",
+  ""purpose"": ""PASSWORD_CHANGE"",
+  ""expiresAt"": ""2026-11-27T07:40:00""
+}
+
+확인 200 PASSWORD_CHANGE ex)
+{
+  ""email"": ""user@example.com"",
+  ""purpose"": ""PASSWORD_CHANGE"",
+  ""expiresAt"": ""2026-11-27T07:40:00"",
+  ""verificationToken"": ""example-verification-token""
+}",201(발송) / 200(확인),우선순위. verificationCode는 확인 요청에만 있다. verificationToken은 확인 200에만 있고 발송 201에는 없다. purpose는 SIGNUP, SOCIAL_SIGNUP, PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW. SIGNUP과 SOCIAL_SIGNUP 증표는 서로 쓸 수 없다. SOCIAL_SIGNUP, PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW도 SIGNUP과 같은 발송 201·확인 200이다. 응답에 코드/해시는 없다. 발송 제한은 용도별로 센다.
 회원,소셜 회원가입,POST,/api/v1,/auth/social/signup,"ex)
 {
   ""provider"": ""GOOGLE"",
@@ -191,14 +255,20 @@
 회원,비밀번호 찾기 (재설정),POST,/api/v1,/auth/password/reset,"ex)
 {
   ""email"": ""user@example.com"",
+  ""verificationToken"": ""example-verification-token"",
   ""password"": ""NewPassword123!""
-}",,204,PASSWORD_RESET 인증 완료 전제
+}",,204,로그인 불필요. Authorization을 넣지 않는다. 요청 필드는 email, verificationToken, password다. password가 새 비밀번호다. PASSWORD_RESET 확인 200 증표만 받는다. SIGNUP 등 다른 용도나 이메일 불일치는 400/4004다. 없는 계정·정지·탈퇴는 구분하지 않고 같은 401/4100이다. 이메일·용도 확인 후 1회 사용. password는 가입과 같은 새 비밀번호 규칙이며 10~20자와 숫자·영문 대문자·영문 소문자·특수문자(! ~ - * ^) 중 3종류 이상이다. 불일치는 400/4013이고 72바이트 초과는 400/4011이다. 그 실패는 증표를 소비하지 않는다. 로그인 입력에는 적용하지 않는다.
 회원,비밀번호 변경,PATCH,/api/v1,/auth/password,"ex)
 {
   ""currentPassword"": ""OldPassword123!"",
+  ""verificationToken"": ""example-verification-token"",
   ""password"": ""NewPassword123!""
-}",,204,PASSWORD_CHANGE 인증 완료 전제
-회원,회원 탈퇴,DELETE,/api/v1,/users/{userId},,,204,WITHDRAW 인증 완료 전제
+}",,204,Bearer와 현재 비밀번호와 PASSWORD_CHANGE 확인 200 증표. 요청 필드는 currentPassword, verificationToken, password다. password가 새 비밀번호다. 다른 용도 증표와 이메일 불일치는 400/4004다. 틀린 currentPassword는 401/4100이고 해시와 증표는 남는다. 정지 401/4101, 탈퇴 401/4102는 로그인과 같다. 성공 시 1회 사용. 새 password는 가입·재설정과 같은 10~20자·3종류 규칙이다. 불일치는 400/4013이고 72바이트 초과는 400/4011이며 증표는 남는다. currentPassword는 저장 해시만 확인한다.
+회원,회원 탈퇴,DELETE,/api/v1,/users/{userId},"ex)
+{
+  ""currentPassword"": ""OldPassword123!"",
+  ""verificationToken"": ""example-verification-token""
+}",,204,본인 Bearer와 currentPassword, WITHDRAW 확인 200의 verificationToken. 성공 204는 WITHDRAWN과 withdrawnAt만 저장하고 증표를 1회 소비한다. 다른 용도 증표는 400/4004이고 저장하지 않는다. 틀린 currentPassword는 401/4100이고 증표는 남는다. 탈퇴 전 토큰의 본인 조회는 401/4102다. 거래 데이터 범위는 합의 전
 회원,이용약관 목록/상세 조회,GET,/api/v1,/terms,,"ex)
 [
   {

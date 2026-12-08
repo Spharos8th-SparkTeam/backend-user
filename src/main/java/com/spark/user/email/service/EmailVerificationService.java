@@ -63,7 +63,7 @@ public class EmailVerificationService {
     }
 
     public EmailVerificationResponseDto createEmailVerification(EmailVerificationRequestDto request) {
-        if (!proofPurpose(request.getPurpose())) {
+        if (!supportedPurpose(request.getPurpose())) {
             throw new BusinessException(ErrorCode.EMAIL_PURPOSE_NOT_SUPPORTED);
         }
         if (request.confirmationRequested()) {
@@ -84,13 +84,15 @@ public class EmailVerificationService {
         return requireConsumableProof(email, "SOCIAL_SIGNUP", verificationToken);
     }
 
-    private EmailChallenge requireConsumableProof(String email, String purpose, String verificationToken) {
+    // 비밀번호 재설정·변경·탈퇴도 같은 증표를 쓴다. 이메일과 용도가 다르면 소비하지 않는다.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public EmailChallenge requireConsumableProof(String email, String purpose, String verificationToken) {
         String sentAddress = email.trim();
-        if (!acceptableToken(verificationToken)) {
+        if (!supportedPurpose(purpose) || !acceptableToken(verificationToken)) {
             throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
         EmailChallenge challenge = latestChallenge(sentAddress, purpose, ErrorCode.EMAIL_NOT_VERIFIED);
-        // DB 대조가 같아도 발송 때 저장한 주소와 다르면 가입으로 받지 않는다.
+        // DB 대조가 같아도 발송 때 저장한 주소와 다르면 받지 않는다.
         if (!sentAddress.equals(challenge.getEmail())) {
             throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
@@ -123,7 +125,7 @@ public class EmailVerificationService {
     @Transactional
     public EmailVerificationResponseDto sendVerification(EmailVerificationRequestDto request) {
         String email = request.getEmail().trim();
-        if (proofPurpose(request.getPurpose())) {
+        if (supportedPurpose(request.getPurpose())) {
             enforceSendLimit(email, request.getPurpose());
         }
         String code = newVerificationCode();
@@ -143,27 +145,22 @@ public class EmailVerificationService {
     @Transactional(noRollbackFor = BusinessException.class)
     public EmailVerificationResponseDto confirmVerification(EmailVerificationRequestDto request) {
         String email = request.getEmail().trim();
+        String purpose = request.getPurpose();
         String code = request.getVerificationCode() == null ? "" : request.getVerificationCode().trim();
         if (!code.matches("\\d{6}")) {
             throw new BusinessException(ErrorCode.INVALID_VERIFICATION_CODE);
         }
-        boolean proof = proofPurpose(request.getPurpose());
-        EmailVerificationLimit limit = null;
         LocalDateTime now = LocalDateTime.now(clock);
         // 발송과 같이 제한 행을 먼저 잠근 뒤 챌린지를 본다.
-        if (proof) {
-            limit = lockExistingLimit(email, request.getPurpose());
-        }
-        EmailChallenge challenge = latestChallenge(email, request.getPurpose(), ErrorCode.VERIFICATION_NOT_FOUND);
+        EmailVerificationLimit limit = lockExistingLimit(email, purpose);
+        EmailChallenge challenge = latestChallenge(email, purpose, ErrorCode.VERIFICATION_NOT_FOUND);
         // DB 대조가 같아도 발송 때 저장한 주소와 다르면 증표를 주지 않는다.
         if (!email.equals(challenge.getEmail())) {
             throw new BusinessException(ErrorCode.VERIFICATION_NOT_FOUND);
         }
-        if (proof) {
-            limit.releaseIfExpired(now);
-            if (limit.isLocked(now)) {
-                throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_ATTEMPT_LIMIT);
-            }
+        limit.releaseIfExpired(now);
+        if (limit.isLocked(now)) {
+            throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_ATTEMPT_LIMIT);
         }
         if (challenge.verificationCodeConsumed()) {
             throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_ALREADY_USED);
@@ -172,30 +169,22 @@ public class EmailVerificationService {
             throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
         }
         if (!oneWayHasher.matches(code, challenge.verificationCodeHash())) {
-            if (proof) {
-                boolean locked = limit.recordFailure(
-                        now,
-                        limitProperties.getMaxFailedAttempts(),
-                        limitProperties.getAttemptLockDuration());
-                limits().saveAndFlush(limit);
-                throw new BusinessException(locked
-                        ? ErrorCode.EMAIL_VERIFICATION_ATTEMPT_LIMIT
-                        : ErrorCode.INVALID_VERIFICATION_CODE);
-            }
-            throw new BusinessException(ErrorCode.INVALID_VERIFICATION_CODE);
-        }
-        String verificationToken = null;
-        if (proof) {
-            verificationToken = newVerificationToken();
-            challenge.replaceVerificationCodeWithToken(oneWayHasher.hash(verificationToken), now);
-            limit.clearFailures();
+            boolean locked = limit.recordFailure(
+                    now,
+                    limitProperties.getMaxFailedAttempts(),
+                    limitProperties.getAttemptLockDuration());
             limits().saveAndFlush(limit);
-        } else {
-            challenge.consume(now);
+            throw new BusinessException(locked
+                    ? ErrorCode.EMAIL_VERIFICATION_ATTEMPT_LIMIT
+                    : ErrorCode.INVALID_VERIFICATION_CODE);
         }
+        String verificationToken = newVerificationToken();
+        challenge.replaceVerificationCodeWithToken(oneWayHasher.hash(verificationToken), now);
+        limit.clearFailures();
+        limits().saveAndFlush(limit);
         challenges().saveAndFlush(challenge);
         log.info("이메일 인증 확인. challengeId={}", challenge.getChallengeId());
-        return response(challenge.getEmail(), request.getPurpose(), challenge.getExpiresAt(), verificationToken);
+        return response(challenge.getEmail(), purpose, challenge.getExpiresAt(), verificationToken);
     }
 
     // 한도 행을 먼저 잠근 뒤 건수를 센다. 읽고 따로 넣는 흐름이면 동시에 한도를 넘길 수 있다.
@@ -218,6 +207,7 @@ public class EmailVerificationService {
         return latest != null && !latest.isEmpty() && latest.get(0) != null && latest.get(0).longValue() == 1L;
     }
 
+    // 제한 행은 발송에서만 만든다. 확인이 없는 주소로 행을 만들면 발송 이력과 어긋난다.
     private EmailVerificationLimit lockLimit(String email, String purpose) {
         EmailVerificationLimitRepository repository = limits();
         repository.insertIgnore(email, purpose);
@@ -231,8 +221,12 @@ public class EmailVerificationService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.VERIFICATION_NOT_FOUND));
     }
 
-    private static boolean proofPurpose(String purpose) {
-        return "SIGNUP".equals(purpose) || "SOCIAL_SIGNUP".equals(purpose);
+    private static boolean supportedPurpose(String purpose) {
+        return "SIGNUP".equals(purpose)
+                || "SOCIAL_SIGNUP".equals(purpose)
+                || "PASSWORD_RESET".equals(purpose)
+                || "PASSWORD_CHANGE".equals(purpose)
+                || "WITHDRAW".equals(purpose);
     }
 
     private EmailChallenge latestChallenge(String email, String purpose, ErrorCode missing) {
