@@ -4,6 +4,7 @@ import com.spark.user.auth.CurrentMember;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.payout.dto.response.PayoutAccountInternalResponseDto;
 import com.spark.user.payout.dto.response.PayoutAccountStatusResponseDto;
 import com.spark.user.payout.dto.response.PayoutOnboardingLinkResponseDto;
 import com.spark.user.payout.entity.MemberStripeAccount;
@@ -47,6 +48,13 @@ public class PayoutOnboardingService {
                 .orElseGet(() -> PayoutAccountStatusResponseDto.unregistered(userId));
     }
 
+    // 호출 서비스의 로그인 회원과 경로 userId를 비교하지 않는다.
+    public PayoutAccountInternalResponseDto getPayoutAccount(UUID userId) {
+        return mappings().findByMemberUuid(userId)
+                .map(mapping -> registered(userId, mapping.getStripeAccountId()))
+                .orElseGet(() -> PayoutAccountInternalResponseDto.unregistered(userId));
+    }
+
     public PayoutOnboardingLinkResponseDto createOnboardingLink(UUID userId) {
         currentMember.requireOwnUser(userId);
         requireMember(userId);
@@ -65,6 +73,19 @@ public class PayoutOnboardingService {
             return "COMPLETE";
         }
         return "INCOMPLETE";
+    }
+
+    // 예금주, 은행명, last4는 Stripe 조회 결과만 응답에 담는다. 매핑 행은 바꾸지 않는다.
+    private PayoutAccountInternalResponseDto registered(UUID userId, String stripeAccountId) {
+        StripeConnectedAccount account = retrieve(stripeAccountId);
+        return PayoutAccountInternalResponseDto.builder()
+                .userId(userId)
+                .registrationStatus(registrationStatus(account))
+                .stripeAccountId(stripeAccountId)
+                .holderName(account.holderName())
+                .bankName(account.bankName())
+                .last4(account.last4())
+                .build();
     }
 
     private StripeAccountLink createLink(String stripeAccountId) {

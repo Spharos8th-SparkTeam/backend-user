@@ -4,18 +4,36 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 @Configuration
 public class LoginSecurityConfig {
+
+    // 브라우저 로그인 체인에 넣지 않는다. 서비스 토큰이 없으면 컨트롤러까지 내려가지 않는다.
+    @Bean
+    @Order(0)
+    SecurityFilterChain internalServiceChain(HttpSecurity http, Environment environment) throws Exception {
+        http.securityMatcher("/internal/**");
+        stateless(http);
+        http.anonymous(AbstractHttpConfigurer::disable);
+        http.authorizeHttpRequests(auth -> auth.anyRequest().authenticated());
+        http.addFilterBefore(
+                new InternalServiceAuthenticationFilter(environment),
+                UsernamePasswordAuthenticationFilter.class);
+        http.exceptionHandling(exceptions -> exceptions
+                .authenticationEntryPoint(new ServiceAuthenticationEntryPoint()));
+        return http.build();
+    }
 
     // 검증 설정이 없어도 보호 경로는 이 체인에 남긴다. 빠지면 아래 permitAll로 컨트롤러까지 열린다.
     @Bean

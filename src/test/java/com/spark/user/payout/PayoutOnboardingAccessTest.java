@@ -26,6 +26,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -45,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("standalone")
 class PayoutOnboardingAccessTest {
 
+    private static final String SERVICE_TOKEN = "test-service-token";
     private static final String MAPPED_ACCOUNT_ID = "acct_test_double";
     private static final String CLIENT_ACCOUNT_ID = "acct_from_client";
     private static final String LINK_URL = "https://connect.stripe.test/setup/example";
@@ -53,6 +55,7 @@ class PayoutOnboardingAccessTest {
     @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
         LoginJwtTestSupport.registerConnected(registry);
+        registry.add("INTERNAL_SERVICE_TOKEN", () -> SERVICE_TOKEN);
     }
 
     @Autowired
@@ -176,13 +179,16 @@ class PayoutOnboardingAccessTest {
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.registrationStatus").value("INCOMPLETE"));
+                .andExpect(jsonPath("$.registrationStatus").value("INCOMPLETE"))
+                .andExpect(content().string(not(containsString("acct_"))));
         when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
                 .thenReturn(new StripeConnectedAccount(true, true, false));
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.registrationStatus").value("COMPLETE"));
+                .andExpect(jsonPath("$.registrationStatus").value("COMPLETE"))
+                .andExpect(jsonPath("$.stripeAccountId").doesNotExist())
+                .andExpect(content().string(not(containsString("acct_"))));
 
         verify(stripeConnectClient, times(2)).createOnboardingLink(eq(MAPPED_ACCOUNT_ID));
         verify(stripeConnectClient, never()).createOnboardingLink(eq(CLIENT_ACCOUNT_ID));
@@ -210,6 +216,96 @@ class PayoutOnboardingAccessTest {
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value(5020))
                 .andExpect(jsonPath("$.registrationStatus").doesNotExist());
+    }
+
+    @Test
+    void browserLoginDoesNotOpenInternalLookup() throws Exception {
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(get("/internal/api/v1/users/" + userId + "/payout-account"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4106));
+        mockMvc.perform(get("/internal/api/v1/users/" + userId + "/payout-account")
+                        .header("Authorization", authorization))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4106));
+        mockMvc.perform(get("/internal/api/v1/users/" + userId + "/payout-account")
+                        .header("X-Service-Token", "wrong-token"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4106));
+        verify(stripeConnectClient, never()).retrieveAccount(any());
+    }
+
+    @Test
+    void missingMappingSkipsStripe() throws Exception {
+        String otherUserId = UUID.randomUUID().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(get("/internal/api/v1/users/" + otherUserId + "/payout-account")
+                        .header("X-Service-Token", SERVICE_TOKEN)
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(otherUserId))
+                .andExpect(jsonPath("$.registrationStatus").value("UNREGISTERED"))
+                .andExpect(jsonPath("$.stripeAccountId").value(nullValue()))
+                .andExpect(jsonPath("$.holderName").value(nullValue()))
+                .andExpect(jsonPath("$.bankName").value(nullValue()))
+                .andExpect(jsonPath("$.last4").value(nullValue()));
+        verify(stripeConnectClient, never()).retrieveAccount(any());
+        verify(mappingRepository, never()).save(any());
+    }
+
+    @Test
+    void mappedAccountReportsStatusFromStripeGet() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
+                .thenReturn(new StripeConnectedAccount(true, true, true, null, null, null));
+        String userId = member.getMemberUuid().toString();
+
+        mockMvc.perform(get("/internal/api/v1/users/" + userId + "/payout-account")
+                        .header("X-Service-Token", SERVICE_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registrationStatus").value("INCOMPLETE"))
+                .andExpect(jsonPath("$.stripeAccountId").value(MAPPED_ACCOUNT_ID))
+                .andExpect(jsonPath("$.holderName").value(nullValue()))
+                .andExpect(jsonPath("$.bankName").value(nullValue()))
+                .andExpect(jsonPath("$.last4").value(nullValue()))
+                .andExpect(content().string(not(containsString("ba_"))));
+
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
+                .thenReturn(new StripeConnectedAccount(true, true, false, "홍길동", "예시은행", "6789"));
+        mockMvc.perform(get("/internal/api/v1/users/" + userId + "/payout-account")
+                        .header("X-Service-Token", SERVICE_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registrationStatus").value("COMPLETE"))
+                .andExpect(jsonPath("$.stripeAccountId").value(MAPPED_ACCOUNT_ID))
+                .andExpect(jsonPath("$.holderName").value("홍길동"))
+                .andExpect(jsonPath("$.bankName").value("예시은행"))
+                .andExpect(jsonPath("$.last4").value("6789"))
+                .andExpect(content().string(not(containsString("ba_"))));
+
+        verify(stripeConnectClient, times(2)).retrieveAccount(eq(MAPPED_ACCOUNT_ID));
+        verify(mappingRepository, never()).save(any());
+    }
+
+    @Test
+    void ownStatusOmitsStripeAccountId() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
+                .thenReturn(new StripeConnectedAccount(true, true, false, "홍길동", "예시은행", "6789"));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registrationStatus").value("COMPLETE"))
+                .andExpect(jsonPath("$.stripeAccountId").doesNotExist())
+                .andExpect(jsonPath("$.holderName").doesNotExist())
+                .andExpect(jsonPath("$.bankName").doesNotExist())
+                .andExpect(jsonPath("$.last4").doesNotExist())
+                .andExpect(content().string(not(containsString("acct_"))));
     }
 
     private void stubMapping() {

@@ -539,3 +539,9 @@
 - 이슈 #35, `feature/35-stripeConnectOnboarding`. `origin/develop` `8bcc0bf`(#40 포함)를 일반 merge했다. 정산 온보딩만 남기고 Google 소셜 구현은 넣지 않았다. 비밀번호 재설정과 탈퇴 동작은 develop과 같다.
 - `./gradlew.bat test --offline`는 22개 스위트, 123건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 기존 로컬 DB를 바꾸지 않으려고 실행하지 않았다. `git diff --check`는 충돌 표시와 공백 오류가 없다.
 - 푸시, PR 머지, 배포는 하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. `GET /internal/api/v1/users/{userId}/payout-account`를 추가했다. `X-Service-Token`만 받고 브라우저 Bearer와 `requireOwnUser`는 쓰지 않는다. 매핑이 없으면 Stripe를 호출하지 않고 `UNREGISTERED`, `stripeAccountId` null이다. 있으면 기존과 같은 Stripe `GET /v1/accounts/{id}`로 `COMPLETE`/`INCOMPLETE`를 계산하고 `acct_`를 응답에 넣는다. `holderName`, `bankName`, `last4`는 그 응답에만 있고 DB와 SQL은 그대로다. 본인 상태 API 응답에는 `acct_`를 넣지 않는다.
+- 워크플로, Secret 등록, Gateway, SQL 파일은 바꾸지 않았다. `INTERNAL_SERVICE_TOKEN`이 없으면 앱은 기동하고 이 조회만 `401`/`4106`이다.
+- `./gradlew.bat test --offline`는 22개 스위트, 129건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 실행하지 않았다. Sandbox는 호출하지 않았다.

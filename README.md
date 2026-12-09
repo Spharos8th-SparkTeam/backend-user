@@ -32,9 +32,12 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 - `POST`, `GET /api/v1/users/{userId}/address`, `/account`
 - `POST /api/v1/users/{userId}/payout-account/onboarding-link`
 - `GET /api/v1/users/{userId}/payout-account/status`
+- `GET /internal/api/v1/users/{userId}/payout-account`
 - `GET /api/v1/terms`, `GET /api/v1/admin/{userId}`
 
-기존 `POST`/`GET /account`는 그대로다. Stripe 온보딩은 그 경로와 `payout_account`를 쓰지 않는다. 이미 연결된 계정만 다룬다. 로그인한 본인만 호출한다. 계정 ID는 요청으로 받지 않고 `member_stripe_account`에서 찾는다. 링크 응답은 이동할 URL과 만료 시각이다. 상태의 `COMPLETE`는 Stripe 계정 조회 결과만 반영한다. 회원 원장이 없으면 `404`/`4200`이다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 링크 발급은 `404`/`4201`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 완료로 표시하지 않는다. `4200`은 배송지와 같은 번호다. `4201`은 그 다음 번호이고, `5020`과 함께 기존 코드 값과 겹치지 않는다. 404 대역과 502 대역은 팀 합의 전이다.
+기존 `POST`/`GET /account`는 그대로다. Stripe 온보딩은 그 경로와 `payout_account`를 쓰지 않는다. 이미 연결된 계정만 다룬다. 로그인한 본인만 호출한다. 계정 ID는 요청으로 받지 않고 `member_stripe_account`에서 찾는다. 링크 응답은 이동할 URL과 만료 시각이다. 상태의 `COMPLETE`는 Stripe 계정 조회 결과만 반영한다. 본인 상태 응답에는 `acct_`를 넣지 않는다. 회원 원장이 없으면 `404`/`4200`이다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 링크 발급은 `404`/`4201`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 완료로 표시하지 않는다. `4200`은 배송지와 같은 번호다. `4201`은 그 다음 번호이고, `5020`과 함께 기존 코드 값과 겹치지 않는다. 404 대역과 502 대역은 팀 합의 전이다.
+
+`GET /internal/api/v1/users/{userId}/payout-account`는 다른 서비스만 호출한다. 헤더는 `X-Service-Token`이고 값은 `INTERNAL_SERVICE_TOKEN`이다. 브라우저 로그인 Bearer와 본인 확인으로는 열리지 않는다. Gateway의 `/api/v1/users/**`에도 없다. 매핑이 없으면 Stripe를 호출하지 않고 `registrationStatus`는 `UNREGISTERED`, `stripeAccountId`는 null이다. 매핑이 있으면 Stripe `GET /v1/accounts/{id}`만 본다. `COMPLETE`는 `detailsSubmitted`, `payoutsEnabled`이고 `currentlyDue`가 없을 때다. 아니면 `INCOMPLETE`다. 응답의 `stripeAccountId`는 `acct_`로 시작하는 매핑 값이다. `holderName`, `bankName`, `last4`는 그 조회에 값이 있을 때만 응답에 넣고 DB에 저장하지 않는다. 없으면 null이다. 계좌번호는 저장하지 않는다. 토큰이 없거나 다르면 `401`/`4106`이다. `4106`은 401 대역의 다음 번호다. 조회 실패는 상태 API와 같은 `502`/`5020`이다. 토큰이 비어 있으면 앱은 기동하고 이 조회만 `401`/`4106`이다. 워크플로는 이 환경변수를 넣지 않는다.
 
 ## 기술 스택
 
