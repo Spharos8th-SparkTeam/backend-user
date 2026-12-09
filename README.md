@@ -427,7 +427,7 @@ Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 | Gateway 내부 토큰 | `GATEWAY_INTERNAL_TOKEN_SECRET` | 이번 변경에서 전달하지 않음 |
 | Google Client ID | `GOOGLE_CLIENT_ID` | `GOOGLE_CLIENT_ID` |
 
-Google ID 토큰 audience는 로컬, Dev, Prod가 모두 환경변수 `GOOGLE_CLIENT_ID`를 읽는다. 로컬은 저장소 루트 `.env`의 `GOOGLE_CLIENT_ID`를 쓴다. `Deploy-Dev`와 `Deploy-Prod`는 GitHub Actions 저장소 Secret `GOOGLE_CLIENT_ID` 하나를 컨테이너의 같은 이름 환경변수로 넣는다. Dev와 Prod는 그 값을 같이 쓰고, `_DEV`, `_PROD` Secret과 `vars.*`는 쓰지 않는다. 프론트 환경변수 `AUTH_GOOGLE_ID`는 이 값과 같아야 한다. Client Secret은 회원 서비스와 Gateway에 넣지 않는다. 값이 없으면 앱과 이메일 가입·로그인은 기동하고, Google 인증은 성공으로 처리하지 않는다. 값은 저장소, 로그, 문서에 적지 않는다.
+Google ID 토큰 audience는 로컬, Dev, Prod가 모두 환경변수 `GOOGLE_CLIENT_ID`를 읽는다. 저장소 Secret `GOOGLE_CLIENT_ID`는 이미 등록되어 있고, `Deploy-Dev`와 `Deploy-Prod`가 그 값을 컨테이너 환경변수 `GOOGLE_CLIENT_ID`로 넣는다. `_DEV`, `_PROD`로 나누지 않고 `vars.*`도 쓰지 않는다. 프론트 `AUTH_GOOGLE_ID`는 그 값과 같아야 한다. Client Secret은 회원 서비스와 Gateway에 넣지 않는다. 로컬은 저장소 루트 `.env`의 `GOOGLE_CLIENT_ID`를 쓴다. 로컬 값이 없으면 앱과 이메일 가입·로그인은 기동하고, Google 인증은 성공으로 처리하지 않는다. 값은 저장소, 로그, 문서에 적지 않는다.
 
 DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱은 외부에서 주입한 전체 JDBC URL을 쓴다. Dev·Prod Secret에는 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 포함한 전체 URL을 넣는다. Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 이 예시를 워크플로 파일에 적지 않는다. 주석인 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 주소는 `http://eureka:8761/eureka/`이고, Deploy-Prod가 등록, 조회, IP 우선을 컨테이너 환경변수로 넣는다.
 
@@ -437,7 +437,7 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱�
 
 `Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. 같은 잡은 `EUREKA_CLIENT_ENABLED=true`, 등록·조회, `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/`, `EUREKA_INSTANCE_PREFER_IP_ADDRESS=true`를 넣는다. 컨테이너가 실행 중이면 Gateway `127.0.0.1:8000`의 `GET /api/v1/terms`와 discovery locator 경로 `GET /user-service/api/v1/terms`를 5초 간격으로 최대 3분 확인한다. 둘 중 하나가 `200`이면 배포가 성공한다. 현재 팀 Gateway에는 `/api/v1/terms` 직접 라우트가 없고, locator가 소문자 서비스 이름 `user-service`를 앞에 붙인다. 운영 서버에서 이 호출은 이번 변경으로 실행하지 않았다.
 
-`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 공유 Dev·Prod `user` 스키마에는 초기 SQL과 보완 SQL을 적용하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
+`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 빈 로컬 DB는 `docs/sql/member-init.sql`을 한 번 실행한다. 테이블이 있는 로컬 DB는 `docs/sql/member-social-account.sql`만 실행한다. 공유 Dev `user`에는 `docs/sql/member-social-account.sql`이 이미 적용되어 `member_social_account` 테이블과 이메일 용도 `SOCIAL_SIGNUP`이 있다. 그 파일과 `docs/sql/member-init.sql`은 공유 Dev에서 다시 실행하지 않는다. Prod에 이 엔티티가 들어가기 전에는 `docs/sql/member-social-account.sql`만 한 번 필요하고, `docs/sql/member-init.sql`은 실행하지 않는다. 배포 잡은 SQL을 실행하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
 
 이미지는 `user-service`다. 이 저장소에는 Config Server 클라이언트가 없고, 위 Secret을 `docker run -e`로 전달한다.
 
