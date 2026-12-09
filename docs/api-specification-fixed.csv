@@ -246,7 +246,7 @@
   ""userId"": ""11111111-1111-4111-8111-111111111111"",
   ""registrationStatus"": ""INCOMPLETE""
 }",200,우선순위. 회원 없음 404/4200. 매핑 없음은 200 UNREGISTERED. INCOMPLETE와 COMPLETE는 Stripe 조회 결과. 복귀만으로 COMPLETE가 되지 않음. 조회 실패 502/5020. 401/4103 로그인 필요. 403/4300 다른 회원. 4200과 5020은 대역 합의 전. 상태 조회의 매핑 없음은 4201이 아님. 본인 상태 응답에는 acct_를 넣지 않음
-회원,정산 계좌 내부 조회,GET,/internal/api/v1,/users/{userId}/payout-account,,"ex)
+회원,정산 계좌 조회,GET,/api/v1,/users/{userId}/payout-account,,"ex)
 {
   ""userId"": ""11111111-1111-4111-8111-111111111111"",
   ""registrationStatus"": ""COMPLETE"",
@@ -254,7 +254,7 @@
   ""holderName"": ""홍길동"",
   ""bankName"": ""예시은행"",
   ""last4"": ""6789""
-}",200,서비스 간 인증 X-Service-Token. 브라우저 로그인 Bearer와 본인 확인은 받지 않음. 매핑 없음은 200 UNREGISTERED이고 stripeAccountId는 null이며 Stripe를 호출하지 않음. COMPLETE는 detailsSubmitted와 payoutsEnabled이고 currentlyDue가 없을 때. 아니면 INCOMPLETE. holderName bankName last4는 Stripe 조회 응답에만 있고 없으면 null. DB에 저장하지 않음. 계좌번호는 저장하지 않고 응답에도 없음. 인증 실패 401/4106. 조회 실패 502/5020
+}",200,로그인 Bearer. Gateway의 X-Internal-Token이 있으면 그 회원 UUID와 경로 userId가 같을 때만 연다. 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. 매핑 없음은 200 UNREGISTERED이고 stripeAccountId는 null이며 Stripe를 호출하지 않음. COMPLETE는 detailsSubmitted와 payoutsEnabled이고 currentlyDue가 없을 때. 아니면 INCOMPLETE. holderName bankName last4는 Stripe 조회 응답에만 있고 없으면 null. DB에 저장하지 않음. 계좌번호는 저장하지 않고 응답에도 없음. 로그인 없음 401/4103. 다른 회원 403/4300. 조회 실패 502/5020. 본인 상태 API 응답에는 acct_를 넣지 않음
 회원,회원 정보(프로필) 수정,PATCH,/api/v1,/users/{userId},"ex)
 {
   ""nickname"": ""respark_new"",

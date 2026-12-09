@@ -48,8 +48,9 @@ public class PayoutOnboardingService {
                 .orElseGet(() -> PayoutAccountStatusResponseDto.unregistered(userId));
     }
 
-    // 호출 서비스의 로그인 회원과 경로 userId를 비교하지 않는다.
+    // Bearer와 Gateway의 X-Internal-Token은 requireOwnUser가 경로 userId와 비교한다.
     public PayoutAccountInternalResponseDto getPayoutAccount(UUID userId) {
+        currentMember.requireOwnUser(userId);
         return mappings().findByMemberUuid(userId)
                 .map(mapping -> registered(userId, mapping.getStripeAccountId()))
                 .orElseGet(() -> PayoutAccountInternalResponseDto.unregistered(userId));

@@ -39,9 +39,8 @@ class UserServiceApplicationTests {
                 "/api/v1/users/{userId}/account",
                 "/api/v1/users/{userId}/payout-account/onboarding-link",
                 "/api/v1/users/{userId}/payout-account/status",
-                "/internal/api/v1/users/{userId}/payout-account",
-                "X-Service-Token",
-                "401/4106",
+                "\"/api/v1/users/{userId}/payout-account\":",
+                "stripeAccountId",
                 "UNREGISTERED",
                 "404/4200",
                 "404/4201",
@@ -50,6 +49,10 @@ class UserServiceApplicationTests {
                 "정산 계좌가 등록되어 있지 않습니다.",
                 "/api/v1/terms",
                 "/api/v1/admin/{userId}");
+        assertThat(body).doesNotContain("X-Service-Token");
+        assertThat(body).doesNotContain("INTERNAL_SERVICE_TOKEN");
+        assertThat(body).doesNotContain("/internal/api/v1/");
+        assertThat(body).doesNotContain("4106");
         assertThat(body).doesNotContain("/api/v1/members");
         assertThat(body).doesNotContain("profile-cards");
         assertThat(body).doesNotContain("/reports");

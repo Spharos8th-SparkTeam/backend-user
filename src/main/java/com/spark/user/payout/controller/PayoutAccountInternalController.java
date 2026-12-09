@@ -21,10 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/internal/api/v1/users/{userId}/payout-account")
+@RequestMapping("/api/v1/users/{userId}/payout-account")
 @RequiredArgsConstructor
-@Tag(name = "정산 계좌 내부 조회", description = "다른 서비스가 정산 가능 여부와 Stripe 계정 ID를 조회한다")
-@SecurityRequirement(name = SwaggerConfig.SERVICE_AUTH)
+@Tag(name = "정산 계좌 조회", description = "로그인한 본인의 정산 가능 여부와 Stripe 계정 ID를 조회한다")
+@SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class PayoutAccountInternalController {
 
     private final PayoutOnboardingService payoutOnboardingService;
@@ -32,8 +32,9 @@ public class PayoutAccountInternalController {
     @GetMapping
     @Operation(
             summary = "정산 계좌 내부 조회",
-            description = "브라우저 로그인 Bearer로는 열리지 않는다. X-Service-Token만 받는다. "
-                    + "경로의 userId가 호출 서비스의 로그인 회원과 달라도 된다. "
+            description = "로그인한 회원의 userId만 받는다. "
+                    + "브라우저 Bearer를 받고, Gateway가 X-Internal-Token을 붙이면 "
+                    + "그 회원 UUID와 경로 userId가 같을 때만 연다. "
                     + "member_stripe_account에 행이 없으면 Stripe를 호출하지 않고 "
                     + "registrationStatus는 UNREGISTERED, stripeAccountId는 null이다. "
                     + "행이 있으면 Stripe GET /v1/accounts/{id}만 본다. "
@@ -42,7 +43,8 @@ public class PayoutAccountInternalController {
                     + "holderName, bankName, last4는 그 응답에만 넣고 DB에 저장하지 않는다. "
                     + "Stripe가 값을 주지 않으면 null이다. 계좌번호는 저장하지 않고 응답에도 없다. "
                     + "조회에 실패하면 502/5020이며 완료로 두지 않는다. "
-                    + "토큰이 없으면 401/4106이다.")
+                    + "로그인 없음은 401/4103, 다른 회원은 403/4300이다. "
+                    + "본인 상태 API 응답에는 acct_를 넣지 않는다.")
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
@@ -79,14 +81,12 @@ public class PayoutAccountInternalController {
                             })),
             @ApiResponse(
                     responseCode = "401",
-                    description = "서비스 토큰 없음 또는 불일치 4106. 브라우저 로그인 4103이 아니다.",
-                    content = @Content(
-                            mediaType = "application/json",
-                            schema = @Schema(implementation = ErrorResponseDto.class),
-                            examples = @ExampleObject(
-                                    name = "서비스 인증 필요",
-                                    value = "{\"timestamp\":\"2026-12-09 00:00:00.000\",\"status\":401,"
-                                            + "\"code\":4106,\"message\":\"서비스 인증이 필요합니다.\"}"))),
+                    description = "로그인 필요 4103. 만료 4104. 토큰 오류 4105.",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "다른 회원 4300.",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(
                     responseCode = "502",
                     description = "Stripe 조회 실패 또는 설정 없음 5020. 완료로 두지 않는다.",

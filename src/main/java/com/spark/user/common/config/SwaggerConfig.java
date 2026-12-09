@@ -11,7 +11,6 @@ import org.springframework.context.annotation.Configuration;
 public class SwaggerConfig {
 
     public static final String BEARER_AUTH = "bearerAuth";
-    public static final String SERVICE_AUTH = "serviceAuth";
 
     @Bean
     public OpenAPI userServiceOpenApi() {
@@ -36,14 +35,6 @@ public class SwaggerConfig {
                                         .scheme("bearer")
                                         .bearerFormat("JWT")
                                         .description("로그인 200의 Authorization에서 Bearer 뒤를 뺀 토큰 문자열만 넣는다. "
-                                                + "Swagger가 Authorization 헤더에 Bearer를 한 번 붙인다."))
-                        .addSecuritySchemes(
-                                SERVICE_AUTH,
-                                new SecurityScheme()
-                                        .type(SecurityScheme.Type.APIKEY)
-                                        .in(SecurityScheme.In.HEADER)
-                                        .name("X-Service-Token")
-                                        .description("서비스 간 호출에만 쓴다. 브라우저 로그인 Bearer로는 열리지 않는다. "
-                                                + "값은 INTERNAL_SERVICE_TOKEN과 같다. 예시 값은 넣지 않는다.")));
+                                                + "Swagger가 Authorization 헤더에 Bearer를 한 번 붙인다.")));
     }
 }

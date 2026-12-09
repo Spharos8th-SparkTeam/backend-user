@@ -545,3 +545,5 @@
 - 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. `GET /internal/api/v1/users/{userId}/payout-account`를 추가했다. `X-Service-Token`만 받고 브라우저 Bearer와 `requireOwnUser`는 쓰지 않는다. 매핑이 없으면 Stripe를 호출하지 않고 `UNREGISTERED`, `stripeAccountId` null이다. 있으면 기존과 같은 Stripe `GET /v1/accounts/{id}`로 `COMPLETE`/`INCOMPLETE`를 계산하고 `acct_`를 응답에 넣는다. `holderName`, `bankName`, `last4`는 그 응답에만 있고 DB와 SQL은 그대로다. 본인 상태 API 응답에는 `acct_`를 넣지 않는다.
 - 워크플로, Secret 등록, Gateway, SQL 파일은 바꾸지 않았다. `INTERNAL_SERVICE_TOKEN`이 없으면 앱은 기동하고 이 조회만 `401`/`4106`이다.
 - `./gradlew.bat test --offline`는 22개 스위트, 129건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 실행하지 않았다. Sandbox는 호출하지 않았다.
+- 같은 이슈에서 `X-Service-Token`, `INTERNAL_SERVICE_TOKEN`, 서비스 인증 필터와 `401`/`4106`을 뺐다. 조회는 `GET /api/v1/users/{userId}/payout-account`이고 주소 API와 같이 Bearer와 `requireOwnUser`로 연다. Gateway의 `X-Internal-Token`은 기존 `CurrentMember` 검증을 그대로 쓴다. 구글 소셜의 `4106`은 이 브랜치에 없다.
+- `./gradlew.bat test --offline`는 129건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 실행하지 않았다. 푸시만 하고 머지하지 않았다.
