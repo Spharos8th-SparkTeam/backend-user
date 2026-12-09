@@ -78,6 +78,12 @@ public class EmailVerificationService {
         return requireConsumableProof(email, "SIGNUP", verificationToken);
     }
 
+    // 소셜 가입 트랜잭션 안에서만 호출한다. SIGNUP 증표는 여기서 받지 않는다.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public EmailChallenge requireConsumableSocialSignupProof(String email, String verificationToken) {
+        return requireConsumableProof(email, "SOCIAL_SIGNUP", verificationToken);
+    }
+
     // 비밀번호 재설정·변경·탈퇴도 같은 증표를 쓴다. 이메일과 용도가 다르면 소비하지 않는다.
     @Transactional(propagation = Propagation.MANDATORY)
     public EmailChallenge requireConsumableProof(String email, String purpose, String verificationToken) {
@@ -217,6 +223,7 @@ public class EmailVerificationService {
 
     private static boolean supportedPurpose(String purpose) {
         return "SIGNUP".equals(purpose)
+                || "SOCIAL_SIGNUP".equals(purpose)
                 || "PASSWORD_RESET".equals(purpose)
                 || "PASSWORD_CHANGE".equals(purpose)
                 || "WITHDRAW".equals(purpose);

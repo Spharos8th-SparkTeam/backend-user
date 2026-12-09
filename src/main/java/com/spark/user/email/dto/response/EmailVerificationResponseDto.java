@@ -17,6 +17,6 @@ public class EmailVerificationResponseDto {
     private final LocalDateTime expiresAt;
 
     @Schema(description = "확인 200에서만 반환하는 용도별 일회용 증표. "
-            + "SIGNUP, PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW가 같다. 발송 201에는 없다.")
+            + "SIGNUP, SOCIAL_SIGNUP, PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW가 같다. 발송 201에는 없다.")
     private final String verificationToken;
 }

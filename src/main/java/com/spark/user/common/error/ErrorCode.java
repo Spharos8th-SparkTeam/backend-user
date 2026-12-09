@@ -23,6 +23,7 @@ public enum ErrorCode {
     DEFAULT_ADDRESS_NOT_DELETABLE(400, 4014, "기본 배송지는 삭제할 수 없습니다."),
     // FIXME: 스키마는 활성 기본 배송지 0건을 허용한다. 삭제 4014가 기본을 남기므로 해제는 합의 전 이 번호로 거절한다. (#9)
     DEFAULT_ADDRESS_REQUIRED(400, 4015, "기본 배송지는 다른 배송지로 바꾼 뒤에 해제할 수 있습니다."),
+    GOOGLE_EMAIL_MISMATCH(400, 4016, "Google 계정 이메일과 인증한 이메일이 다릅니다."),
 
     // HTTP 401 (4100~4199)
     INVALID_EMAIL_OR_PASSWORD(401, 4100, "이메일 또는 비밀번호가 올바르지 않습니다."),
@@ -31,6 +32,11 @@ public enum ErrorCode {
     LOGIN_REQUIRED(401, 4103, "로그인이 필요합니다."),
     LOGIN_EXPIRED(401, 4104, "로그인이 만료되었습니다."),
     LOGIN_TOKEN_INVALID(401, 4105, "로그인 정보를 확인해 주세요."),
+    SOCIAL_SIGNUP_REQUIRED(401, 4106, "소셜 회원가입이 필요합니다."),
+    INVALID_GOOGLE_ID_TOKEN(401, 4107, "Google 로그인 정보를 확인해 주세요."),
+    GOOGLE_AUTH_NOT_CONFIGURED(401, 4108, "Google 로그인을 사용할 수 없습니다."),
+    // HTTP 503. 400은 4000, 401은 4100이라 5xx는 5030이다. 토큰 오류 4107과 섞지 않는다.
+    GOOGLE_AUTH_UNAVAILABLE(503, 5030, "Google 인증을 일시적으로 사용할 수 없습니다."),
 
     // FIXME: 404 코드 대역 합의 전의 제안. 공유 명세에는 넣지 않는다. (#9)
     // 400은 4000, 401은 4100, 임시 403은 4300이라 비어 있는 404 자리는 4200이다.
@@ -44,6 +50,8 @@ public enum ErrorCode {
     // FIXME: 409 코드 대역이 정해지기 전의 임시 번호 (#4)
     DUPLICATE_EMAIL(409, 4009, "이미 가입된 이메일입니다."),
     DUPLICATE_NICKNAME(409, 4010, "이미 사용 중인 닉네임입니다."),
+    // 같은 이메일의 기존 회원은 자동으로 연결하지 않는다. 계정 연결 API는 이번 범위가 아니다.
+    DUPLICATE_SOCIAL_ACCOUNT(409, 4017, "이미 연결된 소셜 계정입니다."),
 
     // HTTP 429 (9000~). common-api의 예외 범위다.
     EMAIL_SEND_TOO_FREQUENT(429, 9000, "이메일 인증번호 재발송 대기 시간이 지나지 않았습니다."),
