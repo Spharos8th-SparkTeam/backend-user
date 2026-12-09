@@ -28,7 +28,7 @@ Swagger Authorize에는 `Bearer`를 붙이지 않는다. Swagger가 헤더에 `B
 2. 예시 `PASSWORD_RESET 확인`에서 `verificationCode`만 이메일함의 6자리로 바꾼다. 기대는 `200`이고 `verificationToken`이 있다.
 3. `POST /api/v1/auth/password/reset` 예시 `비밀번호 재설정`을 고른다. 필드는 `email`, `verificationToken`, `password`다. `password`가 새 비밀번호다. `verificationToken`만 2번의 값으로 바꾼다. 기대는 `204`다.
 
-`SIGNUP` 증표나 `PASSWORD_CHANGE` 증표, 다른 이메일은 `400`/`4004`다. 없는 계정, 정지, 탈퇴는 같은 `401`/`4100`이다. 새 비밀번호 규칙 불일치는 `400`/`4013`이고 증표는 남아서 같은 값으로 다시 보낼 수 있다.
+`SIGNUP` 증표나 `PASSWORD_CHANGE` 증표, 다른 이메일은 `400`/`4004`다. 없는 계정, 정지, 탈퇴는 같은 `401`/`4100`이다. 소셜 전용 회원(member_credential 없음)은 비밀번호 재설정·변경 대상이 아니며 같은 `401`/`4100`이다. 새 비밀번호 규칙 불일치는 `400`/`4013`이고 증표는 남아서 같은 값으로 다시 보낼 수 있다.
 
 변경은 로그인 `200`의 토큰이 필요하다. Swagger Authorize에는 Bearer를 뺀 토큰만 넣는다.
 

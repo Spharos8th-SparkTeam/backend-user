@@ -35,6 +35,8 @@ public enum ErrorCode {
     SOCIAL_SIGNUP_REQUIRED(401, 4106, "소셜 회원가입이 필요합니다."),
     INVALID_GOOGLE_ID_TOKEN(401, 4107, "Google 로그인 정보를 확인해 주세요."),
     GOOGLE_AUTH_NOT_CONFIGURED(401, 4108, "Google 로그인을 사용할 수 없습니다."),
+    // HTTP 503. 400은 4000, 401은 4100이라 5xx는 5030이다. 토큰 오류 4107과 섞지 않는다.
+    GOOGLE_AUTH_UNAVAILABLE(503, 5030, "Google 인증을 일시적으로 사용할 수 없습니다."),
 
     // FIXME: 404 코드 대역 합의 전의 제안. 공유 명세에는 넣지 않는다. (#9)
     // 400은 4000, 401은 4100, 임시 403은 4300이라 비어 있는 404 자리는 4200이다.

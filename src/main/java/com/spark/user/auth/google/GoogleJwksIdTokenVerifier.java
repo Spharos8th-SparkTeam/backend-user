@@ -1,5 +1,6 @@
 package com.spark.user.auth.google;
 
+import com.nimbusds.jose.RemoteKeySourceException;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
 import lombok.extern.slf4j.Slf4j;
@@ -7,7 +8,9 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.web.client.RestClientException;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -48,9 +51,34 @@ final class GoogleJwksIdTokenVerifier implements GoogleIdTokenVerifier {
         try {
             return identityOf(decoder().decode(idToken), properties.requiredClientId());
         } catch (JwtException exception) {
-            log.debug("Google id token rejected. type={}", exception.getClass().getSimpleName());
-            throw new BusinessException(ErrorCode.INVALID_GOOGLE_ID_TOKEN);
+            throw googleVerificationFailure(exception);
         }
+    }
+
+    // 서명·만료·형식 오류는 401/4107이다. 인증서 조회 실패만 503이다.
+    private static BusinessException googleVerificationFailure(JwtException exception) {
+        if (remoteKeyLookupFailure(exception)) {
+            log.warn("Google JWKS lookup failed. type={}", exception.getClass().getSimpleName(), exception);
+            return new BusinessException(ErrorCode.GOOGLE_AUTH_UNAVAILABLE);
+        }
+        log.debug("Google id token rejected. type={}", exception.getClass().getSimpleName());
+        return new BusinessException(ErrorCode.INVALID_GOOGLE_ID_TOKEN);
+    }
+
+    // IO와 원격 키 조회만 인프라 장애로 본다. 원인 없는 JOSE 오류는 토큰 거절이다.
+    private static boolean remoteKeyLookupFailure(Throwable throwable) {
+        Throwable current = throwable;
+        int depth = 0;
+        while (current != null && depth < 16) {
+            if (current instanceof IOException
+                    || current instanceof RemoteKeySourceException
+                    || current instanceof RestClientException) {
+                return true;
+            }
+            current = current.getCause();
+            depth++;
+        }
+        return false;
     }
 
     static GoogleIdentity identityOf(Jwt jwt, String clientId) {
@@ -79,7 +107,18 @@ final class GoogleJwksIdTokenVerifier implements GoogleIdTokenVerifier {
             synchronized (this) {
                 current = decoder;
                 if (current == null) {
-                    current = decoders.get();
+                    try {
+                        current = decoders.get();
+                    } catch (RuntimeException exception) {
+                        if (remoteKeyLookupFailure(exception)) {
+                            log.warn(
+                                    "Google JWKS decoder init failed. type={}",
+                                    exception.getClass().getSimpleName(),
+                                    exception);
+                            throw new BusinessException(ErrorCode.GOOGLE_AUTH_UNAVAILABLE);
+                        }
+                        throw exception;
+                    }
                     decoder = current;
                 }
             }

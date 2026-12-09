@@ -121,7 +121,8 @@ public class AuthController {
                     + "SIGNUP 증표와 비밀번호 변경, 탈퇴 증표는 쓸 수 없다. "
                     + "같은 이메일의 기존 회원은 연결하지 않는다. 비밀번호 행은 만들지 않는다. "
                     + "가입 201은 계정 생성이다. 액세스 토큰은 소셜 로그인 200에서 받는다. "
-                    + "GOOGLE_CLIENT_ID가 없으면 성공으로 응답하지 않는다.")
+                    + "GOOGLE_CLIENT_ID가 없으면 성공으로 응답하지 않는다. "
+                    + "인증서 조회 실패는 503/5030이고 잘못된 토큰 401/4107과 구분한다.")
     public UserResponseDto signupWithSocial(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     required = true,
@@ -151,7 +152,8 @@ public class AuthController {
                     + "ACTIVE 회원이면 이메일 로그인과 같은 HS256 액세스 토큰을 Authorization Bearer로 반환한다. "
                     + "연결이 없으면 401/4106이고 토큰은 없다. "
                     + "본문의 email, emailInputRequired, emailVerificationRequired로 가입 화면을 가른다. "
-                    + "잘못된 토큰은 401/4107, 설정이 없으면 401/4108, 정지는 401/4101, 탈퇴는 401/4102다. "
+                    + "잘못된 토큰은 401/4107, 인증서 조회 실패는 503/5030, 설정이 없으면 401/4108, "
+                    + "정지는 401/4101, 탈퇴는 401/4102다. "
                     + "providerUserId는 인증 근거로 쓰지 않는다.")
     @ApiResponse(responseCode = "200", description = "연결된 ACTIVE 회원. Authorization 헤더에 Bearer 토큰이 있다.")
     @ApiResponse(
@@ -190,6 +192,7 @@ public class AuthController {
                     + "새 비밀번호 JSON 필드 이름은 password다. "
                     + "SIGNUP 등 다른 용도 증표와 이메일 불일치는 400/4004이고 저장하지 않는다. "
                     + "없는 계정, 정지, 탈퇴는 같은 401/4100이다. "
+                    + "소셜 전용 회원(member_credential 없음)은 비밀번호 재설정 대상이 아니며 401/4100이다. "
                     + "새 비밀번호는 가입과 같이 10~20자이며 숫자, 영문 대문자, 영문 소문자, "
                     + "특수문자(! ~ - * ^) 중 3종류 이상이어야 한다. "
                     + "규칙에 맞지 않거나 UTF-8 72바이트를 넘으면 해시하기 전에 거절하고 증표는 남는다.")
@@ -225,7 +228,8 @@ public class AuthController {
                     + "새 비밀번호 규칙 불일치도 증표를 소비하지 않는다. "
                     + "정지 401/4101, 탈퇴 401/4102는 로그인과 같다. "
                     + "새 비밀번호는 가입·재설정과 같은 10~20자 규칙을 적용한다. "
-                    + "현재 비밀번호는 저장 해시만 확인한다.")
+                    + "현재 비밀번호는 저장 해시만 확인한다. "
+                    + "소셜 전용 회원(member_credential 없음)은 비밀번호 변경 대상이 아니며 401/4100이다.")
     public void updatePassword(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     required = true,

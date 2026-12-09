@@ -1,5 +1,6 @@
 package com.spark.user.auth;
 
+import com.spark.user.auth.google.GoogleIdTokenVerifier;
 import com.spark.user.common.crypto.OneWayHasher;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
@@ -7,6 +8,7 @@ import com.spark.user.email.service.EmailVerificationService;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.member.repository.MemberSocialAccountRepository;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
 import com.spark.user.user.dto.response.UserResponseDto;
 import com.spark.user.user.service.UserService;
@@ -34,6 +36,8 @@ class UserServiceAccessTest {
             currentMember,
             providerOf(memberRepository),
             providerOf(mock(MemberCredentialRepository.class)),
+            providerOf(mock(MemberSocialAccountRepository.class)),
+            mock(GoogleIdTokenVerifier.class),
             mock(EmailVerificationService.class),
             mock(OneWayHasher.class),
             Clock.systemUTC());

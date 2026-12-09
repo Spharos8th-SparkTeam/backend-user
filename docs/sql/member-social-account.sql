@@ -1,9 +1,12 @@
 -- 테이블이 이미 있는 로컬 회원 스키마에 member_social_account 만 추가한다.
 -- 빈 스키마는 docs/sql/member-init.sql 을 쓴다. 이 파일로 스키마 전체를 만들지 않는다.
--- Dev/Prod 의 user 스키마와 공유 DB에는 실행하지 않는다.
+-- 이메일 용도 CHECK는 테이블마다 ALTER 한 번이다. 있으면 DROP+ADD, 없으면 ADD만 한다.
+-- 이미 적용된 공유 Dev는 재실행이 필요 없다. 미적용이거나 제약이 깨진 환경용 패치다.
 -- 회원 행은 바꾸지 않는다. USE 와 CREATE DATABASE 는 없다.
 
 SET NAMES utf8mb4;
+
+DROP PROCEDURE IF EXISTS apply_member_social_account;
 
 DELIMITER $$
 
@@ -50,7 +53,17 @@ BEGIN
            AND table_name = 'email_challenge'
            AND constraint_name = 'ck_challenge_purpose'
     ) THEN
-        ALTER TABLE email_challenge DROP CHECK ck_challenge_purpose;
+        ALTER TABLE email_challenge
+            DROP CHECK ck_challenge_purpose,
+            ADD CONSTRAINT ck_challenge_purpose CHECK (
+                purpose IN ('SIGNUP', 'SOCIAL_SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW')
+            );
+    ELSEIF EXISTS (
+        SELECT 1
+          FROM information_schema.tables
+         WHERE table_schema = DATABASE()
+           AND table_name = 'email_challenge'
+    ) THEN
         ALTER TABLE email_challenge
             ADD CONSTRAINT ck_challenge_purpose CHECK (
                 purpose IN ('SIGNUP', 'SOCIAL_SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW')
@@ -64,7 +77,17 @@ BEGIN
            AND table_name = 'email_verification_limit'
            AND constraint_name = 'ck_email_verification_limit_purpose'
     ) THEN
-        ALTER TABLE email_verification_limit DROP CHECK ck_email_verification_limit_purpose;
+        ALTER TABLE email_verification_limit
+            DROP CHECK ck_email_verification_limit_purpose,
+            ADD CONSTRAINT ck_email_verification_limit_purpose CHECK (
+                purpose IN ('SIGNUP', 'SOCIAL_SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW')
+            );
+    ELSEIF EXISTS (
+        SELECT 1
+          FROM information_schema.tables
+         WHERE table_schema = DATABASE()
+           AND table_name = 'email_verification_limit'
+    ) THEN
         ALTER TABLE email_verification_limit
             ADD CONSTRAINT ck_email_verification_limit_purpose CHECK (
                 purpose IN ('SIGNUP', 'SOCIAL_SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW')

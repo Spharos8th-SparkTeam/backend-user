@@ -1,5 +1,7 @@
 package com.spark.user.auth.google;
 
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.RemoteKeySourceException;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
@@ -10,14 +12,19 @@ import com.spark.user.common.error.ErrorCode;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.ConnectException;
 import java.time.Instant;
 import java.util.List;
 
@@ -128,6 +135,37 @@ class GoogleJwksIdTokenVerifierTest {
     }
 
     @Test
+    void remoteKeyLookupFailureIsUnavailable() {
+        JwtDecoder jwksDown = token -> {
+            throw new JwtException(
+                    "jwks",
+                    new RemoteKeySourceException("fetch failed", new ConnectException("refused")));
+        };
+        BusinessException lookup = verifyFailure(jwksDown);
+        assertThat(lookup.getErrorCode()).isEqualTo(ErrorCode.GOOGLE_AUTH_UNAVAILABLE);
+        assertThat(lookup.getErrorCode().getHttpStatus()).isEqualTo(503);
+        assertThat(lookup.getErrorCode().getCode()).isEqualTo(5030);
+
+        GoogleJwksIdTokenVerifier initFailure = new GoogleJwksIdTokenVerifier(properties(), () -> {
+            throw new UncheckedIOException(new IOException("jwks init"));
+        });
+        assertThatThrownBy(() -> initFailure.verify("header.payload.signature"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.GOOGLE_AUTH_UNAVAILABLE);
+    }
+
+    @Test
+    void invalidOrAmbiguousJwtStaysInvalidToken() {
+        assertDecoderRejected(token -> {
+            throw new BadJwtException("malformed");
+        });
+        assertDecoderRejected(token -> {
+            throw new JwtException("jose", new JOSEException("unsupported algorithm"));
+        });
+    }
+
+    @Test
     void multipleAudiencesRequireAuthorizedParty() {
         Jwt missingAzp = jwt("https://accounts.google.com", List.of(CLIENT_ID, "other-client"), "sub-4", true);
         assertThatThrownBy(() -> GoogleJwksIdTokenVerifier.identityOf(missingAzp, CLIENT_ID))
@@ -149,9 +187,27 @@ class GoogleJwksIdTokenVerifierTest {
     }
 
     private static GoogleIdentity verify(String token) {
+        return new GoogleJwksIdTokenVerifier(properties(), () -> decoder).verify(token);
+    }
+
+    private static BusinessException verifyFailure(JwtDecoder failing) {
+        GoogleJwksIdTokenVerifier verifier = new GoogleJwksIdTokenVerifier(properties(), () -> failing);
+        try {
+            verifier.verify("header.payload.signature");
+        } catch (BusinessException exception) {
+            return exception;
+        }
+        throw new AssertionError("expected BusinessException");
+    }
+
+    private static void assertDecoderRejected(JwtDecoder failing) {
+        assertThat(verifyFailure(failing).getErrorCode()).isEqualTo(ErrorCode.INVALID_GOOGLE_ID_TOKEN);
+    }
+
+    private static GoogleAuthProperties properties() {
         GoogleAuthProperties properties = new GoogleAuthProperties();
         properties.setClientId(CLIENT_ID);
-        return new GoogleJwksIdTokenVerifier(properties, () -> decoder).verify(token);
+        return properties;
     }
 
     private static void assertRejected(String token) {

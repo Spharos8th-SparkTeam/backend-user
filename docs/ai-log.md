@@ -519,3 +519,17 @@
 - `./gradlew.bat test`는 DB 없이 20개 스위트, 111건 통과, 실패 0, 건너뜀 0이다. `local-mysql` 태그는 이 태스크에서 빠진다.
 - 격리 MySQL 8.0.46 `127.0.0.1:33078`의 빈 `member_pr28`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건. `WithdrawLocalMysqlTest` 1건 통과. `SIGNUP`과 `PASSWORD_RESET` 증표는 `400`/`4004`이고 탈퇴하지 않는다. 틀린 현재 비밀번호는 `401`/`4100`이고 증표는 남는다. 성공 `204` 뒤 `status`는 `WITHDRAWN`이고 `withdrawn_at`이 있으며 증표는 소비된다. 탈퇴 전 토큰의 본인 조회는 `401`/`4102`다. 확인 후 행은 0건이고 컨테이너는 지웠다.
 - 공유 DB, Gateway, Secret, 워크플로, 배포, 머지는 하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #31, PR #32, `feature/31-googleSocialAuth`. 소셜 전용 탈퇴는 WITHDRAW 증표와 Google idToken 재인증이다. 이메일 회원은 currentPassword를 유지한다. 소셜 전용 회원은 비밀번호 재설정·변경 대상이 아니고 401/4100이다.
+- Google 인증서 조회 실패는 503/5030이다. 서명·만료·issuer·audience 등 토큰 검증 실패는 401/4107이다.
+- `docs/sql/member-social-account.sql`의 이메일 용도 CHECK는 테이블마다 ALTER 한 번이다. 제약이 있으면 DROP+ADD, 없으면 ADD만 한다. `member-init.sql`은 CREATE에 이미 SOCIAL_SIGNUP이 있어 바꾸지 않았다. 이미 적용된 공유 Dev는 재실행이 필요 없다. 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다.
+- `./gradlew.bat test --offline` 23개 스위트, 139건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `local-mysql`은 이 태스크에서 빠진다. PR 코멘트와 머지는 하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #31, PR #32, `feature/31-googleSocialAuth`. 소셜 전용 탈퇴는 WITHDRAW 증표와 Google idToken 재인증이다. 이메일 회원은 currentPassword를 유지한다. 소셜 전용 회원은 비밀번호 재설정·변경 대상이 아니고 401/4100이다.
+- Google 인증서 조회 실패는 503/5030이다. 서명·만료·issuer·audience 등 토큰 검증 실패는 401/4107이다.
+- `docs/sql/member-social-account.sql`의 이메일 용도 CHECK는 테이블마다 ALTER 한 번이다. 제약이 있으면 DROP+ADD, 없으면 ADD만 한다. `member-init.sql`은 CREATE에 이미 SOCIAL_SIGNUP이 있어 바꾸지 않았다. 이미 적용된 공유 Dev는 재실행이 필요 없다. 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다.
+- `./gradlew.bat test --offline` 23개 스위트, 139건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `local-mysql`은 이 태스크에서 빠진다. PR 코멘트와 머지는 하지 않았다.
