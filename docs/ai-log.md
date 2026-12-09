@@ -552,3 +552,8 @@
 
 - 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. 정산 계좌는 Stripe 호스팅 온보딩으로만 받고, 복귀 뒤 `sync`가 `ba_`를 upsert한다. 완료 계정에 `account_onboarding`을 다시 발급하지 않는다. 매핑이 없으면 `ONBOARD`가 Express 계정을 만든다. 서비스 토큰과 계좌번호 저장은 없다.
 - `./gradlew.bat test --offline`는 22개 스위트, 130건 통과, 실패 0, 건너뜀 0이다. `stripe-local`과 Sandbox는 실행하지 않았다. 공유 Dev SQL은 실행하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. `POST`/`GET /api/v1/users/{userId}/account`는 본문을 받아도 요약 테이블과 Stripe를 건드리지 않고 `410`/`4018`이다. 성공 `201`과 `accountId`는 없다. 연동은 `payout-account`와 `payout-accounts`만이다.
+- `./gradlew.bat test --offline`는 22개 스위트, 131건 통과, 실패 0, 건너뜀 0이다. `stripe-local`과 Sandbox는 실행하지 않았다. 공유 Dev SQL은 실행하지 않았다.

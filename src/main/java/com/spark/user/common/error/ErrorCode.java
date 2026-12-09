@@ -51,6 +51,10 @@ public enum ErrorCode {
     PAYOUT_LINK_PURPOSE_REJECTED(409, 4016, "정산 계좌 링크 용도가 계정 상태와 맞지 않습니다."),
     // FIXME: 409 대역 합의 전. VERIFIED가 아닌 요약은 기본 계좌가 될 수 없다. (#36)
     PAYOUT_DEFAULT_NOT_VERIFIED(409, 4017, "인증된 정산 계좌만 기본으로 지정할 수 있습니다."),
+    // FIXME: 410 대역 합의 전. 4018은 4017 다음이고 기존 코드와 겹치지 않는다.
+    // 옛 POST/GET /account는 요약 저장과 Stripe 호출 없이 이 코드로 거절한다. (#36)
+    LEGACY_ACCOUNT_API_RETIRED(410, 4018,
+            "이 경로는 사용하지 않습니다. 정산 계좌는 payout-account 온보딩과 payout-accounts를 사용하세요."),
 
     // HTTP 429 (9000~). common-api의 예외 범위다.
     EMAIL_SEND_TOO_FREQUENT(429, 9000, "이메일 인증번호 재발송 대기 시간이 지나지 않았습니다."),

@@ -31,7 +31,10 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/users/{userId}/payout-account")
 @RequiredArgsConstructor
-@Tag(name = "정산 계좌 온보딩", description = "Stripe Connect 호스팅에서 신원과 계좌를 받고, 복귀 후 sync로만 요약을 저장한다")
+@Tag(
+        name = "정산 계좌 온보딩",
+        description = "연동 순서: ONBOARD 링크의 url로 이동하고, 복귀 후 sync, 그다음 payout-accounts 목록. "
+                + "완료 후 ONBOARD는 409/4016이고 변경은 UPDATE다. /account는 쓰지 않는다.")
 @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class PayoutOnboardingController {
 
@@ -41,7 +44,8 @@ public class PayoutOnboardingController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(
             summary = "정산 계좌 온보딩 링크 발급",
-            description = "로그인한 본인만 호출한다. Gateway가 X-Internal-Token을 붙이면 그 sub와 경로 userId가 같아야 한다. "
+            description = "프론트 순서는 이 응답 url로 이동하고, 복귀 후 sync, 그다음 GET payout-accounts다. "
+                    + "로그인한 본인만 호출한다. Gateway가 X-Internal-Token을 붙이면 그 sub와 경로 userId가 같아야 한다. "
                     + "예금주와 계좌번호를 받는 본문은 없다. purpose는 ONBOARD 또는 UPDATE다. "
                     + "ONBOARD이고 member_stripe_account가 없으면 Express 계정을 만든 뒤 account_onboarding 링크를 준다. "
                     + "이미 지급 가능한 계정에 ONBOARD를 내면 409/4016이며 account_onboarding을 다시 발급하지 않는다. "
@@ -132,7 +136,7 @@ public class PayoutOnboardingController {
     @PostMapping("/sync")
     @Operation(
             summary = "정산 계좌 요약 동기화",
-            description = "Stripe 복귀 화면 도착은 저장하지 않는다. 이 API가 계정을 조회해 ba_ 행만 upsert한다. "
+            description = "url 이동 뒤 복귀하면 이 API를 호출한다. 화면 도착만으로는 저장하지 않는다. 이 API가 계정을 조회해 ba_ 행만 upsert한다. "
                     + "VERIFIED는 detailsSubmitted, payoutsEnabled이고 currentlyDue가 없을 때만이다. "
                     + "같은 ba_는 한 행이다. 매핑이 없으면 404/4201이며 Stripe를 호출하지 않는다. "
                     + "응답은 해당 회원의 삭제되지 않은 요약 목록이다.")
@@ -196,7 +200,8 @@ public class PayoutOnboardingController {
     @GetMapping("/status")
     @Operation(
             summary = "정산 계좌 온보딩 상태 조회",
-            description = "매핑이 없으면 200 UNREGISTERED이고 Stripe를 호출하지 않는다. "
+            description = "계좌 선택은 이 응답이 아니라 sync 다음의 payout-accounts다. "
+                    + "매핑이 없으면 200 UNREGISTERED이고 Stripe를 호출하지 않는다. "
                     + "INCOMPLETE와 COMPLETE는 Stripe 조회 결과만 반영한다. "
                     + "이 API는 요약 행을 쓰지 않는다. 복귀만으로 COMPLETE나 VERIFIED가 되지 않는다. "
                     + "응답에 acct_를 넣지 않는다.")

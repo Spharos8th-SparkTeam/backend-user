@@ -177,6 +177,45 @@ class PayoutOnboardingAccessTest {
     }
 
     @Test
+    void legacyAccountPathsDoNotInsertSummary() throws Exception {
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+        String body = """
+                {
+                  "holderName": "김예금",
+                  "bankName": "예시은행",
+                  "bankCode": "000",
+                  "accountNumber": "110123456789",
+                  "defaultAccount": true
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/account")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.status").value(410))
+                .andExpect(jsonPath("$.code").value(4018))
+                .andExpect(jsonPath("$.accountId").doesNotExist())
+                .andExpect(content().string(not(containsString("110123456789"))));
+        mockMvc.perform(get("/api/v1/users/" + userId + "/account")
+                        .header("Authorization", authorization))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value(4018))
+                .andExpect(jsonPath("$").isMap())
+                .andExpect(jsonPath("$.accountId").doesNotExist());
+
+        assertThat(storedAccounts).isEmpty();
+        verify(payoutAccountRepository, never()).save(any());
+        verify(payoutAccountRepository, never()).saveAndFlush(any());
+        verify(mappingRepository, never()).saveAndFlush(any());
+        verify(stripeConnectClient, never()).createExpressAccount(any(), any(), any());
+        verify(stripeConnectClient, never()).createAccountLink(any(), any());
+        verify(stripeConnectClient, never()).retrieveAccount(any());
+    }
+
+    @Test
     void missingMemberIsNotFound() throws Exception {
         String userId = member.getMemberUuid().toString();
         when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.empty());

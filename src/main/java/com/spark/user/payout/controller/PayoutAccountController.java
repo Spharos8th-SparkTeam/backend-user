@@ -25,7 +25,9 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/users/{userId}/payout-accounts")
 @RequiredArgsConstructor
-@Tag(name = "정산 계좌 요약", description = "sync로 저장한 계좌 요약. 전체 계좌번호는 없다")
+@Tag(
+        name = "정산 계좌 요약",
+        description = "sync 다음에 본다. 구매는 accountId를 고르고, 정산 전달 필드는 stripeAccountId와 externalAccountId다.")
 @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class PayoutAccountController {
 
@@ -35,8 +37,9 @@ public class PayoutAccountController {
     @Operation(
             summary = "정산 계좌 요약 목록",
             description = "해당 회원의 삭제되지 않은 요약만 반환한다. Stripe를 호출하지 않는다. "
-                    + "구매와 프론트는 이 목록에서 accountId를 고르고, stripeAccountId와 externalAccountId를 전달에 쓴다. "
-                    + "cipher /account 와 경로가 다르다. 로그인 없음 401/4103, 다른 회원 403/4300.")
+                    + "구매는 이 목록에서 accountId를 고른다. 정산 전달 필드는 stripeAccountId와 externalAccountId다. "
+                    + "POST/GET /account는 사용하지 말 것. 그 경로는 410/4018이다. "
+                    + "로그인 없음 401/4103, 다른 회원 403/4300.")
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",

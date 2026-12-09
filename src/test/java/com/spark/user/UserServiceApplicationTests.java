@@ -1,5 +1,7 @@
 package com.spark.user;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -16,7 +18,7 @@ class UserServiceApplicationTests {
     private int port;
 
     @Test
-    void openApiMatchesApiDefinition() {
+    void openApiMatchesApiDefinition() throws Exception {
         String body = RestClient.create()
                 .get()
                 .uri("http://127.0.0.1:" + port + "/v3/api-docs")
@@ -49,7 +51,10 @@ class UserServiceApplicationTests {
                 "404/4200",
                 "404/4201",
                 "409/4016",
+                "410/4018",
                 "502/5020",
+                "사용하지 말 것",
+                "payout-accounts",
                 "회원 정보를 찾을 수 없습니다.",
                 "정산 계좌가 등록되어 있지 않습니다.",
                 "/api/v1/terms",
@@ -60,6 +65,23 @@ class UserServiceApplicationTests {
         assertThat(body).doesNotContain("payout_account_cipher");
         assertThat(body).doesNotContain("/internal/api/v1/");
         assertThat(body).doesNotContain("4106");
+        JsonNode paths = new ObjectMapper().readTree(body).path("paths");
+        JsonNode legacyAccount = paths.path("/api/v1/users/{userId}/account");
+        assertThat(legacyAccount.path("get").path("deprecated").asBoolean()).isTrue();
+        assertThat(legacyAccount.path("post").path("deprecated").asBoolean()).isTrue();
+        assertThat(legacyAccount.path("get").path("responses").has("200")).isFalse();
+        assertThat(legacyAccount.path("get").path("responses").has("410")).isTrue();
+        assertThat(legacyAccount.path("post").path("responses").has("201")).isFalse();
+        assertThat(legacyAccount.path("post").path("responses").has("410")).isTrue();
+        JsonNode onboarding = paths.path("/api/v1/users/{userId}/payout-account/onboarding-link").path("post");
+        assertThat(onboarding.path("description").asText()).contains("sync", "payout-accounts", "409/4016", "UPDATE");
+        assertThat(onboarding.path("responses").path("201").toString()).contains("account_onboarding", "account_update");
+        assertThat(paths.path("/api/v1/users/{userId}/payout-account/sync").path("post").path("responses")
+                .path("200").toString()).contains("VERIFIED", "PENDING");
+        assertThat(paths.path("/api/v1/users/{userId}/payout-account/status").path("get").path("responses")
+                .path("200").toString()).contains("UNREGISTERED", "INCOMPLETE", "COMPLETE");
+        assertThat(paths.path("/api/v1/users/{userId}/payout-accounts").path("get").path("description").asText())
+                .contains("accountId", "stripeAccountId", "externalAccountId");
         assertThat(body).doesNotContain("/api/v1/members");
         assertThat(body).doesNotContain("profile-cards");
         assertThat(body).doesNotContain("/reports");

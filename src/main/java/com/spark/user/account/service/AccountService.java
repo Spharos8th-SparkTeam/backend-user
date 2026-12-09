@@ -1,8 +1,9 @@
 package com.spark.user.account.service;
 
 import com.spark.user.account.dto.request.AccountCreateRequestDto;
-import com.spark.user.account.dto.response.AccountResponseDto;
 import com.spark.user.auth.CurrentMember;
+import com.spark.user.common.error.BusinessException;
+import com.spark.user.common.error.ErrorCode;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -16,24 +17,14 @@ public class AccountService {
         this.currentMember = currentMember;
     }
 
-    // TODO: 정산 계좌 조회 구현. 조회 전에는 본인 경로만 통과한다.
-    public AccountResponseDto getAccount(UUID userId) {
+    public void rejectLegacyAccountList(UUID userId) {
         currentMember.requireOwnUser(userId);
-        return AccountResponseDto.builder()
-                .userId(userId)
-                .build();
+        throw new BusinessException(ErrorCode.LEGACY_ACCOUNT_API_RETIRED);
     }
 
-    // TODO: 계좌번호 암호화 후 저장 구현. 저장 전에는 본인 경로만 통과한다.
-    public AccountResponseDto createAccount(UUID userId, AccountCreateRequestDto request) {
+    // request 필드는 읽지 않는다. 요약 테이블과 Stripe에는 넣지 않는다.
+    public void rejectLegacyAccountCreate(UUID userId, AccountCreateRequestDto request) {
         currentMember.requireOwnUser(userId);
-        return AccountResponseDto.builder()
-                .accountId(UUID.randomUUID())
-                .userId(userId)
-                .holderName(request.getHolderName())
-                .bankName(request.getBankName())
-                .bankCode(request.getBankCode())
-                .defaultAccount(request.getDefaultAccount())
-                .build();
+        throw new BusinessException(ErrorCode.LEGACY_ACCOUNT_API_RETIRED);
     }
 }

@@ -29,20 +29,20 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 - `POST /api/v1/email/verifications`
 - `POST /api/v1/auth/signup`, `/login`, `/social/signup`, `/social/login`, `/logout`, `/password/reset`, `PATCH /password`
 - `GET`, `PATCH`, `DELETE /api/v1/users/{userId}`
-- `POST`, `GET /api/v1/users/{userId}/address`, `/account`
+- `POST`, `GET /api/v1/users/{userId}/address`
 - `POST /api/v1/users/{userId}/payout-account/onboarding-link`
 - `POST /api/v1/users/{userId}/payout-account/sync`
 - `GET /api/v1/users/{userId}/payout-account/status`
 - `GET /api/v1/users/{userId}/payout-accounts`, `GET /payout-accounts/{accountId}`, `PUT /payout-accounts/{accountId}/default`
 - `GET /api/v1/terms`, `GET /api/v1/admin/{userId}`
 
-기존 `POST`/`GET /account`는 암호문 계좌 API로 그대로다. Stripe 온보딩은 그 경로와 `payout_account`를 쓰지 않는다. 예금주·계좌번호를 받아 인증을 요청하는 API는 없다. 로그인한 본인만 호출한다. 브라우저 Bearer를 받고, Gateway가 `X-Internal-Token`을 붙이면 그 `sub`와 경로 `userId`가 같아야 한다. 헤더가 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. `X-Service-Token`과 서비스 전용 조회 API는 없다.
+프론트·구매 연동은 `payout-account`와 `payout-accounts`만 쓴다. `POST`/`GET /api/v1/users/{userId}/account`는 사용하지 않는다. 본문을 받아도 `member_payout_account`에 넣지 않고 Stripe를 호출하지 않으며, 본인 호출은 `410`/`4018`이다. 프론트 순서는 `ONBOARD` 링크의 `url`로 이동하고, 복귀 후 `sync`, 그다음 `GET .../payout-accounts`다. 완료 후 다시 `ONBOARD`하면 `409`/`4016`이고, 변경은 `UPDATE`다. 예금주·계좌번호를 받아 인증을 요청하는 API는 없다. 로그인한 본인만 호출한다. 브라우저 Bearer를 받고, Gateway가 `X-Internal-Token`을 붙이면 그 `sub`와 경로 `userId`가 같아야 한다. 헤더가 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. `X-Service-Token`과 서비스 전용 조회 API는 없다.
 
 `purpose`가 `ONBOARD`이고 `member_stripe_account`가 없으면 Express 계정을 만든 뒤 `account_onboarding` 링크를 준다. 매핑이 있고 Stripe 조회가 미완료면 같은 타입의 링크만 다시 준다. 이미 지급 가능한 계정에 `ONBOARD`를 내면 `409`/`4016`이며 `account_onboarding`을 다시 발급하지 않는다. `UPDATE`는 지급 가능한 계정에만 `account_update` 링크를 준다. 링크 응답은 `url`, `expiresAt`, `purpose`, `linkType`이고 `acct_`는 넣지 않는다.
 
 복귀 화면 도착만으로는 저장하지 않는다. `POST .../payout-account/sync`가 Stripe 계정을 조회해 `ba_` 행을 upsert한다. `VERIFIED`는 `detailsSubmitted`, `payoutsEnabled`이고 `currentlyDue`가 없을 때만이다. 같은 `ba_`는 한 행이다. 상태 조회는 요약 행을 쓰지 않는다. `registrationStatus`의 `COMPLETE`도 Stripe 조회 결과만 반영하고, 응답에 `acct_`를 넣지 않는다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 sync는 `404`/`4201`이다. 회원 원장이 없으면 `404`/`4200`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 `VERIFIED`로 두지 않는다. 다른 회원은 `403`/`4300`이다. `4016`과 `4017`은 409 대역 합의 전이다. `4200`, `4201`, `5020`도 대역 합의 전이고 기존 코드 값과 겹치지 않는다.
 
-목록·단건은 DB 요약이다. 구매와 프론트는 `accountId`로 고르고 `stripeAccountId`, `externalAccountId`, `last4`를 전달에 쓴다. 전체 계좌번호는 응답에 없다. `VERIFIED`만 `PUT .../default`로 기본이 된다. 아니면 `409`/`4017`이다.
+목록·단건은 DB 요약이다. 구매는 `accountId`를 고른다. 정산 전달 필드는 `stripeAccountId`와 `externalAccountId`다. 전체 계좌번호는 응답에 없다. `VERIFIED`만 `PUT .../default`로 기본이 된다. 아니면 `409`/`4017`이다.
 
 ## 기술 스택
 
@@ -96,11 +96,11 @@ src/main/java/com/spark/user/
 5. Stripe가 복귀 주소로 돌아오면 `status`만 믿지 말고 `sync`를 호출한다. 화면 도착만으로 `VERIFIED` 행이 생기면 안 된다.
 6. 링크가 만료되면 같은 `purpose`로 4번을 다시 호출한다. 이미 지급 가능한 계정은 `ONBOARD`가 아니라 `UPDATE`다.
 
-`scripts/link-stripe-account.ps1`은 격리 DB에 이미 있는 `acct_`를 수동으로 매핑할 때만 쓴다. 매핑이 없으면 `ONBOARD`가 계정을 만든다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`을 사람이 적용하고, Stripe 비밀키·복귀 주소·갱신 주소를 컨테이너에 넣는다. 워크플로는 이 SQL과 Stripe 환경변수를 넣지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다. Express Dashboard 계정은 Stripe가 `account_update` 링크를 거절할 수 있다. 그 경우 `502`/`5020`이고 `VERIFIED` 행은 늘지 않는다. 이 거절은 이번 변경에서 Sandbox로 다시 확인하지 않았다.
+`scripts/link-stripe-account.ps1`은 격리 DB에 이미 있는 `acct_`를 수동으로 매핑할 때만 쓴다. 매핑이 없으면 `ONBOARD`가 계정을 만든다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`을 사람이 적용하고, Stripe 비밀키·복귀 주소·갱신 주소를 컨테이너에 넣는다. 워크플로는 이 SQL과 Stripe 환경변수를 넣지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다. Express Dashboard 계정은 Stripe가 `account_update` 링크를 거절할 수 있다. 그 경우 `502`/`5020`이고 `VERIFIED` 행은 늘지 않는다. Sandbox 미실행. 이 거절과 ONBOARD 뒤 VERIFIED 목록은 이번에도 Sandbox로 확인하지 않았다. 연동 계약은 위 순서와 `410`/`4018`로 문서에 확정한다.
 
 ### 구매·프론트 요청과 응답
 
-인증은 로그인 Bearer다. Gateway를 통하면 `X-Internal-Token`의 `sub`가 경로 `userId`와 같아야 한다. 계좌번호는 요청에 넣지 않는다.
+연동은 `payout-account`와 `payout-accounts`만 쓴다. 순서는 `ONBOARD` 링크, `url` 이동, 복귀 후 `sync`, `GET payout-accounts`다. `POST`/`GET /account`는 호출하지 않는다. 인증은 로그인 Bearer다. Gateway를 통하면 `X-Internal-Token`의 `sub`가 경로 `userId`와 같아야 한다. 계좌번호는 요청에 넣지 않는다.
 
 `ONBOARD` 요청:
 
