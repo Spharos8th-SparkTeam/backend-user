@@ -100,7 +100,8 @@ MySQL은 평소 쓰던 Workbench 접속을 연다. 접속 정보에서 **호스�
 | 회원 DB는 있으나 테이블이 하나도 없음 | 해당 DB를 선택하고 `docs/sql/member-init.sql` 전체를 한 번 실행한다. |
 | 예전 `member-schema.sql`만 적용해 `email_verification_limit`이 없음 | `docs/sql/email-verification-limit.sql`을 실행한다. |
 | 회원 DB는 준비됐고 `shipping_address`만 없음 | `docs/sql/shipping-address.sql`을 실행한다. |
-| 회원 DB와 `shipping_address`가 이미 준비됨 | 기존 DB를 사용한다. |
+| `shipping_address`는 있으나 `city`, `admin_area`, `country`가 없음 | 사람이 `docs/sql/shipping-address-region.sql`을 실행한다. 배송지 행이 있으면 그 파일은 멈춘다. `member-init.sql`은 다시 실행하지 않는다. |
+| `city`, `admin_area`, `country`까지 있는 `shipping_address` | 기존 DB를 사용한다. |
 
 Workbench 왼쪽 **Schemas**에서 사용할 DB 이름을 더블 클릭해 기본 스키마로 선택한다. SQL이 필요한 경우 **File → Open SQL Script**에서 위 파일을 연 뒤 전체를 실행한다. 테이블이 있는 DB에는 `member-init.sql`을 다시 실행하지 않는다. 아래 상세 절차는 로컬 DB에만 적용한다.
 
@@ -212,6 +213,10 @@ mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source
 
 `member`는 `#13`으로 초기화한 로컬 스키마 이름으로 바꾼다.
 
+#### 이미 있는 배송지 테이블의 지역 컬럼
+
+`shipping_address`가 있고 `city`, `admin_area`, `country`가 없으면 사람이 `docs/sql/shipping-address-region.sql`을 실행한다. 파일에는 `USE`와 `CREATE DATABASE`가 없다. `address_detail`은 NULL을 허용하게 바꾸고, 그 세 컬럼이 없을 때만 추가한다. 배송지 행이 있으면 도시나 국가를 채우지 않고 ALTER가 멈춘다. `member-init.sql`은 빈 스키마 정의라 다시 실행하지 않는다. 워크플로는 이 파일을 실행하지 않는다. 회원, 소셜, 정산 테이블은 바꾸지 않는다. 공유 Dev에는 이 파일만 사람이 적용한다.
+
 앱 계정은 대상 스키마에 `SELECT`, `INSERT`, `UPDATE`, `DELETE`가 필요하다. Hibernate는 `ddl-auto: validate`만 하므로 앱 기동은 테이블을 만들거나 고치지 않는다.
 
 ### 환경변수 입력
@@ -300,25 +305,30 @@ Write-Output ("JWT 설정 파일: " + (Join-Path $jwtDir "jwt.env"))
 
 ```json
 {
-  "recipientName": "홍길동",
-  "phoneNumber": "010-0000-0000",
-  "addressLine": "서울시 중구 세종대로 110",
-  "addressDetail": "1층",
-  "postcode": "04524",
+  "recipientName": "Alex Kim",
+  "phoneNumber": "+1 512 555 0100",
+  "addressLine": "123 Main St",
+  "addressDetail": "Apt 4",
+  "city": "Austin",
+  "adminArea": "TX",
+  "postcode": "78701",
+  "country": "US",
   "defaultAddress": true
 }
 ```
 
-2. `GET /api/v1/users/{userId}/address`. 기대는 `200` 배열이다. 방금 등록한 `addressId`를 복사한다. `defaultAddress`는 `true`다.
-3. `PATCH /api/v1/users/{userId}/address/{addressId}`. 기대는 `200`이고 `addressDetail`은 `2층`이다. 보내지 않은 필드는 유지된다.
+`addressDetail`을 빼거나 공백으로 보내면 `null`로 저장한다. `country`는 영문 2자이고 저장 전 대문자다. `US`만 허용하지 않아 `KR`도 받는다. `adminArea`는 두 글자 코드만 허용하지 않는다. `postcode`는 `78701`, `78701-1234`, 한국 우편번호를 받고 국가별 정규식은 없다. 전화번호 형식은 검사하지 않는다.
+
+2. `GET /api/v1/users/{userId}/address`. 기대는 `200` 배열이다. 방금 등록한 `addressId`를 복사한다. `defaultAddress`는 `true`다. `country`는 `US`다.
+3. `PATCH /api/v1/users/{userId}/address/{addressId}`. 기대는 `200`이고 보내지 않은 필드는 유지된다. `addressDetail`에 빈 문자열을 보내면 `null`이다.
 
 ```json
 {
-  "addressDetail": "2층"
+  "addressDetail": ""
 }
 ```
 
-4. 목록 `GET`을 다시 호출한다. 기대는 `200`이고 그 `addressId`의 `addressDetail`이 `2층`이다.
+4. 목록 `GET`을 다시 호출한다. 기대는 `200`이고 그 `addressId`의 `addressDetail`은 `null`이다. `city`는 `Austin`으로 남는다.
 5. 기본이 아닌 주소를 한 건 더 등록한다. 기대는 `201`이다.
 
 ```json
@@ -326,8 +336,10 @@ Write-Output ("JWT 설정 파일: " + (Join-Path $jwtDir "jwt.env"))
   "recipientName": "김배송",
   "phoneNumber": "010-0000-0001",
   "addressLine": "서울시 중구 세종대로 110",
-  "addressDetail": "별채",
+  "city": "서울",
+  "adminArea": "서울특별시",
   "postcode": "04524",
+  "country": "KR",
   "defaultAddress": false
 }
 ```
@@ -343,11 +355,12 @@ Write-Output ("JWT 설정 파일: " + (Join-Path $jwtDir "jwt.env"))
 | 유효한 토큰으로 다른 회원의 `userId` | `403`. 현재 응답 code는 `4300` |
 | 본인 `userId`에 다른 회원의 `addressId` | `403`. 현재 응답 code는 `4300`. 그 주소의 값과 기본 여부는 유지 |
 | 기본 배송지 `DELETE` | `400`, code `4014`. `deleted_at`은 비어 있고 목록에 남는다 |
+| `city`, `adminArea`, `country`, `postcode` 공백으로 수정 | `400`, code `4000`. 기존 값은 유지 |
 | 토큰과 경로 `userId`는 같은데 회원 행이 없음 | 제안 `404`, code `4200`. 합의 전이며 공유 CSV에는 없다 |
 
 등록·수정·삭제는 본인 확인 뒤 첫 DB 조회에서 그 회원 행을 `FOR UPDATE`로 잠근다. 잠금을 얻은 다음에 배송지와 기본 배송지를 조회한다. 목록 조회는 잠그지 않는다.
 
-성공 경로·본문 필드·상태는 CSV와 같다. 등록 `201`, 목록 `200`, 수정 `200`, 삭제 `204`. 요청 필드는 `recipientName`, `phoneNumber`, `addressLine`, `addressDetail`, `postcode`, `defaultAddress`다. 응답에는 `addressId`, `userId`가 더 있다.
+성공 경로·본문 필드·상태는 CSV와 같다. 등록 `201`, 목록 `200`, 수정 `200`, 삭제 `204`. 요청 필드는 `recipientName`, `phoneNumber`, `addressLine`, `addressDetail`, `city`, `adminArea`, `postcode`, `country`, `defaultAddress`다. `addressDetail`은 선택이다. 응답에는 `addressId`, `userId`가 더 있다.
 
 아래는 현재 구현이다. 합의된 계약이 아니며, 이번 작업에서 응답 코드는 바꾸지 않았다.
 

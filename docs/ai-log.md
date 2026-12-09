@@ -533,3 +533,9 @@
 - Google 인증서 조회 실패는 503/5030이다. 서명·만료·issuer·audience 등 토큰 검증 실패는 401/4107이다.
 - `docs/sql/member-social-account.sql`의 이메일 용도 CHECK는 테이블마다 ALTER 한 번이다. 제약이 있으면 DROP+ADD, 없으면 ADD만 한다. `member-init.sql`은 CREATE에 이미 SOCIAL_SIGNUP이 있어 바꾸지 않았다. 이미 적용된 공유 Dev는 재실행이 필요 없다. 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다.
 - `./gradlew.bat test --offline` 23개 스위트, 139건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `local-mysql`은 이 태스크에서 빠진다. PR 코멘트와 머지는 하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #41, `feature/41-usShippingAddress`. 배송지에 `city`, `admin_area`, `country`를 두고 `address_detail`은 NULL이다. 통관번호는 없다. country는 영문 2자를 대문자로 저장하고 US만 받지 않는다.
+- 빈 스키마 정의는 `member-init.sql`, `shipping-address.sql`, `ReSpark.sql`의 `shipping_address`만 고쳤다. 기존 테이블은 `docs/sql/shipping-address-region.sql`이다. 행이 있으면 NOT NULL 추가 전에 멈추고 값을 채우지 않는다. `member-init.sql`은 다시 실행하지 않는다. 워크플로, 공유 DB, SQL 실행은 없다.
+- `./gradlew.bat test --offline` 23개 스위트, 142건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `localMysqlTest`와 공유 DB는 실행하지 않았다.

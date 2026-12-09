@@ -16,6 +16,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.UUID;
 
 @Getter
@@ -47,11 +48,22 @@ public class ShippingAddress extends BaseEntity {
     @Column(name = "address_line", nullable = false, length = 255)
     private String addressLine;
 
-    @Column(name = "address_detail", nullable = false, length = 150)
+    @Column(name = "address_detail", nullable = true, length = 150)
     private String addressDetail;
+
+    @Column(name = "city", nullable = false, length = 100)
+    private String city;
+
+    @Column(name = "admin_area", nullable = false, length = 50)
+    private String adminArea;
 
     @Column(name = "postcode", nullable = false, length = 20)
     private String postcode;
+
+    // 영문 2자를 저장 전에 대문자로 맞춘다. US만 받지 않는다.
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "country", nullable = false, length = 2)
+    private String country;
 
     @Column(name = "is_default", nullable = false)
     private boolean defaultAddress;
@@ -65,16 +77,22 @@ public class ShippingAddress extends BaseEntity {
             String phoneNumber,
             String addressLine,
             String addressDetail,
+            String city,
+            String adminArea,
             String postcode,
+            String country,
             boolean defaultAddress) {
         ShippingAddress address = new ShippingAddress();
         address.addressUuid = UUID.randomUUID();
         address.memberUuid = memberUuid;
-        address.recipientName = recipientName;
-        address.phoneNumber = phoneNumber;
-        address.addressLine = addressLine;
-        address.addressDetail = addressDetail;
-        address.postcode = postcode;
+        address.recipientName = requiredText(recipientName, 100);
+        address.phoneNumber = requiredText(phoneNumber, 30);
+        address.addressLine = requiredText(addressLine, 255);
+        address.addressDetail = optionalDetail(addressDetail);
+        address.city = requiredText(city, 100);
+        address.adminArea = requiredText(adminArea, 50);
+        address.postcode = requiredText(postcode, 20);
+        address.country = requiredCountry(country);
         address.defaultAddress = defaultAddress;
         return address;
     }
@@ -92,7 +110,10 @@ public class ShippingAddress extends BaseEntity {
             String phoneNumber,
             String addressLine,
             String addressDetail,
-            String postcode) {
+            String city,
+            String adminArea,
+            String postcode,
+            String country) {
         if (recipientName != null) {
             this.recipientName = requiredText(recipientName, 100);
         }
@@ -103,15 +124,41 @@ public class ShippingAddress extends BaseEntity {
             this.addressLine = requiredText(addressLine, 255);
         }
         if (addressDetail != null) {
-            this.addressDetail = requiredText(addressDetail, 150);
+            this.addressDetail = optionalDetail(addressDetail);
+        }
+        if (city != null) {
+            this.city = requiredText(city, 100);
+        }
+        if (adminArea != null) {
+            this.adminArea = requiredText(adminArea, 50);
         }
         if (postcode != null) {
             this.postcode = requiredText(postcode, 20);
         }
+        if (country != null) {
+            this.country = requiredCountry(country);
+        }
+    }
+
+    private static String optionalDetail(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        if (value.length() > 150) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        return value;
+    }
+
+    private static String requiredCountry(String value) {
+        if (value == null || value.isBlank() || !value.matches("[A-Za-z]{2}")) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        return value.toUpperCase(Locale.ROOT);
     }
 
     private static String requiredText(String value, int maxLength) {
-        if (value.isBlank() || value.length() > maxLength) {
+        if (value == null || value.isBlank() || value.length() > maxLength) {
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
         }
         return value;

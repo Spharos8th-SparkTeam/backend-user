@@ -57,7 +57,10 @@ public class AddressService {
                 request.getPhoneNumber(),
                 request.getAddressLine(),
                 request.getAddressDetail(),
+                request.getCity(),
+                request.getAdminArea(),
                 request.getPostcode(),
+                request.getCountry(),
                 makeDefault);
         addresses().saveAndFlush(address);
         return toResponse(address);
@@ -79,7 +82,10 @@ public class AddressService {
                 request.getPhoneNumber(),
                 request.getAddressLine(),
                 request.getAddressDetail(),
-                request.getPostcode());
+                request.getCity(),
+                request.getAdminArea(),
+                request.getPostcode(),
+                request.getCountry());
         addresses().saveAndFlush(address);
         return toResponse(address);
     }
@@ -142,7 +148,10 @@ public class AddressService {
                 .phoneNumber(address.getPhoneNumber())
                 .addressLine(address.getAddressLine())
                 .addressDetail(address.getAddressDetail())
+                .city(address.getCity())
+                .adminArea(address.getAdminArea())
                 .postcode(address.getPostcode())
+                .country(address.getCountry())
                 .defaultAddress(address.isDefaultAddress())
                 .build();
     }

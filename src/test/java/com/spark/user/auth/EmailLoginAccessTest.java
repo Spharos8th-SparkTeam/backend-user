@@ -87,7 +87,10 @@ class EmailLoginAccessTest {
                 "010-0000-0000",
                 "서울시 중구 세종대로 110",
                 "1층",
+                "서울",
+                "서울특별시",
                 "04524",
+                "KR",
                 true);
         lenient().when(shippingAddressRepository
                         .findByMemberUuidAndDeletedAtIsNullOrderByCreatedAtDesc(any()))
@@ -417,7 +420,10 @@ class EmailLoginAccessTest {
                   "phoneNumber": "01012345678",
                   "addressLine": "서울시 강남구",
                   "addressDetail": "101호",
+                  "city": "서울",
+                  "adminArea": "서울특별시",
                   "postcode": "06234",
+                  "country": "KR",
                   "defaultAddress": true
                 }
                 """;
