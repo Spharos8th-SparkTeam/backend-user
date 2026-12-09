@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS email_verification_limit (
   PRIMARY KEY (id),
   UNIQUE KEY uk_email_verification_limit (email, purpose),
   CONSTRAINT ck_email_verification_limit_purpose CHECK (
-    purpose IN ('SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW')
+    purpose IN ('SIGNUP', 'SOCIAL_SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW')
   ),
   CONSTRAINT ck_email_verification_limit_count CHECK (failed_attempt_count >= 0)
 ) COMMENT='이메일·용도별 인증번호 실패 횟수. 재발송으로는 초기화하지 않는다';

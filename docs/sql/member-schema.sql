@@ -138,7 +138,7 @@ CREATE TABLE email_challenge (
   PRIMARY KEY (id),
   KEY ix_challenge_email (email, purpose, expires_at),
   KEY ix_challenge_member (member_uuid),
-  CONSTRAINT ck_challenge_purpose CHECK (purpose IN ('SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW'))
+  CONSTRAINT ck_challenge_purpose CHECK (purpose IN ('SIGNUP', 'SOCIAL_SIGNUP', 'PASSWORD_RESET', 'PASSWORD_CHANGE', 'WITHDRAW'))
 ) COMMENT='인증번호. 회원 행이 생기기 전에도 쓰이며 member_uuid 만 담는다';
 
 CREATE TABLE login_history (

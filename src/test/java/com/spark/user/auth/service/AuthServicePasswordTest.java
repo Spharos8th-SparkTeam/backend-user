@@ -2,6 +2,7 @@ package com.spark.user.auth.service;
 
 import com.spark.user.auth.CurrentMember;
 import com.spark.user.auth.LoginAccessToken;
+import com.spark.user.auth.google.GoogleIdTokenVerifier;
 import com.spark.user.auth.dto.request.AuthLoginRequestDto;
 import com.spark.user.auth.dto.request.AuthPasswordResetRequestDto;
 import com.spark.user.auth.dto.request.AuthPasswordUpdateRequestDto;
@@ -15,6 +16,7 @@ import com.spark.user.member.entity.Member;
 import com.spark.user.member.entity.MemberCredential;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.member.repository.MemberSocialAccountRepository;
 import com.spark.user.terms.repository.MemberTermsAgreementRepository;
 import com.spark.user.terms.service.TermsService;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,7 +73,9 @@ class AuthServicePasswordTest {
                 new SignupNicknameGenerator(() -> "freshname01"),
                 providerOf((PlatformTransactionManager) null),
                 providerOf((LoginAccessToken) null),
-                currentMember);
+                currentMember,
+                providerOf(mock(MemberSocialAccountRepository.class)),
+                mock(GoogleIdTokenVerifier.class));
     }
 
     @Test

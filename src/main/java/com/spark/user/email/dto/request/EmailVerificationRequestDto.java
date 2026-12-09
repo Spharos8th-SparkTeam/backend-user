@@ -24,10 +24,11 @@ public class EmailVerificationRequestDto {
     private String email;
 
     @NotBlank
-    @Pattern(regexp = "SIGNUP|PASSWORD_RESET|PASSWORD_CHANGE|WITHDRAW")
+    @Pattern(regexp = "SIGNUP|SOCIAL_SIGNUP|PASSWORD_RESET|PASSWORD_CHANGE|WITHDRAW")
     @Schema(
-            description = "SIGNUP, PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW를 처리한다. "
-                    + "확인이 성공하면 용도별 일회용 verificationToken을 준다.",
+            description = "SIGNUP, SOCIAL_SIGNUP, PASSWORD_RESET, PASSWORD_CHANGE, WITHDRAW를 처리한다. "
+                    + "확인이 성공하면 용도별 일회용 verificationToken을 준다. "
+                    + "SOCIAL_SIGNUP 증표는 소셜 가입에서만 쓰고 SIGNUP 증표와 바꿔 쓸 수 없다.",
             example = "SIGNUP")
     private String purpose;
 

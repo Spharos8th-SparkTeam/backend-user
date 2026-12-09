@@ -64,8 +64,12 @@ class UserServiceApplicationTests {
         assertThat(body).doesNotContain("account_number");
         assertThat(body).doesNotContain("payout_account_cipher");
         assertThat(body).doesNotContain("/internal/api/v1/");
-        assertThat(body).doesNotContain("4106");
+        assertThat(body).doesNotContain("/snapshot");
         JsonNode paths = new ObjectMapper().readTree(body).path("paths");
+        assertThat(paths.path("/api/v1/auth/social/login").path("post").toString())
+                .contains("4106", "4107", "5030");
+        assertThat(paths.path("/api/v1/auth/social/signup").path("post").toString())
+                .contains("4107", "5030");
         JsonNode legacyAccount = paths.path("/api/v1/users/{userId}/account");
         assertThat(legacyAccount.path("get").path("deprecated").asBoolean()).isTrue();
         assertThat(legacyAccount.path("post").path("deprecated").asBoolean()).isTrue();

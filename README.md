@@ -9,9 +9,9 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 - 회원 앱만: 저장소 루트 `.env`와 IDE Run 또는 `bootRun` 한 번이다. `local`은 `dev`를 함께 읽지 않고 Eureka는 기본 꺼짐이다.
 - Eureka까지: 같은 앱을 유지한 채 `EUREKA_CLIENT_ENABLED=true`로 다시 실행하고, 로컬 Eureka `http://localhost:8761/eureka/`에 등록된 주소로 약관을 본다. 이 단계에서는 메일과 가입을 반복하지 않는다.
 
-로컬 실행은 기존 MySQL에 빈 회원 DB를 한 번 만든 뒤, IDE 또는 저장소 루트의 Gradle `bootRun`으로 `local` 프로필을 실행한다. Mac과 Windows 모두 같다. 준비물, 입력 위치, Swagger와 Workbench 확인은 아래 실행 방법에 있다. 커스텀 시작 스크립트와 별도 Docker MySQL은 일반 실행 절차가 아니다.
+로컬 실행은 기존 MySQL에 빈 회원 DB를 한 번 만든 뒤, IDE 또는 저장소 루트의 Gradle `bootRun`으로 `local` 프로필을 실행한다. Mac과 Windows 모두 같다. 준비물, 입력 위치, Swagger와 Workbench 확인은 아래 실행 방법에 있다. 커스텀 시작 스크립트와 별도 Docker MySQL은 일반 실행 절차가 아니다. 빈 DB는 `docs/sql/member-init.sql`이 `member_social_account`와 `SOCIAL_SIGNUP` 용도를 만든다. 이미 회원 테이블이 있는 로컬 DB는 `docs/sql/member-social-account.sql`만 적용한다. 그 스크립트는 없는 소셜 연결 테이블을 만들고, 이메일 용도 CHECK에 `SOCIAL_SIGNUP`을 테이블마다 ALTER 한 번으로 넣는다. 제약이 없으면 추가만 한다. 이미 적용된 공유 Dev는 재실행이 필요 없고, 미적용이거나 제약이 깨진 환경용 패치다. 회원 행은 바꾸지 않는다. `docs/ReSpark.sql` 전체는 이번 작업에서 다시 쓰지 않았다.
 
-`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 HS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 비밀값, 발급자, 대상, 유효 시간은 외부 설정 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. `JWT_SECRET_BASE64`는 32바이트 이상을 표준 Base64로 인코딩한 값이고 기본 비밀값은 없다. 발급과 Spring Security 검증이 그 값을 함께 쓴다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값과 issuer, audience가 필요하다. 이미 발급된 RS256 토큰은 거절되므로 다시 로그인한다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/password/reset`이다. 재설정 요청 필드는 `email`, `verificationToken`, `password`다. `password`가 새 비밀번호다. 로그인한 변경 `PATCH /api/v1/auth/password`는 Bearer, `currentPassword`, `verificationToken`, `password`가 필요하다. 재설정은 `PASSWORD_RESET` 증표가 맞고 한 번만 쓰인다. 없는 계정, 정지, 탈퇴의 공개 재설정은 같은 `401`/`4100`이다. 로그인과 로그인한 변경은 정지 `401`/`4101`, 탈퇴 `401`/`4102`를 유지한다. 다른 용도 증표와 이메일 불일치는 `400`/`4004`다. 틀린 증표는 저장하지 않는다. `DELETE /api/v1/users/{userId}`는 본인 Bearer, `currentPassword`, `WITHDRAW` 확인 200의 `verificationToken`이 모두 필요하다. 성공 `204`는 `WITHDRAWN`과 `withdrawnAt`만 저장하고 증표를 한 번 소비한다. 틀린 현재 비밀번호는 `401`/`4100`이고 증표는 남는다. 다른 용도 증표는 `400`/`4004`이고 저장하지 않는다. 탈퇴 전 토큰으로 본인 조회를 하면 `401`/`4102`다. 거래·결제·채팅 데이터 삭제와 보관 범위는 합의 전이라 회원 행은 지우지 않는다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Gmail은 `smtp.gmail.com:587`과 STARTTLS를 쓰고, 발신 계정·발신 주소·앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
+`GET /api/v1/terms`는 시행 중인 약관 기준정보와 HTML 주소(`contentUrl`)를 조회한다. 약관 HTML 게시는 후속이다. `POST /api/v1/auth/signup`은 확인 200의 일회용 증표가 있는 요청만 회원, 비밀번호 해시, 약관 동의를 한 트랜잭션으로 저장한다. 발송 201에는 증표가 없다. 닉네임은 서버가 만들어 응답에 넣는다. 요청·응답 예시는 `docs/email-signup-api-examples.md`에 있다. `POST /api/v1/auth/login`은 가입 때 저장한 비밀번호 해시와 회원 상태를 확인한 뒤에만 HS256 JWT를 발급한다. `sub`는 회원 UUID다. 서명 비밀값, 발급자, 대상, 유효 시간은 외부 설정 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이다. `JWT_SECRET_BASE64`는 32바이트 이상을 표준 Base64로 인코딩한 값이고 기본 비밀값은 없다. 발급과 Spring Security 검증이 그 값을 함께 쓴다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값과 issuer, audience가 필요하다. 이미 발급된 RS256 토큰은 거절되므로 다시 로그인한다. 응답 본문은 공통 프로필이고 토큰은 넣지 않는다. 로그인 200의 `Authorization` 응답 헤더에 `Bearer <accessToken>`을 둔다. 프론트는 그 값을 다음 요청의 `Authorization`에 그대로 보낸다. 쿠키는 쓰지 않고, Dev/Prod 키 기본값은 두지 않는다. 발급 설정이 없으면 성공 프로필을 반환하지 않는다. 본인 조회는 같은 `Authorization` 값으로 검증한다. 연동 메모는 `docs/email-login-access.md`다. `GET /api/v1/users/{userId}`는 검증된 회원 UUID와 경로 userId가 같을 때만 저장 프로필을 반환한다. 다른 회원 리소스는 `403`/`4300`이고, 관리자 조회 거절은 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 토큰 없이 열리는 인증 경로는 `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/social/signup`, `POST /api/v1/auth/social/login`, `POST /api/v1/auth/password/reset`이다. 재설정 요청 필드는 `email`, `verificationToken`, `password`다. `password`가 새 비밀번호다. 로그인한 변경 `PATCH /api/v1/auth/password`는 Bearer, `currentPassword`, `verificationToken`, `password`가 필요하다. 재설정은 `PASSWORD_RESET` 증표가 맞고 한 번만 쓰인다. 없는 계정, 정지, 탈퇴의 공개 재설정은 같은 `401`/`4100`이다. 소셜 전용 회원(member_credential 없음)은 비밀번호 재설정·변경 대상이 아니며 같은 `401`/`4100`이다. 로그인과 로그인한 변경은 정지 `401`/`4101`, 탈퇴 `401`/`4102`를 유지한다. 다른 용도 증표와 이메일 불일치는 `400`/`4004`다. 틀린 증표는 저장하지 않는다. `DELETE /api/v1/users/{userId}`는 본인 Bearer와 `WITHDRAW` 확인 200의 `verificationToken`이 필요하다. 이메일 회원은 `currentPassword`, Google 소셜 전용(비밀번호 행 없음)은 `idToken` 재인증이 필요하다. 성공 `204`는 `WITHDRAWN`과 `withdrawnAt`만 저장하고 증표를 한 번 소비한다. 틀린 현재 비밀번호는 `401`/`4100`이고 증표는 남는다. 다른 용도 증표는 `400`/`4004`이고 저장하지 않는다. 탈퇴 전 토큰으로 본인 조회를 하면 `401`/`4102`다. 거래·결제·채팅 데이터 삭제와 보관 범위는 합의 전이라 회원 행은 지우지 않는다. Google 소셜은 `GOOGLE_CLIENT_ID`를 audience로 idToken의 서명, 발급자, 만료를 검증하고 `sub`로 연결한다. 검증된 Gmail과 email_verified가 참이고 hd가 있는 Workspace는 인증번호 없이 그 주소를 저장한다. email_verified가 참이어도 Gmail이 아니고 hd가 없는 외부 이메일은 SOCIAL_SIGNUP 증표가 필요하다. 이메일이 없거나 자체 확인이 필요하면 `SOCIAL_SIGNUP` 증표 주소를 저장한다. 닉네임은 서버가 만들고 비밀번호 행은 만들지 않는다. 가입 201에는 토큰이 없고, 토큰은 소셜 로그인 200의 `Authorization` Bearer다. `GOOGLE_CLIENT_ID`가 없어도 앱과 이메일 가입·로그인은 기동한다. 그 값이 없으면 Google 인증은 성공으로 처리하지 않는다. Client Secret과 OAuth JSON은 쓰지 않는다. 로그아웃, 갱신, 가입 후 자동 로그인은 연결하지 않았다. `MAIL_HOST`가 있으면 SMTP로 인증번호를 보내고, 없으면 발송은 실패하고 챌린지는 롤백된다. Gmail은 `smtp.gmail.com:587`과 STARTTLS를 쓰고, 발신 계정·발신 주소·앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없다. 회원 원장 엔티티는 `member` 테이블에 매핑한다.
 
 이메일 인증은 이메일과 용도마다 아래 제한을 적용한다. 수는 팀 합의 전 로컬 검증용 임시값이다.
 
@@ -19,7 +19,7 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 - 같은 이메일 시간당 발송: 5회
 - 잘못된 인증번호: 5회 실패 후 15분 잠금. 재발송만으로는 실패 횟수가 초기화되지 않는다.
 - 인증번호 유효 시간: 10분. 명세에 없어 임시값이다. 15분 잠금이 끝나는 시점에는 그 전에 받은 번호가 만료되므로, 잠금 해제 후 새 번호를 받아 확인한 `verificationToken`으로 가입한다.
-- 공개 이메일 인증은 `SIGNUP`, `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`를 처리한다. `verificationCode`는 확인 요청에만 넣는다. 확인 200은 용도별 일회용 `verificationToken`을 준다. 발송 201에는 없다.
+- 공개 이메일 인증은 `SIGNUP`, `SOCIAL_SIGNUP`, `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`를 처리한다. `SIGNUP`과 `SOCIAL_SIGNUP` 증표는 서로 쓸 수 없다. `verificationCode`는 확인 요청에만 넣는다. 확인 200은 용도별 일회용 `verificationToken`을 준다. 발송 201에는 없다.
 - 가입·재설정·변경의 새 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(`! ~ - * ^`) 중 3종류 이상이어야 한다. 규칙에 맞지 않으면 해시하기 전에 `400`/`4013`로 거절한다. UTF-8 기준 72바이트를 넘으면 해시하기 전에 `400`/`4011`로 거절한다. 로그인과 변경의 현재 비밀번호에는 이 규칙을 적용하지 않는다.
 
 제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 빈 회원 스키마에는 `docs/sql/member-init.sql`이 만든다. 옛 추출본만 있는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 테이블이 있는 스키마에 `member-init.sql`을 다시 적용하지 않고, 공유 Dev·Prod `user`에도 적용하지 않는다. 로그인 코드는 develop의 PR #7 머지를 이 브랜치에 반영했다. 일반 실행은 `bootRun`이다.
@@ -96,7 +96,7 @@ src/main/java/com/spark/user/
 5. Stripe가 복귀 주소로 돌아오면 `status`만 믿지 말고 `sync`를 호출한다. 화면 도착만으로 `VERIFIED` 행이 생기면 안 된다.
 6. 링크가 만료되면 같은 `purpose`로 4번을 다시 호출한다. 이미 지급 가능한 계정은 `ONBOARD`가 아니라 `UPDATE`다.
 
-`scripts/link-stripe-account.ps1`은 격리 DB에 이미 있는 `acct_`를 수동으로 매핑할 때만 쓴다. 매핑이 없으면 `ONBOARD`가 계정을 만든다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`을 사람이 적용하고, Stripe 비밀키·복귀 주소·갱신 주소를 컨테이너에 넣는다. 워크플로는 이 SQL과 Stripe 환경변수를 넣지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다. Express Dashboard 계정은 Stripe가 `account_update` 링크를 거절할 수 있다. 그 경우 `502`/`5020`이고 `VERIFIED` 행은 늘지 않는다. Sandbox 미실행. 이 거절과 ONBOARD 뒤 VERIFIED 목록은 이번에도 Sandbox로 확인하지 않았다. 연동 계약은 위 순서와 `410`/`4018`로 문서에 확정한다.
+`scripts/link-stripe-account.ps1`은 격리 DB에 이미 있는 `acct_`를 수동으로 매핑할 때만 쓴다. 매핑이 없으면 `ONBOARD`가 계정을 만든다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`만 사람이 적용한다. `member-init.sql`과 `member-social-account.sql`은 다시 실행하지 않는다. `Deploy-Dev`는 Stripe 환경변수를 넘기되 SQL은 실행하지 않는다. `Deploy-Prod`는 Stripe 환경변수를 넘기지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다. Express Dashboard 계정은 Stripe가 `account_update` 링크를 거절할 수 있다. 그 경우 `502`/`5020`이고 `VERIFIED` 행은 늘지 않는다. Sandbox 미실행. 이 거절과 ONBOARD 뒤 VERIFIED 목록은 이번에도 Sandbox로 확인하지 않았다. 연동 계약은 위 순서와 `410`/`4018`로 문서에 확정한다.
 
 ### 구매·프론트 요청과 응답
 
@@ -147,9 +147,9 @@ POST /api/v1/users/{userId}/payout-account/onboarding-link
 
 ## Stripe 설정 이름
 
-로컬 `local` 프로필만 `application-local.yml`에서 다음 환경변수를 읽는다. `.env.stripe.local`은 `local`이 추가로 가져오고 Git에는 올리지 않는다.
+`local`의 `application-local.yml`과 `dev`의 `application-dev.yml`이 같은 환경변수 이름을 읽는다. 기본값은 비어 있거나 아래 표와 같다. 값이 없어도 회원 서비스는 기동하고, 온보딩 호출만 `502`/`5020`이다. `application-dev.yml`에는 localhost 주소를 적지 않는다. `.env.stripe.local`은 `local`이 추가로 가져오고 Git에는 올리지 않는다. `application-prod.yml`과 `Deploy-Prod`는 이 설정을 넣지 않는다.
 
-| 프로퍼티 | local 환경변수 | 비었을 때 |
+| 프로퍼티 | 환경변수 | 비었을 때 |
 |---|---|---|
 | `stripe.connect.secret-key` | `STRIPE_SECRET_KEY` | 온보딩 호출이 `502`/`5020` |
 | `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` | 온보딩 호출이 `502`/`5020` |
@@ -159,19 +159,7 @@ POST /api/v1/users/{userId}/payout-account/onboarding-link
 | `stripe.connect.country` | `STRIPE_CONNECT_COUNTRY` | `kr` |
 | `stripe.connect.currency` | `STRIPE_CONNECT_CURRENCY` | `krw` |
 
-`dev`와 `prod` 프로필에는 이 placeholder가 없다. 배포 컨테이너의 완화 바인딩 이름은 아래다. `STRIPE_SECRET_KEY`와 `STRIPE_API_BASE_URL`은 Dev에서 `secret-key`, `api-base-url`에 연결되지 않는다.
-
-| 프로퍼티 | Dev·Prod에 넣을 환경변수 |
-|---|---|
-| `stripe.connect.secret-key` | `STRIPE_CONNECT_SECRET_KEY` |
-| `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` |
-| `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` |
-| `stripe.connect.api-base-url` | `STRIPE_CONNECT_API_BASE_URL` |
-| `stripe.connect.api-version` | `STRIPE_CONNECT_API_VERSION` |
-| `stripe.connect.country` | `STRIPE_CONNECT_COUNTRY` |
-| `stripe.connect.currency` | `STRIPE_CONNECT_CURRENCY` |
-
-`STRIPE_CONNECT_API_BASE_URL`이 없으면 Java 기본값 `https://api.stripe.com`을 쓴다. 복귀·갱신 주소는 실제 프론트 주소여야 한다. 현재 `Deploy-Dev`와 `Deploy-Prod`는 이 변수를 넘기지 않는다. 이번 변경은 워크플로와 Secret 등록을 바꾸지 않는다. 변수가 없으면 앱은 기동한다. 상태 조회의 매핑 없음은 Stripe를 호출하지 않는다. 계정 생성, 링크, sync, 매핑이 있는 상태 조회는 `502`/`5020`이다. 테이블이 없으면 그 전에 `validate`에서 기동이 실패한다.
+`Deploy-Dev`만 이 환경변수를 `GOOGLE_CLIENT_ID`와 같이 Actions Secret에서 컨테이너로 넘긴다. 필수 시크릿 목록에는 넣지 않는다. Secret이 없어도 로그인 배포는 중단되지 않는다. 비어 있는 값은 컨테이너에 넣지 않아 위 기본값을 지우지 않는다. Dev 온보딩에는 `STRIPE_SECRET_KEY`, `STRIPE_CONNECT_RETURN_URL`, `STRIPE_CONNECT_REFRESH_URL` 세 Secret이 필요하다. 복귀·갱신 주소는 실제 프론트 주소여야 한다. 값은 저장소, 워크플로, 로그에 적지 않는다. 상태 조회의 매핑 없음은 Stripe를 호출하지 않는다. 계정 생성, 링크, sync, 매핑이 있는 상태 조회는 설정이 없으면 `502`/`5020`이다. 테이블이 없으면 그 전에 `validate`에서 기동이 실패한다.
 
 ## HS256 로컬 테스트
 
@@ -526,6 +514,12 @@ Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 | 대상 | `JWT_AUDIENCE` | `JWT_AUDIENCE_PROD` |
 | 유효 시간 | `JWT_ACCESS_TOKEN_TTL` | `JWT_ACCESS_TOKEN_TTL_PROD` |
 | Gateway 내부 토큰 | `GATEWAY_INTERNAL_TOKEN_SECRET` | 이번 변경에서 전달하지 않음 |
+| Google Client ID | `GOOGLE_CLIENT_ID` | `GOOGLE_CLIENT_ID` |
+| Stripe 비밀키 | `STRIPE_SECRET_KEY` | 이번 변경에서 전달하지 않음 |
+| Stripe 복귀 주소 | `STRIPE_CONNECT_RETURN_URL` | 이번 변경에서 전달하지 않음 |
+| Stripe 갱신 주소 | `STRIPE_CONNECT_REFRESH_URL` | 이번 변경에서 전달하지 않음 |
+
+Google ID 토큰 audience는 로컬, Dev, Prod가 모두 환경변수 `GOOGLE_CLIENT_ID`를 읽는다. 저장소 Secret `GOOGLE_CLIENT_ID`는 이미 등록되어 있고, `Deploy-Dev`와 `Deploy-Prod`가 그 값을 컨테이너 환경변수 `GOOGLE_CLIENT_ID`로 넣는다. `_DEV`, `_PROD`로 나누지 않고 `vars.*`도 쓰지 않는다. 프론트 `AUTH_GOOGLE_ID`는 그 값과 같아야 한다. Client Secret은 회원 서비스와 Gateway에 넣지 않는다. 로컬은 저장소 루트 `.env`의 `GOOGLE_CLIENT_ID`를 쓴다. 로컬 값이 없으면 앱과 이메일 가입·로그인은 기동하고, Google 인증은 성공으로 처리하지 않는다. 값은 저장소, 로그, 문서에 적지 않는다.
 
 DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱은 외부에서 주입한 전체 JDBC URL을 쓴다. Dev·Prod Secret에는 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 포함한 전체 URL을 넣는다. Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 이 예시를 워크플로 파일에 적지 않는다. 주석인 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 주소는 `http://eureka:8761/eureka/`이고, Deploy-Prod가 등록, 조회, IP 우선을 컨테이너 환경변수로 넣는다.
 
@@ -535,7 +529,7 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱�
 
 `Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. 같은 잡은 `EUREKA_CLIENT_ENABLED=true`, 등록·조회, `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/`, `EUREKA_INSTANCE_PREFER_IP_ADDRESS=true`를 넣는다. 컨테이너가 실행 중이면 Gateway `127.0.0.1:8000`의 `GET /api/v1/terms`와 discovery locator 경로 `GET /user-service/api/v1/terms`를 5초 간격으로 최대 3분 확인한다. 둘 중 하나가 `200`이면 배포가 성공한다. 현재 팀 Gateway에는 `/api/v1/terms` 직접 라우트가 없고, locator가 소문자 서비스 이름 `user-service`를 앞에 붙인다. 운영 서버에서 이 호출은 이번 변경으로 실행하지 않았다.
 
-`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 공유 Dev·Prod `user` 스키마에는 초기 SQL과 보완 SQL을 적용하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
+`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 빈 로컬 DB는 `docs/sql/member-init.sql`을 한 번 실행한다. 테이블이 있는 로컬 DB는 `docs/sql/member-social-account.sql`만 실행한다. 공유 Dev `user`에는 `docs/sql/member-social-account.sql`이 이미 적용되어 `member_social_account` 테이블과 이메일 용도 `SOCIAL_SIGNUP`이 있다. 그 파일과 `docs/sql/member-init.sql`은 공유 Dev에서 다시 실행하지 않는다. 정산 테이블은 배포 전에 사람이 `docs/sql/member-stripe-account.sql`만 적용한다. 배포 잡은 그 SQL을 실행하지 않는다. 이미 적용된 환경은 재실행이 필요 없고, 이번 CHECK 교체는 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다. Prod에 이 엔티티가 들어가기 전에는 `docs/sql/member-social-account.sql`만 한 번 필요하고, `docs/sql/member-init.sql`은 실행하지 않는다. 배포 잡은 SQL을 실행하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
 
 이미지는 `user-service`다. 이 저장소에는 Config Server 클라이언트가 없고, 위 Secret을 `docker run -e`로 전달한다.
 
