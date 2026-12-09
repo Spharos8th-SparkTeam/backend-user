@@ -237,7 +237,7 @@
   ""expiresAt"": ""2030-01-01T00:05:00Z"",
   ""purpose"": ""ONBOARD"",
   ""linkType"": ""account_onboarding""
-}",201,연동은 payout-account와 payout-accounts만. 프론트 순서: ONBOARD 링크의 url 이동, 복귀 후 sync, GET payout-accounts. 완료 후 재등록 ONBOARD는 409/4016. 변경은 UPDATE. 본인 Bearer. Gateway X-Internal-Token의 sub와 경로 userId가 같아야 함. purpose는 ONBOARD 또는 UPDATE. ONBOARD이고 매핑이 없으면 acct 생성 후 account_onboarding. 응답에 acct_ 없음. 이 호출은 VERIFIED 행을 만들지 않음. 회원 없음 404/4200. 용도 오류 400/4000. 발급 실패 502/5020. 401/4103. 403/4300. POST/GET /account는 410/4018
+}",201,연동은 payout-account와 payout-accounts만. 프론트 순서: ONBOARD 링크의 url 이동, 복귀 후 sync, GET payout-accounts. 완료 후 재등록 ONBOARD는 409/4019. 변경은 UPDATE. 본인 Bearer. Gateway X-Internal-Token의 sub와 경로 userId가 같아야 함. purpose는 ONBOARD 또는 UPDATE. ONBOARD이고 매핑이 없으면 acct 생성 후 account_onboarding. 응답에 acct_ 없음. 이 호출은 VERIFIED 행을 만들지 않음. 회원 없음 404/4200. 용도 오류 400/4000. 발급 실패 502/5020. 401/4103. 403/4300. POST/GET /account는 410/4018
 회원,정산 계좌 요약 동기화,POST,/api/v1,/users/{userId}/payout-account/sync,,,"ex)
 [
   {
@@ -298,7 +298,7 @@
   ""last4"": ""6789"",
   ""verificationStatus"": ""VERIFIED"",
   ""defaultAccount"": true
-}",200,본문 없음. VERIFIED만 기본. 아니면 409/4017. 없음 404/4201. 다른 회원 403/4300
+}",200,본문 없음. VERIFIED만 기본. 아니면 409/4020. 없음 404/4201. 다른 회원 403/4300
 회원,회원 정보(프로필) 수정,PATCH,/api/v1,/users/{userId},"ex)
 {
   ""nickname"": ""respark_new"",

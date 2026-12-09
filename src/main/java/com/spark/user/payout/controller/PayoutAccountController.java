@@ -110,7 +110,7 @@ public class PayoutAccountController {
     @PutMapping("/{accountId}/default")
     @Operation(
             summary = "기본 정산 계좌 지정",
-            description = "VERIFIED 요약만 기본이 된다. 그 외는 409/4017. 회원당 기본은 하나다.")
+            description = "VERIFIED 요약만 기본이 된다. 그 외는 409/4020. 회원당 기본은 하나다.")
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
@@ -125,13 +125,13 @@ public class PayoutAccountController {
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(
                     responseCode = "409",
-                    description = "VERIFIED가 아님 4017.",
+                    description = "VERIFIED가 아님 4020.",
                     content = @Content(
                             mediaType = "application/json",
                             schema = @Schema(implementation = ErrorResponseDto.class),
                             examples = @ExampleObject(
                                     value = "{\"timestamp\":\"2026-12-09 00:00:00.000\",\"status\":409,"
-                                            + "\"code\":4017,"
+                                            + "\"code\":4020,"
                                             + "\"message\":\"인증된 정산 계좌만 기본으로 지정할 수 있습니다.\"}")))
     })
     public PayoutAccountResponseDto markDefault(@PathVariable UUID userId, @PathVariable UUID accountId) {

@@ -36,13 +36,13 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 - `GET /api/v1/users/{userId}/payout-accounts`, `GET /payout-accounts/{accountId}`, `PUT /payout-accounts/{accountId}/default`
 - `GET /api/v1/terms`, `GET /api/v1/admin/{userId}`
 
-프론트·구매 연동은 `payout-account`와 `payout-accounts`만 쓴다. `POST`/`GET /api/v1/users/{userId}/account`는 사용하지 않는다. 본문을 받아도 `member_payout_account`에 넣지 않고 Stripe를 호출하지 않으며, 본인 호출은 `410`/`4018`이다. 프론트 순서는 `ONBOARD` 링크의 `url`로 이동하고, 복귀 후 `sync`, 그다음 `GET .../payout-accounts`다. 완료 후 다시 `ONBOARD`하면 `409`/`4016`이고, 변경은 `UPDATE`다. 예금주·계좌번호를 받아 인증을 요청하는 API는 없다. 로그인한 본인만 호출한다. 브라우저 Bearer를 받고, Gateway가 `X-Internal-Token`을 붙이면 그 `sub`와 경로 `userId`가 같아야 한다. 헤더가 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. `X-Service-Token`과 서비스 전용 조회 API는 없다.
+프론트·구매 연동은 `payout-account`와 `payout-accounts`만 쓴다. `POST`/`GET /api/v1/users/{userId}/account`는 사용하지 않는다. 본문을 받아도 `member_payout_account`에 넣지 않고 Stripe를 호출하지 않으며, 본인 호출은 `410`/`4018`이다. 프론트 순서는 `ONBOARD` 링크의 `url`로 이동하고, 복귀 후 `sync`, 그다음 `GET .../payout-accounts`다. 완료 후 다시 `ONBOARD`하면 `409`/`4019`이고, 변경은 `UPDATE`다. 예금주·계좌번호를 받아 인증을 요청하는 API는 없다. 로그인한 본인만 호출한다. 브라우저 Bearer를 받고, Gateway가 `X-Internal-Token`을 붙이면 그 `sub`와 경로 `userId`가 같아야 한다. 헤더가 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. `X-Service-Token`과 서비스 전용 조회 API는 없다.
 
-`purpose`가 `ONBOARD`이고 `member_stripe_account`가 없으면 Express 계정을 만든 뒤 `account_onboarding` 링크를 준다. 매핑이 있고 Stripe 조회가 미완료면 같은 타입의 링크만 다시 준다. 이미 지급 가능한 계정에 `ONBOARD`를 내면 `409`/`4016`이며 `account_onboarding`을 다시 발급하지 않는다. `UPDATE`는 지급 가능한 계정에만 `account_update` 링크를 준다. 링크 응답은 `url`, `expiresAt`, `purpose`, `linkType`이고 `acct_`는 넣지 않는다.
+`purpose`가 `ONBOARD`이고 `member_stripe_account`가 없으면 Express 계정을 만든 뒤 `account_onboarding` 링크를 준다. 매핑이 있고 Stripe 조회가 미완료면 같은 타입의 링크만 다시 준다. 이미 지급 가능한 계정에 `ONBOARD`를 내면 `409`/`4019`이며 `account_onboarding`을 다시 발급하지 않는다. `UPDATE`는 지급 가능한 계정에만 `account_update` 링크를 준다. 링크 응답은 `url`, `expiresAt`, `purpose`, `linkType`이고 `acct_`는 넣지 않는다.
 
-복귀 화면 도착만으로는 저장하지 않는다. `POST .../payout-account/sync`가 Stripe 계정을 조회해 `ba_` 행을 upsert한다. `VERIFIED`는 `detailsSubmitted`, `payoutsEnabled`이고 `currentlyDue`가 없을 때만이다. 같은 `ba_`는 한 행이다. 상태 조회는 요약 행을 쓰지 않는다. `registrationStatus`의 `COMPLETE`도 Stripe 조회 결과만 반영하고, 응답에 `acct_`를 넣지 않는다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 sync는 `404`/`4201`이다. 회원 원장이 없으면 `404`/`4200`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 `VERIFIED`로 두지 않는다. 다른 회원은 `403`/`4300`이다. `4016`과 `4017`은 409 대역 합의 전이다. `4200`, `4201`, `5020`도 대역 합의 전이고 기존 코드 값과 겹치지 않는다.
+복귀 화면 도착만으로는 저장하지 않는다. `POST .../payout-account/sync`가 Stripe 계정을 조회해 `ba_` 행을 upsert한다. `VERIFIED`는 `detailsSubmitted`, `payoutsEnabled`이고 `currentlyDue`가 없을 때만이다. 같은 `ba_`는 한 행이다. 상태 조회는 요약 행을 쓰지 않는다. `registrationStatus`의 `COMPLETE`도 Stripe 조회 결과만 반영하고, 응답에 `acct_`를 넣지 않는다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 sync는 `404`/`4201`이다. 회원 원장이 없으면 `404`/`4200`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 `VERIFIED`로 두지 않는다. 다른 회원은 `403`/`4300`이다. `4019`와 `4020`은 409 대역 합의 전이다. 소셜 `400`/`4016`, `409`/`4017`과 겹치지 않는다. `4200`, `4201`, `5020`도 대역 합의 전이고 기존 코드 값과 겹치지 않는다.
 
-목록·단건은 DB 요약이다. 구매는 `accountId`를 고른다. 정산 전달 필드는 `stripeAccountId`와 `externalAccountId`다. 전체 계좌번호는 응답에 없다. `VERIFIED`만 `PUT .../default`로 기본이 된다. 아니면 `409`/`4017`이다.
+목록·단건은 DB 요약이다. 구매는 `accountId`를 고른다. 정산 전달 필드는 `stripeAccountId`와 `externalAccountId`다. 전체 계좌번호는 응답에 없다. `VERIFIED`만 `PUT .../default`로 기본이 된다. 아니면 `409`/`4020`이다.
 
 ## 기술 스택
 
@@ -120,7 +120,7 @@ POST /api/v1/users/{userId}/payout-account/onboarding-link
 }
 ```
 
-완료된 계정의 수정은 `{"purpose":"UPDATE"}`이고 `linkType`은 `account_update`다. 완료 계정에 `ONBOARD`를 내면 `409`/`4016`이다.
+완료된 계정의 수정은 `{"purpose":"UPDATE"}`이고 `linkType`은 `account_update`다. 완료 계정에 `ONBOARD`를 내면 `409`/`4019`이다.
 
 복귀 후 `POST /api/v1/users/{userId}/payout-account/sync`의 `200` 예시다. 구매는 `accountId`를 고르고, 지급 전달에 `stripeAccountId`와 `externalAccountId`를 쓴다.
 
@@ -143,7 +143,7 @@ POST /api/v1/users/{userId}/payout-account/onboarding-link
 
 `GET /api/v1/users/{userId}/payout-account/status`는 요약이 아니다. 매핑이 없으면 `{"userId":"...","registrationStatus":"UNREGISTERED"}`다. 지급 가능하면 `registrationStatus`만 `COMPLETE`다.
 
-목록은 `GET /api/v1/users/{userId}/payout-accounts`, 단건은 `GET .../payout-accounts/{accountId}`다. 기본 지정은 `PUT .../payout-accounts/{accountId}/default`이고 본문이 없다. `PENDING`이면 `409`/`4017`이다.
+목록은 `GET /api/v1/users/{userId}/payout-accounts`, 단건은 `GET .../payout-accounts/{accountId}`다. 기본 지정은 `PUT .../payout-accounts/{accountId}/default`이고 본문이 없다. `PENDING`이면 `409`/`4020`이다.
 
 ## Stripe 설정 이름
 

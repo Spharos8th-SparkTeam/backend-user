@@ -34,7 +34,7 @@ import java.util.UUID;
 @Tag(
         name = "정산 계좌 온보딩",
         description = "연동 순서: ONBOARD 링크의 url로 이동하고, 복귀 후 sync, 그다음 payout-accounts 목록. "
-                + "완료 후 ONBOARD는 409/4016이고 변경은 UPDATE다. /account는 쓰지 않는다.")
+                + "완료 후 ONBOARD는 409/4019이고 변경은 UPDATE다. /account는 쓰지 않는다.")
 @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class PayoutOnboardingController {
 
@@ -48,7 +48,7 @@ public class PayoutOnboardingController {
                     + "로그인한 본인만 호출한다. Gateway가 X-Internal-Token을 붙이면 그 sub와 경로 userId가 같아야 한다. "
                     + "예금주와 계좌번호를 받는 본문은 없다. purpose는 ONBOARD 또는 UPDATE다. "
                     + "ONBOARD이고 member_stripe_account가 없으면 Express 계정을 만든 뒤 account_onboarding 링크를 준다. "
-                    + "이미 지급 가능한 계정에 ONBOARD를 내면 409/4016이며 account_onboarding을 다시 발급하지 않는다. "
+                    + "이미 지급 가능한 계정에 ONBOARD를 내면 409/4019이며 account_onboarding을 다시 발급하지 않는다. "
                     + "UPDATE는 지급 가능한 계정에만 account_update 링크를 준다. "
                     + "이 응답만으로 VERIFIED 행을 만들지 않는다. 복귀 후 sync를 호출한다. "
                     + "회원 원장이 없으면 404/4200이다. Stripe 실패는 502/5020이다. "
@@ -106,14 +106,14 @@ public class PayoutOnboardingController {
                                             + "\"code\":4200,\"message\":\"회원 정보를 찾을 수 없습니다.\"}"))),
             @ApiResponse(
                     responseCode = "409",
-                    description = "완료 계정의 ONBOARD, 또는 미완료·매핑 없음의 UPDATE. 4016.",
+                    description = "완료 계정의 ONBOARD, 또는 미완료·매핑 없음의 UPDATE. 4019.",
                     content = @Content(
                             mediaType = "application/json",
                             schema = @Schema(implementation = ErrorResponseDto.class),
                             examples = @ExampleObject(
                                     name = "용도 불일치",
                                     value = "{\"timestamp\":\"2026-12-09 00:00:00.000\",\"status\":409,"
-                                            + "\"code\":4016,"
+                                            + "\"code\":4019,"
                                             + "\"message\":\"정산 계좌 링크 용도가 계정 상태와 맞지 않습니다.\"}"))),
             @ApiResponse(
                     responseCode = "502",

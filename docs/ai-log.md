@@ -602,6 +602,11 @@
 
 - 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. `origin/develop` `6f00d76`(PR #32 Google 소셜)을 일반 merge했다. 리베이스와 force push는 하지 않았다.
 - 소셜 로그인·가입, 소셜 전용 탈퇴의 idToken 검증, JWKS `503`/`5030`, 잘못된 idToken `401`/`4107`, `member-social-account.sql`, develop의 `member-init.sql`, `GOOGLE_CLIENT_ID` 전달을 유지했다. 정산 온보딩·sync·목록과 `410`/`4018`, `member-stripe-account.sql`을 유지했다. `X-Service-Token`과 snapshot API는 없다.
-- `ErrorCode`는 소셜 코드와 정산 코드를 같이 둔다. `400`/`4016`과 `409`/`4016`, 그리고 `409`/`4017` 둘은 번호가 같다.
+- `ErrorCode`는 소셜 코드와 정산 코드를 같이 둔다. 정산 링크 거절은 `409`/`4019`, 미인증 기본 지정은 `409`/`4020`이다. 소셜 `400`/`4016`과 `409`/`4017`은 그대로다.
 - `application-dev.yml`에 Stripe placeholder를 넣었다. 값이 없어도 기동하고 온보딩 호출만 실패한다. `Deploy-Dev`만 그 환경변수를 넘긴다. 필수 시크릿 목록에는 넣지 않는다. `application-prod.yml`과 `Deploy-Prod`는 바꾸지 않았다.
 - `./gradlew.bat test --offline` 25개 스위트, 157건 통과, 실패 0, 건너뜀 0. `localMysqlTest`와 공유 Dev DB는 실행하지 않았다. 배포와 머지는 하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. 정산 링크 거절을 `409`/`4019`, 미인증 계좌의 기본 지정을 `409`/`4020`으로 옮겼다. 소셜 `400`/`4016`과 `409`/`4017`은 그대로다.
+- `./gradlew.bat test --offline` 25개 스위트, 157건 통과, 실패 0, 건너뜀 0. `localMysqlTest`와 공유 Dev DB는 실행하지 않았다.

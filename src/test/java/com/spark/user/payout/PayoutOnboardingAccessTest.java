@@ -348,7 +348,7 @@ class PayoutOnboardingAccessTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(ONBOARD))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(4016));
+                .andExpect(jsonPath("$.code").value(4019));
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
                         .header("Authorization", authorization)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -406,7 +406,7 @@ class PayoutOnboardingAccessTest {
         mockMvc.perform(put("/api/v1/users/" + userId + "/payout-accounts/" + pendingId + "/default")
                         .header("Authorization", authorization))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(4017));
+                .andExpect(jsonPath("$.code").value(4020));
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
@@ -424,7 +424,7 @@ class PayoutOnboardingAccessTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(4016));
+                .andExpect(jsonPath("$.code").value(4019));
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
                         .header("Authorization", authorization))
                 .andExpect(status().isNotFound())
