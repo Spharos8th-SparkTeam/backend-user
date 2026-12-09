@@ -38,12 +38,17 @@ class UserServiceApplicationTests {
                 "/api/v1/users/{userId}/address/{addressId}",
                 "/api/v1/users/{userId}/account",
                 "/api/v1/users/{userId}/payout-account/onboarding-link",
+                "/api/v1/users/{userId}/payout-account/sync",
                 "/api/v1/users/{userId}/payout-account/status",
-                "\"/api/v1/users/{userId}/payout-account\":",
-                "stripeAccountId",
+                "/api/v1/users/{userId}/payout-accounts",
+                "/api/v1/users/{userId}/payout-accounts/{accountId}",
+                "account_onboarding",
+                "account_update",
+                "VERIFIED",
                 "UNREGISTERED",
                 "404/4200",
                 "404/4201",
+                "409/4016",
                 "502/5020",
                 "회원 정보를 찾을 수 없습니다.",
                 "정산 계좌가 등록되어 있지 않습니다.",
@@ -51,6 +56,8 @@ class UserServiceApplicationTests {
                 "/api/v1/admin/{userId}");
         assertThat(body).doesNotContain("X-Service-Token");
         assertThat(body).doesNotContain("INTERNAL_SERVICE_TOKEN");
+        assertThat(body).doesNotContain("account_number");
+        assertThat(body).doesNotContain("payout_account_cipher");
         assertThat(body).doesNotContain("/internal/api/v1/");
         assertThat(body).doesNotContain("4106");
         assertThat(body).doesNotContain("/api/v1/members");

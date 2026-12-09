@@ -3,37 +3,60 @@ package com.spark.user.payout.service;
 import com.spark.user.auth.CurrentMember;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
+import com.spark.user.member.entity.Member;
 import com.spark.user.member.repository.MemberRepository;
-import com.spark.user.payout.dto.response.PayoutAccountInternalResponseDto;
+import com.spark.user.payout.dto.request.PayoutOnboardingLinkRequestDto;
+import com.spark.user.payout.dto.response.PayoutAccountResponseDto;
 import com.spark.user.payout.dto.response.PayoutAccountStatusResponseDto;
 import com.spark.user.payout.dto.response.PayoutOnboardingLinkResponseDto;
+import com.spark.user.payout.entity.MemberPayoutAccount;
 import com.spark.user.payout.entity.MemberStripeAccount;
+import com.spark.user.payout.repository.MemberPayoutAccountRepository;
 import com.spark.user.payout.repository.MemberStripeAccountRepository;
 import com.spark.user.payout.stripe.StripeAccountLink;
+import com.spark.user.payout.stripe.StripeBankAccount;
 import com.spark.user.payout.stripe.StripeConnectClient;
 import com.spark.user.payout.stripe.StripeConnectException;
 import com.spark.user.payout.stripe.StripeConnectedAccount;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class PayoutOnboardingService {
 
+    static final String PURPOSE_ONBOARD = "ONBOARD";
+    static final String PURPOSE_UPDATE = "UPDATE";
+    static final String LINK_ONBOARDING = "account_onboarding";
+    static final String LINK_UPDATE = "account_update";
+    static final String VERIFIED = "VERIFIED";
+    static final String PENDING = "PENDING";
+    static final String FAILED = "FAILED";
+
     private final CurrentMember currentMember;
     private final ObjectProvider<MemberRepository> memberRepository;
     private final ObjectProvider<MemberStripeAccountRepository> mappingRepository;
+    private final ObjectProvider<MemberPayoutAccountRepository> payoutAccountRepository;
     private final StripeConnectClient stripeConnectClient;
 
     public PayoutOnboardingService(
             CurrentMember currentMember,
             ObjectProvider<MemberRepository> memberRepository,
             ObjectProvider<MemberStripeAccountRepository> mappingRepository,
+            ObjectProvider<MemberPayoutAccountRepository> payoutAccountRepository,
             StripeConnectClient stripeConnectClient) {
         this.currentMember = currentMember;
         this.memberRepository = memberRepository;
         this.mappingRepository = mappingRepository;
+        this.payoutAccountRepository = payoutAccountRepository;
         this.stripeConnectClient = stripeConnectClient;
     }
 
@@ -48,50 +71,235 @@ public class PayoutOnboardingService {
                 .orElseGet(() -> PayoutAccountStatusResponseDto.unregistered(userId));
     }
 
-    // Bearer와 Gateway의 X-Internal-Token은 requireOwnUser가 경로 userId와 비교한다.
-    public PayoutAccountInternalResponseDto getPayoutAccount(UUID userId) {
+    @Transactional
+    public PayoutOnboardingLinkResponseDto createOnboardingLink(
+            UUID userId,
+            PayoutOnboardingLinkRequestDto request) {
         currentMember.requireOwnUser(userId);
-        return mappings().findByMemberUuid(userId)
-                .map(mapping -> registered(userId, mapping.getStripeAccountId()))
-                .orElseGet(() -> PayoutAccountInternalResponseDto.unregistered(userId));
+        String purpose = purpose(request);
+        Member member = lockMember(userId);
+        MemberStripeAccount mapping = mappings().findByMemberUuid(userId).orElse(null);
+        if (PURPOSE_ONBOARD.equals(purpose)) {
+            return onboard(member, mapping);
+        }
+        return update(mapping);
     }
 
-    public PayoutOnboardingLinkResponseDto createOnboardingLink(UUID userId) {
+    @Transactional
+    public List<PayoutAccountResponseDto> sync(UUID userId) {
         currentMember.requireOwnUser(userId);
-        requireMember(userId);
+        lockMember(userId);
         MemberStripeAccount mapping = mappings().findByMemberUuid(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYOUT_ACCOUNT_NOT_REGISTERED));
-        StripeAccountLink link = createLink(mapping.getStripeAccountId());
+        StripeConnectedAccount account = retrieve(mapping.getStripeAccountId());
+        Set<String> seen = new HashSet<>();
+        for (StripeBankAccount bank : account.bankAccounts()) {
+            String status = verificationStatus(account, bank);
+            if (status == null) {
+                continue;
+            }
+            seen.add(bank.id());
+            MemberPayoutAccount row = payoutAccounts().findByExternalAccountId(bank.id())
+                    .orElseGet(() -> MemberPayoutAccount.create(
+                            userId,
+                            mapping.getStripeAccountId(),
+                            bank.id()));
+            if (!userId.equals(row.getMemberUuid())) {
+                throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+            }
+            row.applyStripeSummary(bank, status);
+            payoutAccounts().saveAndFlush(row);
+        }
+        LocalDateTime deletedAt = LocalDateTime.now();
+        for (MemberPayoutAccount existing : payoutAccounts().findByMemberUuid(userId)) {
+            if (existing.getDeletedAt() != null || existing.getExternalAccountId() == null) {
+                continue;
+            }
+            if (!mapping.getStripeAccountId().equals(existing.getStripeAccountId())) {
+                continue;
+            }
+            if (!seen.contains(existing.getExternalAccountId())) {
+                existing.markDeleted(deletedAt);
+                payoutAccounts().saveAndFlush(existing);
+            }
+        }
+        ensureSingleVerifiedDefault(userId);
+        return list(userId);
+    }
+
+    public List<PayoutAccountResponseDto> list(UUID userId) {
+        currentMember.requireOwnUser(userId);
+        requireMember(userId);
+        return active(userId).stream()
+                .sorted(Comparator.comparing(MemberPayoutAccount::isDefaultAccount).reversed()
+                        .thenComparing(MemberPayoutAccount::getAccountUuid))
+                .map(PayoutOnboardingService::toResponse)
+                .toList();
+    }
+
+    public PayoutAccountResponseDto getAccount(UUID userId, UUID accountId) {
+        currentMember.requireOwnUser(userId);
+        requireMember(userId);
+        return toResponse(requireOwnAccount(userId, accountId));
+    }
+
+    @Transactional
+    public PayoutAccountResponseDto markDefault(UUID userId, UUID accountId) {
+        currentMember.requireOwnUser(userId);
+        lockMember(userId);
+        MemberPayoutAccount selected = requireOwnAccount(userId, accountId);
+        if (!VERIFIED.equals(selected.getVerificationStatus())) {
+            throw new BusinessException(ErrorCode.PAYOUT_DEFAULT_NOT_VERIFIED);
+        }
+        for (MemberPayoutAccount current : active(userId)) {
+            if (current.isDefaultAccount() && !current.getAccountUuid().equals(accountId)) {
+                current.clearDefault();
+                payoutAccounts().saveAndFlush(current);
+            }
+        }
+        selected.markDefault();
+        payoutAccounts().saveAndFlush(selected);
+        return toResponse(selected);
+    }
+
+    // 완료된 계정에 account_onboarding을 다시 주면 Stripe가 창을 건너뛴다.
+    private PayoutOnboardingLinkResponseDto onboard(Member member, MemberStripeAccount mapping) {
+        if (mapping == null) {
+            String accountId = createAccount(member);
+            mapping = mappings().saveAndFlush(MemberStripeAccount.create(member.getMemberUuid(), accountId));
+            return issue(mapping.getStripeAccountId(), PURPOSE_ONBOARD, LINK_ONBOARDING);
+        }
+        if (isComplete(retrieve(mapping.getStripeAccountId()))) {
+            throw new BusinessException(ErrorCode.PAYOUT_LINK_PURPOSE_REJECTED);
+        }
+        return issue(mapping.getStripeAccountId(), PURPOSE_ONBOARD, LINK_ONBOARDING);
+    }
+
+    private PayoutOnboardingLinkResponseDto update(MemberStripeAccount mapping) {
+        if (mapping == null || !isComplete(retrieve(mapping.getStripeAccountId()))) {
+            throw new BusinessException(ErrorCode.PAYOUT_LINK_PURPOSE_REJECTED);
+        }
+        return issue(mapping.getStripeAccountId(), PURPOSE_UPDATE, LINK_UPDATE);
+    }
+
+    private PayoutOnboardingLinkResponseDto issue(String stripeAccountId, String purpose, String linkType) {
+        StripeAccountLink link = createLink(stripeAccountId, linkType);
         return PayoutOnboardingLinkResponseDto.builder()
                 .url(link.url())
                 .expiresAt(link.expiresAt())
+                .purpose(purpose)
+                .linkType(linkType)
                 .build();
     }
 
-    // 복귀 URL에 도착해도 로컬에서 완료로 바꾸지 않는다. Stripe가 돌려준 요구사항만 본다.
+    private void ensureSingleVerifiedDefault(UUID userId) {
+        List<MemberPayoutAccount> verifiedDefaults = new ArrayList<>();
+        MemberPayoutAccount firstVerified = null;
+        for (MemberPayoutAccount row : active(userId)) {
+            if (!VERIFIED.equals(row.getVerificationStatus())) {
+                continue;
+            }
+            if (firstVerified == null) {
+                firstVerified = row;
+            }
+            if (row.isDefaultAccount()) {
+                verifiedDefaults.add(row);
+            }
+        }
+        if (!verifiedDefaults.isEmpty()) {
+            for (int index = 1; index < verifiedDefaults.size(); index++) {
+                verifiedDefaults.get(index).clearDefault();
+                payoutAccounts().saveAndFlush(verifiedDefaults.get(index));
+            }
+            return;
+        }
+        if (firstVerified != null) {
+            firstVerified.markDefault();
+            payoutAccounts().saveAndFlush(firstVerified);
+        }
+    }
+
+    private List<MemberPayoutAccount> active(UUID userId) {
+        return payoutAccounts().findByMemberUuid(userId).stream()
+                .filter(row -> row.getDeletedAt() == null)
+                .toList();
+    }
+
+    private MemberPayoutAccount requireOwnAccount(UUID userId, UUID accountId) {
+        MemberPayoutAccount account = payoutAccounts().findByAccountUuid(accountId)
+                .filter(row -> row.getDeletedAt() == null)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYOUT_ACCOUNT_NOT_REGISTERED));
+        if (!userId.equals(account.getMemberUuid())) {
+            throw new BusinessException(ErrorCode.OTHER_MEMBER_PROFILE);
+        }
+        return account;
+    }
+
+    // 복귀 URL은 저장하지 않는다. VERIFIED는 지급 가능한 Stripe 조회와 ba_가 있을 때만이다.
+    static String verificationStatus(StripeConnectedAccount account, StripeBankAccount bank) {
+        if (bank == null || bank.id() == null || !bank.id().startsWith("ba_")) {
+            return null;
+        }
+        if ("verification_failed".equals(bank.status()) || "errored".equals(bank.status())) {
+            return FAILED;
+        }
+        if (isComplete(account)) {
+            return VERIFIED;
+        }
+        return PENDING;
+    }
+
     static String registrationStatus(StripeConnectedAccount account) {
-        if (account.detailsSubmitted() && account.payoutsEnabled() && !account.currentlyDue()) {
+        if (isComplete(account)) {
             return "COMPLETE";
         }
         return "INCOMPLETE";
     }
 
-    // 예금주, 은행명, last4는 Stripe 조회 결과만 응답에 담는다. 매핑 행은 바꾸지 않는다.
-    private PayoutAccountInternalResponseDto registered(UUID userId, String stripeAccountId) {
-        StripeConnectedAccount account = retrieve(stripeAccountId);
-        return PayoutAccountInternalResponseDto.builder()
-                .userId(userId)
-                .registrationStatus(registrationStatus(account))
-                .stripeAccountId(stripeAccountId)
-                .holderName(account.holderName())
-                .bankName(account.bankName())
-                .last4(account.last4())
+    private static boolean isComplete(StripeConnectedAccount account) {
+        return account.detailsSubmitted() && account.payoutsEnabled() && !account.currentlyDue();
+    }
+
+    private static String purpose(PayoutOnboardingLinkRequestDto request) {
+        if (request == null || request.getPurpose() == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        String purpose = request.getPurpose();
+        if (!PURPOSE_ONBOARD.equals(purpose) && !PURPOSE_UPDATE.equals(purpose)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        return purpose;
+    }
+
+    private static PayoutAccountResponseDto toResponse(MemberPayoutAccount account) {
+        return PayoutAccountResponseDto.builder()
+                .accountId(account.getAccountUuid())
+                .userId(account.getMemberUuid())
+                .stripeAccountId(account.getStripeAccountId())
+                .externalAccountId(account.getExternalAccountId())
+                .holderName(account.getHolderName())
+                .bankName(account.getBankName())
+                .bankCode(account.getBankCode())
+                .last4(account.getLast4())
+                .verificationStatus(account.getVerificationStatus())
+                .defaultAccount(account.isDefaultAccount())
                 .build();
     }
 
-    private StripeAccountLink createLink(String stripeAccountId) {
+    private String createAccount(Member member) {
         try {
-            return stripeConnectClient.createOnboardingLink(stripeAccountId);
+            return stripeConnectClient.createExpressAccount(
+                    member.getMemberUuid(),
+                    member.getEmail(),
+                    member.getNickname());
+        } catch (StripeConnectException exception) {
+            throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+        }
+    }
+
+    private StripeAccountLink createLink(String stripeAccountId, String linkType) {
+        try {
+            return stripeConnectClient.createAccountLink(stripeAccountId, linkType);
         } catch (StripeConnectException exception) {
             throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
         }
@@ -106,19 +314,36 @@ public class PayoutOnboardingService {
     }
 
     private void requireMember(UUID userId) {
-        MemberRepository members = memberRepository.getIfAvailable();
-        if (members == null) {
-            throw new IllegalStateException("회원 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
-        }
-        if (members.findByMemberUuid(userId).isEmpty()) {
+        if (members().findByMemberUuid(userId).isEmpty()) {
             throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
         }
+    }
+
+    private Member lockMember(UUID userId) {
+        return members().findByMemberUuidForUpdate(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+    }
+
+    private MemberRepository members() {
+        MemberRepository repository = memberRepository.getIfAvailable();
+        if (repository == null) {
+            throw new IllegalStateException("회원 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
+        }
+        return repository;
     }
 
     private MemberStripeAccountRepository mappings() {
         MemberStripeAccountRepository repository = mappingRepository.getIfAvailable();
         if (repository == null) {
             throw new IllegalStateException("정산 계좌 매핑 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
+        }
+        return repository;
+    }
+
+    private MemberPayoutAccountRepository payoutAccounts() {
+        MemberPayoutAccountRepository repository = payoutAccountRepository.getIfAvailable();
+        if (repository == null) {
+            throw new IllegalStateException("정산 계좌 요약 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
         }
         return repository;
     }

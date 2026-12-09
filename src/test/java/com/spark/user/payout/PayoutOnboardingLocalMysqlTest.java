@@ -17,6 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.file.Files;
@@ -71,10 +72,12 @@ class PayoutOnboardingLocalMysqlTest {
     @AfterEach
     void deleteFixtures() {
         if (memberUuid != null) {
+            jdbcTemplate.update("DELETE FROM member_payout_account WHERE member_uuid = ?", memberUuid.toString());
             jdbcTemplate.update("DELETE FROM member_stripe_account WHERE member_uuid = ?", memberUuid.toString());
             jdbcTemplate.update("DELETE FROM member WHERE member_uuid = ?", memberUuid.toString());
         }
         if (otherUuid != null) {
+            jdbcTemplate.update("DELETE FROM member_payout_account WHERE member_uuid = ?", otherUuid.toString());
             jdbcTemplate.update("DELETE FROM member_stripe_account WHERE member_uuid = ?", otherUuid.toString());
             jdbcTemplate.update("DELETE FROM member WHERE member_uuid = ?", otherUuid.toString());
         }
@@ -102,17 +105,21 @@ class PayoutOnboardingLocalMysqlTest {
                 memberUuid.toString());
         assertThat(rows).isEqualTo(1);
 
-        when(stripeConnectClient.createOnboardingLink(MAPPED_ACCOUNT_ID)).thenReturn(
+        when(stripeConnectClient.createAccountLink(MAPPED_ACCOUNT_ID, "account_onboarding")).thenReturn(
                 new StripeAccountLink("https://connect.stripe.test/setup/example", Instant.parse("2030-01-01T00:05:00Z")));
         when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
                 .thenReturn(new StripeConnectedAccount(false, false, true));
         String authorization = LoginJwtTestSupport.bearer(memberUuid);
 
         mockMvc.perform(post("/api/v1/users/" + memberUuid + "/payout-account/onboarding-link")
-                        .header("Authorization", authorization))
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"purpose\":\"ONBOARD\"}"))
                 .andExpect(status().isCreated());
         mockMvc.perform(post("/api/v1/users/" + memberUuid + "/payout-account/onboarding-link")
-                        .header("Authorization", authorization))
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"purpose\":\"ONBOARD\"}"))
                 .andExpect(status().isCreated());
         mockMvc.perform(get("/api/v1/users/" + memberUuid + "/payout-account/status")
                         .header("Authorization", authorization))
@@ -123,7 +130,7 @@ class PayoutOnboardingLocalMysqlTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registrationStatus").value("UNREGISTERED"));
 
-        verify(stripeConnectClient, times(2)).createOnboardingLink(MAPPED_ACCOUNT_ID);
+        verify(stripeConnectClient, times(2)).createAccountLink(MAPPED_ACCOUNT_ID, "account_onboarding");
         String storedAccountId = jdbcTemplate.queryForObject(
                 "SELECT stripe_account_id FROM member_stripe_account WHERE member_uuid = ?",
                 String.class,

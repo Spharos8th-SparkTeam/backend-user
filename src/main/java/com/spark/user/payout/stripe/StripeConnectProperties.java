@@ -16,4 +16,10 @@ public class StripeConnectProperties {
     private String refreshUrl = "";
 
     private String apiBaseUrl = "https://api.stripe.com";
+
+    private String apiVersion = "2026-11-18.preview";
+
+    private String country = "kr";
+
+    private String currency = "krw";
 }

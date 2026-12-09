@@ -32,4 +32,11 @@ public class MemberStripeAccount extends BaseEntity {
 
     @Column(name = "stripe_account_id", nullable = false, unique = true, length = 255)
     private String stripeAccountId;
+
+    public static MemberStripeAccount create(UUID memberUuid, String stripeAccountId) {
+        MemberStripeAccount mapping = new MemberStripeAccount();
+        mapping.memberUuid = memberUuid;
+        mapping.stripeAccountId = stripeAccountId;
+        return mapping;
+    }
 }

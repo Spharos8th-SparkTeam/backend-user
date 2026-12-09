@@ -31,13 +31,18 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 - `GET`, `PATCH`, `DELETE /api/v1/users/{userId}`
 - `POST`, `GET /api/v1/users/{userId}/address`, `/account`
 - `POST /api/v1/users/{userId}/payout-account/onboarding-link`
+- `POST /api/v1/users/{userId}/payout-account/sync`
 - `GET /api/v1/users/{userId}/payout-account/status`
-- `GET /api/v1/users/{userId}/payout-account`
+- `GET /api/v1/users/{userId}/payout-accounts`, `GET /payout-accounts/{accountId}`, `PUT /payout-accounts/{accountId}/default`
 - `GET /api/v1/terms`, `GET /api/v1/admin/{userId}`
 
-기존 `POST`/`GET /account`는 그대로다. Stripe 온보딩은 그 경로와 `payout_account`를 쓰지 않는다. 이미 연결된 계정만 다룬다. 로그인한 본인만 호출한다. 계정 ID는 요청으로 받지 않고 `member_stripe_account`에서 찾는다. 링크 응답은 이동할 URL과 만료 시각이다. 상태의 `COMPLETE`는 Stripe 계정 조회 결과만 반영한다. 본인 상태 응답에는 `acct_`를 넣지 않는다. 회원 원장이 없으면 `404`/`4200`이다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 링크 발급은 `404`/`4201`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 완료로 표시하지 않는다. `4200`은 배송지와 같은 번호다. `4201`은 그 다음 번호이고, `5020`과 함께 기존 코드 값과 겹치지 않는다. 404 대역과 502 대역은 팀 합의 전이다.
+기존 `POST`/`GET /account`는 암호문 계좌 API로 그대로다. Stripe 온보딩은 그 경로와 `payout_account`를 쓰지 않는다. 예금주·계좌번호를 받아 인증을 요청하는 API는 없다. 로그인한 본인만 호출한다. 브라우저 Bearer를 받고, Gateway가 `X-Internal-Token`을 붙이면 그 `sub`와 경로 `userId`가 같아야 한다. 헤더가 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. `X-Service-Token`과 서비스 전용 조회 API는 없다.
 
-`GET /api/v1/users/{userId}/payout-account`는 주소 API와 같이 로그인한 본인만 연다. 브라우저 Bearer를 받고, Gateway가 `X-Internal-Token`을 붙이면 그 회원 UUID와 경로 `userId`가 같을 때만 연다. 매핑이 없으면 Stripe를 호출하지 않고 `registrationStatus`는 `UNREGISTERED`, `stripeAccountId`는 null이다. 매핑이 있으면 Stripe `GET /v1/accounts/{id}`만 본다. `COMPLETE`는 `detailsSubmitted`, `payoutsEnabled`이고 `currentlyDue`가 없을 때다. 아니면 `INCOMPLETE`다. 응답의 `stripeAccountId`는 `acct_`로 시작하는 매핑 값이다. `holderName`, `bankName`, `last4`는 그 조회에 값이 있을 때만 응답에 넣고 DB에 저장하지 않는다. 없으면 null이다. 계좌번호는 저장하지 않는다. 로그인 없음은 `401`/`4103`, 다른 회원은 `403`/`4300`이다. 조회 실패는 상태 API와 같은 `502`/`5020`이다. 본인 상태 API 응답에는 `acct_`를 넣지 않는다.
+`purpose`가 `ONBOARD`이고 `member_stripe_account`가 없으면 Express 계정을 만든 뒤 `account_onboarding` 링크를 준다. 매핑이 있고 Stripe 조회가 미완료면 같은 타입의 링크만 다시 준다. 이미 지급 가능한 계정에 `ONBOARD`를 내면 `409`/`4016`이며 `account_onboarding`을 다시 발급하지 않는다. `UPDATE`는 지급 가능한 계정에만 `account_update` 링크를 준다. 링크 응답은 `url`, `expiresAt`, `purpose`, `linkType`이고 `acct_`는 넣지 않는다.
+
+복귀 화면 도착만으로는 저장하지 않는다. `POST .../payout-account/sync`가 Stripe 계정을 조회해 `ba_` 행을 upsert한다. `VERIFIED`는 `detailsSubmitted`, `payoutsEnabled`이고 `currentlyDue`가 없을 때만이다. 같은 `ba_`는 한 행이다. 상태 조회는 요약 행을 쓰지 않는다. `registrationStatus`의 `COMPLETE`도 Stripe 조회 결과만 반영하고, 응답에 `acct_`를 넣지 않는다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 sync는 `404`/`4201`이다. 회원 원장이 없으면 `404`/`4200`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 `VERIFIED`로 두지 않는다. 다른 회원은 `403`/`4300`이다. `4016`과 `4017`은 409 대역 합의 전이다. `4200`, `4201`, `5020`도 대역 합의 전이고 기존 코드 값과 겹치지 않는다.
+
+목록·단건은 DB 요약이다. 구매와 프론트는 `accountId`로 고르고 `stripeAccountId`, `externalAccountId`, `last4`를 전달에 쓴다. 전체 계좌번호는 응답에 없다. `VERIFIED`만 `PUT .../default`로 기본이 된다. 아니면 `409`/`4017`이다.
 
 ## 기술 스택
 
@@ -78,23 +83,67 @@ src/main/java/com/spark/user/
 
 각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
-빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 테이블도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다. `member_stripe_account`는 `docs/sql/member-stripe-account.sql`만 추가한다. `MemberStripeAccount`가 들어간 앱은 `ddl-auto: validate`라서 이 테이블이 없으면 기동하지 못한다. 적용 순서는 기존 DB 복사본에서 그 파일만 검증하고, 대상 DB에 같은 파일을 적용한 뒤, 앱을 배포한다. 테이블이 있는 DB에 `member-init.sql`을 다시 적용하지 않는다. `payout_account`는 만들지 않는다.
+빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 테이블도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다. `member_stripe_account`와 `member_payout_account`는 `docs/sql/member-stripe-account.sql`만 추가한다. 이 엔티티가 있는 앱은 `ddl-auto: validate`라서 두 테이블이 없으면 기동하지 못한다. 적용 순서는 기존 DB 복사본에서 그 파일만 검증하고, 대상 DB에 같은 파일을 적용한 뒤, 앱을 배포한다. 테이블이 있는 DB에 `member-init.sql`을 다시 적용하지 않는다. 공유 Dev·Prod에서 이 SQL을 자동 실행하지 않는다. cipher `payout_account`는 만들지 않는다.
 
 ## Stripe 온보딩 로컬 확인
 
-이 작업 트리는 격리 MySQL `127.0.0.1:13348`의 `member_stripe`만 쓴다. 접속 값, 테스트 회원, `STRIPE_TEST_CONNECTED_ACCOUNT_ID`는 Git에 없는 `.env.stripe.local`에만 있다. `STRIPE_SECRET_KEY`는 비워 둔다. 실제 Sandbox 호출 전에 같은 Sandbox의 `sk_test_` 값을 그 칸에만 붙인다.
+격리 DB를 쓰는 확인은 `127.0.0.1:13348`의 `member_stripe`만 대상으로 한다. 접속 값과 비밀키는 Git에 없는 `.env.stripe.local`에만 둔다. `STRIPE_SECRET_KEY`는 비워 두고, Sandbox를 부를 때만 그 칸에 `sk_test_` 값을 붙인다. 공유 Dev SQL은 실행하지 않는다.
 
-1. 작업 트리 `C:\Users\G07\Downloads\user-repo-wt-stripe`에서 `.env.stripe.local`을 연다. `STRIPE_SECRET_KEY`에 비밀키를 넣고, `STRIPE_TEST_CONNECTED_ACCOUNT_ID`에 팀 Sandbox Connected Account ID를 넣는다. 파일은 커밋하지 않는다.
-2. 같은 폴더에서 `.\scripts\link-stripe-account.ps1`을 실행한다. 계정 ID가 `acct_`로 시작하는 값이 있을 때만 지정 회원 한 명에게 매핑을 넣는다. 이미 있으면 그 계정을 유지한다. 스크립트는 키와 계정 ID를 출력하지 않는다.
-3. `JWT_SECRET_BASE64`가 있는 상태로 `.\gradlew.bat bootRun`을 실행한다. `local` 프로필이 `.env.stripe.local`을 읽는다. 콘솔 포트로 Swagger를 연다.
-4. `.env.stripe.local`의 테스트 회원으로 `POST /api/v1/auth/login`한다. 응답 헤더 `Authorization`을 저장한다.
-5. 본인 `userId`로 `POST /api/v1/users/{userId}/payout-account/onboarding-link`를 호출하고, 응답 URL로 브라우저를 연다. URL 전체를 로그나 채팅에 남기지 않는다.
-6. Stripe가 복귀 주소로 돌아오면 `GET /api/v1/users/{userId}/payout-account/status`로 상태를 본다. 화면을 마쳤다는 이유만으로 `COMPLETE`가 되면 안 된다.
-7. 링크가 만료되어 갱신 주소로 오면 같은 토큰으로 5번을 다시 호출하고, 새 URL로 이동한다.
+1. 대상 DB에 `docs/sql/member-stripe-account.sql`이 적용돼 있는지 본다. `member-init.sql`은 다시 실행하지 않는다.
+2. `JWT_SECRET_BASE64`가 있는 상태로 `.\gradlew.bat bootRun`을 실행한다. `local` 프로필이 `.env.stripe.local`을 읽는다.
+3. 테스트 회원으로 `POST /api/v1/auth/login`하고 응답 헤더 `Authorization`을 저장한다.
+4. 본인 `userId`로 아래 `ONBOARD`를 호출하고, 응답 `url`로 브라우저를 연다. URL 전체를 로그나 채팅에 남기지 않는다.
+5. Stripe가 복귀 주소로 돌아오면 `status`만 믿지 말고 `sync`를 호출한다. 화면 도착만으로 `VERIFIED` 행이 생기면 안 된다.
+6. 링크가 만료되면 같은 `purpose`로 4번을 다시 호출한다. 이미 지급 가능한 계정은 `ONBOARD`가 아니라 `UPDATE`다.
 
-프런트 순서는 로그인 후 계좌 등록 버튼에서 5번, 응답 URL로 이동, 복귀 화면에서 6번이다. 갱신 화면에서는 5번을 다시 호출한다. 이 저장소는 그 화면을 포함하지 않는다. 재발급은 클라이언트가 같은 링크 API를 다시 호출할 때만 된다.
+`scripts/link-stripe-account.ps1`은 격리 DB에 이미 있는 `acct_`를 수동으로 매핑할 때만 쓴다. 매핑이 없으면 `ONBOARD`가 계정을 만든다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`을 사람이 적용하고, Stripe 비밀키·복귀 주소·갱신 주소를 컨테이너에 넣는다. 워크플로는 이 SQL과 Stripe 환경변수를 넣지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다. Express Dashboard 계정은 Stripe가 `account_update` 링크를 거절할 수 있다. 그 경우 `502`/`5020`이고 `VERIFIED` 행은 늘지 않는다. 이 거절은 이번 변경에서 Sandbox로 다시 확인하지 않았다.
 
-`scripts/link-stripe-account.ps1`은 격리 컨테이너 `member-stripe-mysql`의 `member_stripe`만 갱신한다. 공유 Dev·Prod에는 연결하지 않는다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`만 적용하고, Stripe 비밀키·복귀 주소·갱신 주소를 컨테이너에 넣고, 테스트 회원과 미리 연결된 Sandbox 계정을 `member_stripe_account`에 매핑한다. 워크플로는 이 SQL과 Stripe 환경변수를 넣지 않는다. 앱은 계정을 만들지 않는다. 신규 계정 자동 생성과 실제 마이페이지 연동은 후속이다. 계정 ID와 비밀키는 저장소에 적지 않는다.
+### 구매·프론트 요청과 응답
+
+인증은 로그인 Bearer다. Gateway를 통하면 `X-Internal-Token`의 `sub`가 경로 `userId`와 같아야 한다. 계좌번호는 요청에 넣지 않는다.
+
+`ONBOARD` 요청:
+
+```json
+POST /api/v1/users/{userId}/payout-account/onboarding-link
+{"purpose":"ONBOARD"}
+```
+
+`201` 응답에서 `url`로 이동한다.
+
+```json
+{
+  "url": "https://connect.stripe.com/setup/s/example",
+  "expiresAt": "2030-01-01T00:05:00Z",
+  "purpose": "ONBOARD",
+  "linkType": "account_onboarding"
+}
+```
+
+완료된 계정의 수정은 `{"purpose":"UPDATE"}`이고 `linkType`은 `account_update`다. 완료 계정에 `ONBOARD`를 내면 `409`/`4016`이다.
+
+복귀 후 `POST /api/v1/users/{userId}/payout-account/sync`의 `200` 예시다. 구매는 `accountId`를 고르고, 지급 전달에 `stripeAccountId`와 `externalAccountId`를 쓴다.
+
+```json
+[
+  {
+    "accountId": "33333333-3333-4333-8333-333333333333",
+    "userId": "11111111-1111-4111-8111-111111111111",
+    "stripeAccountId": "acct_example",
+    "externalAccountId": "ba_example",
+    "holderName": "홍길동",
+    "bankName": "예시은행",
+    "bankCode": "004",
+    "last4": "6789",
+    "verificationStatus": "VERIFIED",
+    "defaultAccount": true
+  }
+]
+```
+
+`GET /api/v1/users/{userId}/payout-account/status`는 요약이 아니다. 매핑이 없으면 `{"userId":"...","registrationStatus":"UNREGISTERED"}`다. 지급 가능하면 `registrationStatus`만 `COMPLETE`다.
+
+목록은 `GET /api/v1/users/{userId}/payout-accounts`, 단건은 `GET .../payout-accounts/{accountId}`다. 기본 지정은 `PUT .../payout-accounts/{accountId}/default`이고 본문이 없다. `PENDING`이면 `409`/`4017`이다.
 
 ## Stripe 설정 이름
 
@@ -106,6 +155,9 @@ src/main/java/com/spark/user/
 | `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` | 온보딩 호출이 `502`/`5020` |
 | `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` | 온보딩 호출이 `502`/`5020` |
 | `stripe.connect.api-base-url` | `STRIPE_API_BASE_URL` | `https://api.stripe.com` |
+| `stripe.connect.api-version` | `STRIPE_API_VERSION` | `2026-11-18.preview` |
+| `stripe.connect.country` | `STRIPE_CONNECT_COUNTRY` | `kr` |
+| `stripe.connect.currency` | `STRIPE_CONNECT_CURRENCY` | `krw` |
 
 `dev`와 `prod` 프로필에는 이 placeholder가 없다. 배포 컨테이너의 완화 바인딩 이름은 아래다. `STRIPE_SECRET_KEY`와 `STRIPE_API_BASE_URL`은 Dev에서 `secret-key`, `api-base-url`에 연결되지 않는다.
 
@@ -115,8 +167,11 @@ src/main/java/com/spark/user/
 | `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` |
 | `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` |
 | `stripe.connect.api-base-url` | `STRIPE_CONNECT_API_BASE_URL` |
+| `stripe.connect.api-version` | `STRIPE_CONNECT_API_VERSION` |
+| `stripe.connect.country` | `STRIPE_CONNECT_COUNTRY` |
+| `stripe.connect.currency` | `STRIPE_CONNECT_CURRENCY` |
 
-`STRIPE_CONNECT_API_BASE_URL`이 없으면 Java 기본값 `https://api.stripe.com`을 쓴다. 복귀·갱신 주소는 실제 프론트 주소여야 한다. 현재 `Deploy-Dev`와 `Deploy-Prod`는 이 변수를 넘기지 않는다. 이번 변경은 워크플로와 Secret 등록을 바꾸지 않는다. 변수가 없으면 앱은 기동하고, 매핑이 있는 온보딩 호출만 `502`/`5020`이다. 테이블이 없으면 그 전에 `validate`에서 기동이 실패한다.
+`STRIPE_CONNECT_API_BASE_URL`이 없으면 Java 기본값 `https://api.stripe.com`을 쓴다. 복귀·갱신 주소는 실제 프론트 주소여야 한다. 현재 `Deploy-Dev`와 `Deploy-Prod`는 이 변수를 넘기지 않는다. 이번 변경은 워크플로와 Secret 등록을 바꾸지 않는다. 변수가 없으면 앱은 기동한다. 상태 조회의 매핑 없음은 Stripe를 호출하지 않는다. 계정 생성, 링크, sync, 매핑이 있는 상태 조회는 `502`/`5020`이다. 테이블이 없으면 그 전에 `validate`에서 기동이 실패한다.
 
 ## HS256 로컬 테스트
 

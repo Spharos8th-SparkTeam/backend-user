@@ -2,17 +2,26 @@ package com.spark.user.payout.stripe;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 public class StripeConnectRestClient implements StripeConnectClient {
+
+    static final String LINK_ONBOARDING = "account_onboarding";
+    static final String LINK_UPDATE = "account_update";
 
     private final StripeConnectProperties properties;
     private final RestClient restClient;
@@ -24,28 +33,84 @@ public class StripeConnectRestClient implements StripeConnectClient {
     }
 
     @Override
-    public StripeAccountLink createOnboardingLink(String stripeAccountId) {
-        requireReady(stripeAccountId);
+    public String createExpressAccount(UUID memberUuid, String contactEmail, String displayName) {
+        requireConfigured();
+        if (memberUuid == null || isBlank(contactEmail) || isBlank(displayName)) {
+            throw new StripeConnectException();
+        }
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("contact_email", contactEmail);
+        body.put("display_name", displayName);
+        body.put("dashboard", "express");
+        body.putObject("identity").put("country", properties.getCountry());
+        body.putObject("configuration")
+                .putObject("recipient")
+                .putObject("capabilities")
+                .putObject("stripe_balance")
+                .putObject("stripe_transfers")
+                .put("requested", true);
+        ObjectNode defaults = body.putObject("defaults");
+        defaults.put("currency", properties.getCurrency());
+        defaults.putObject("responsibilities")
+                .put("fees_collector", "stripe")
+                .put("losses_collector", "stripe");
+        JsonNode response = postJson("/v2/core/accounts", body, "payout-acct-" + memberUuid);
+        String accountId = textOrNull(response, "id");
+        if (accountId == null || !accountId.startsWith("acct_")) {
+            throw new StripeConnectException();
+        }
+        return accountId;
+    }
+
+    @Override
+    public StripeAccountLink createAccountLink(String stripeAccountId, String linkType) {
+        requireConfigured();
+        if (isBlank(stripeAccountId) || (!LINK_ONBOARDING.equals(linkType) && !LINK_UPDATE.equals(linkType))) {
+            throw new StripeConnectException();
+        }
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("account", stripeAccountId);
-        form.add("type", "account_onboarding");
+        form.add("type", linkType);
         form.add("refresh_url", properties.getRefreshUrl());
         form.add("return_url", properties.getReturnUrl());
-        JsonNode body = post("/v1/account_links", form);
-        return toLink(body);
+        return toLink(postForm("/v1/account_links", form));
     }
 
     @Override
     public StripeConnectedAccount retrieveAccount(String stripeAccountId) {
-        requireReady(stripeAccountId);
+        requireConfigured();
+        if (isBlank(stripeAccountId)) {
+            throw new StripeConnectException();
+        }
+        URI uri = UriComponentsBuilder.fromPath("/v1/accounts/{accountId}")
+                .queryParam("expand[]", "external_accounts")
+                .build(stripeAccountId);
         JsonNode body = restClient.get()
-                .uri("/v1/accounts/{accountId}", stripeAccountId)
+                .uri(uri)
                 .header(HttpHeaders.AUTHORIZATION, authorization())
                 .exchange((request, response) -> read(response));
         return toAccount(body);
     }
 
-    private JsonNode post(String path, MultiValueMap<String, String> form) {
+    private JsonNode postJson(String path, ObjectNode body, String idempotencyKey) {
+        try {
+            String json = objectMapper.writeValueAsString(body);
+            return restClient.post()
+                    .uri(path)
+                    .header(HttpHeaders.AUTHORIZATION, authorization())
+                    .header("Stripe-Version", properties.getApiVersion())
+                    .header("Idempotency-Key", idempotencyKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(json)
+                    .exchange((request, response) -> read(response));
+        } catch (StripeConnectException exception) {
+            throw exception;
+        } catch (IOException | RuntimeException exception) {
+            throw new StripeConnectException();
+        }
+    }
+
+    private JsonNode postForm(String path, MultiValueMap<String, String> form) {
         return restClient.post()
                 .uri(path)
                 .header(HttpHeaders.AUTHORIZATION, authorization())
@@ -72,11 +137,13 @@ public class StripeConnectRestClient implements StripeConnectClient {
         }
     }
 
-    private void requireReady(String stripeAccountId) {
+    private void requireConfigured() {
         if (isBlank(properties.getSecretKey())
                 || isBlank(properties.getReturnUrl())
                 || isBlank(properties.getRefreshUrl())
-                || isBlank(stripeAccountId)) {
+                || isBlank(properties.getApiVersion())
+                || isBlank(properties.getCountry())
+                || isBlank(properties.getCurrency())) {
             throw new StripeConnectException();
         }
     }
@@ -96,34 +163,37 @@ public class StripeConnectRestClient implements StripeConnectClient {
 
     private static StripeConnectedAccount toAccount(JsonNode body) {
         JsonNode due = body.path("requirements").path("currently_due");
-        JsonNode bankAccount = payoutBankAccount(body.path("external_accounts").path("data"));
         return new StripeConnectedAccount(
                 body.path("details_submitted").asBoolean(false),
                 body.path("payouts_enabled").asBoolean(false),
                 due.isArray() && !due.isEmpty(),
-                textOrNull(bankAccount, "account_holder_name"),
-                textOrNull(bankAccount, "bank_name"),
-                textOrNull(bankAccount, "last4"));
+                bankAccounts(body.path("external_accounts").path("data")));
     }
 
-    // 같은 GET 본문의 은행 계좌만 본다. 카드와 ba_ 식별자는 고르지 않는다.
-    private static JsonNode payoutBankAccount(JsonNode data) {
+    // 은행 계좌의 ba_와 표시용 요약만 고른다. 카드와 계좌번호 필드는 읽지 않는다.
+    private static List<StripeBankAccount> bankAccounts(JsonNode data) {
         if (!data.isArray()) {
-            return null;
+            return List.of();
         }
-        JsonNode first = null;
+        List<StripeBankAccount> banks = new ArrayList<>();
         for (JsonNode item : data) {
             if (!"bank_account".equals(item.path("object").asText())) {
                 continue;
             }
-            if (item.path("default_for_currency").asBoolean(false)) {
-                return item;
+            String id = textOrNull(item, "id");
+            if (id == null || !id.startsWith("ba_")) {
+                continue;
             }
-            if (first == null) {
-                first = item;
-            }
+            banks.add(new StripeBankAccount(
+                    id,
+                    textOrNull(item, "account_holder_name"),
+                    textOrNull(item, "bank_name"),
+                    textOrNull(item, "routing_number"),
+                    textOrNull(item, "last4"),
+                    textOrNull(item, "status"),
+                    item.path("default_for_currency").asBoolean(false)));
         }
-        return first;
+        return banks;
     }
 
     private static String textOrNull(JsonNode node, String field) {

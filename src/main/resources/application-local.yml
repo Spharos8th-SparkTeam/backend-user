@@ -34,3 +34,6 @@ stripe:
     return-url: ${STRIPE_CONNECT_RETURN_URL:}
     refresh-url: ${STRIPE_CONNECT_REFRESH_URL:}
     api-base-url: ${STRIPE_API_BASE_URL:https://api.stripe.com}
+    api-version: ${STRIPE_API_VERSION:2026-11-18.preview}
+    country: ${STRIPE_CONNECT_COUNTRY:kr}
+    currency: ${STRIPE_CONNECT_CURRENCY:krw}

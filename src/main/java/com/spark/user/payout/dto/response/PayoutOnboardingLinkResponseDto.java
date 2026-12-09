@@ -15,6 +15,13 @@ public class PayoutOnboardingLinkResponseDto {
             example = "https://connect.stripe.com/setup/s/example")
     private final String url;
 
-    @Schema(description = "Account Link 만료 시각. 만료되면 같은 회원으로 링크를 다시 발급한다.")
+    @Schema(description = "Account Link 만료 시각. 만료되면 같은 용도로 다시 발급한다.")
     private final Instant expiresAt;
+
+    @Schema(description = "요청 purpose. ONBOARD 또는 UPDATE.", example = "ONBOARD")
+    private final String purpose;
+
+    @Schema(description = "Stripe Account Link type. account_onboarding 또는 account_update.",
+            example = "account_onboarding")
+    private final String linkType;
 }

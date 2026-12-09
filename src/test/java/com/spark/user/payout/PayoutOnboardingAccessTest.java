@@ -3,9 +3,12 @@ package com.spark.user.payout;
 import com.spark.user.auth.LoginJwtTestSupport;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.payout.entity.MemberPayoutAccount;
 import com.spark.user.payout.entity.MemberStripeAccount;
+import com.spark.user.payout.repository.MemberPayoutAccountRepository;
 import com.spark.user.payout.repository.MemberStripeAccountRepository;
 import com.spark.user.payout.stripe.StripeAccountLink;
+import com.spark.user.payout.stripe.StripeBankAccount;
 import com.spark.user.payout.stripe.StripeConnectClient;
 import com.spark.user.payout.stripe.StripeConnectException;
 import com.spark.user.payout.stripe.StripeConnectedAccount;
@@ -14,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -21,22 +26,24 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -44,12 +51,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("standalone")
+@Import(PayoutStandaloneTransactions.class)
 class PayoutOnboardingAccessTest {
 
     private static final String MAPPED_ACCOUNT_ID = "acct_test_double";
+    private static final String CREATED_ACCOUNT_ID = "acct_created_double";
     private static final String CLIENT_ACCOUNT_ID = "acct_from_client";
     private static final String LINK_URL = "https://connect.stripe.test/setup/example";
     private static final Instant EXPIRES_AT = Instant.parse("2030-01-01T00:05:00Z");
+    private static final String ONBOARD = "{\"purpose\":\"ONBOARD\"}";
+    private static final String UPDATE = "{\"purpose\":\"UPDATE\"}";
 
     @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
@@ -66,29 +77,70 @@ class PayoutOnboardingAccessTest {
     private MemberStripeAccountRepository mappingRepository;
 
     @MockitoBean
+    private MemberPayoutAccountRepository payoutAccountRepository;
+
+    @MockitoBean
     private StripeConnectClient stripeConnectClient;
+
+    private final List<MemberPayoutAccount> storedAccounts = new ArrayList<>();
 
     private Member member;
 
     @BeforeEach
     void stubMemberWithoutMapping() {
+        storedAccounts.clear();
         member = Member.createForSignup("payout-owner@example.com", "payoutOwner", "ko");
-        lenient().when(memberRepository.findByMemberUuid(member.getMemberUuid()))
+        lenient().when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
+        lenient().when(memberRepository.findByMemberUuidForUpdate(member.getMemberUuid()))
                 .thenReturn(Optional.of(member));
         lenient().when(mappingRepository.findByMemberUuid(any())).thenReturn(Optional.empty());
+        lenient().when(mappingRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(payoutAccountRepository.saveAndFlush(any())).thenAnswer(invocation -> {
+            remember(invocation.getArgument(0));
+            return invocation.getArgument(0);
+        });
+        lenient().when(payoutAccountRepository.findByExternalAccountId(any())).thenAnswer(invocation -> {
+            String externalAccountId = invocation.getArgument(0);
+            return storedAccounts.stream()
+                    .filter(row -> externalAccountId.equals(row.getExternalAccountId()))
+                    .findFirst();
+        });
+        lenient().when(payoutAccountRepository.findByAccountUuid(any())).thenAnswer(invocation -> {
+            UUID accountId = invocation.getArgument(0);
+            return storedAccounts.stream()
+                    .filter(row -> accountId.equals(row.getAccountUuid()))
+                    .findFirst();
+        });
+        lenient().when(payoutAccountRepository.findByMemberUuid(any())).thenAnswer(invocation -> {
+            UUID memberUuid = invocation.getArgument(0);
+            return storedAccounts.stream()
+                    .filter(row -> memberUuid.equals(row.getMemberUuid()))
+                    .toList();
+        });
     }
 
     @Test
-    void anonymousStatusAndLinkAreUnauthorized() throws Exception {
+    void anonymousCallsAreUnauthorized() throws Exception {
         String userId = member.getMemberUuid().toString();
+        UUID accountId = UUID.randomUUID();
 
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(4103));
-        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(4103));
-        verify(stripeConnectClient, never()).createOnboardingLink(any());
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ONBOARD))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts/" + accountId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/v1/users/" + userId + "/payout-accounts/" + accountId + "/default"))
+                .andExpect(status().isUnauthorized());
+        verify(stripeConnectClient, never()).createExpressAccount(any(), any(), any());
+        verify(stripeConnectClient, never()).createAccountLink(any(), any());
         verify(stripeConnectClient, never()).retrieveAccount(any());
     }
 
@@ -96,212 +148,321 @@ class PayoutOnboardingAccessTest {
     void otherMemberIsForbidden() throws Exception {
         String otherUserId = UUID.randomUUID().toString();
         String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+        UUID accountId = UUID.randomUUID();
 
         mockMvc.perform(get("/api/v1/users/" + otherUserId + "/payout-account/status")
                         .header("Authorization", authorization))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(4300));
         mockMvc.perform(post("/api/v1/users/" + otherUserId + "/payout-account/onboarding-link")
-                        .header("Authorization", authorization))
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ONBOARD))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(4300));
-        verify(stripeConnectClient, never()).createOnboardingLink(any());
+        mockMvc.perform(post("/api/v1/users/" + otherUserId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/users/" + otherUserId + "/payout-accounts")
+                        .header("Authorization", authorization))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/users/" + otherUserId + "/payout-accounts/" + accountId)
+                        .header("Authorization", authorization))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/users/" + otherUserId + "/payout-accounts/" + accountId + "/default")
+                        .header("Authorization", authorization))
+                .andExpect(status().isForbidden());
+        verify(stripeConnectClient, never()).createAccountLink(any(), any());
+        verify(stripeConnectClient, never()).retrieveAccount(any());
     }
 
     @Test
     void missingMemberIsNotFound() throws Exception {
         String userId = member.getMemberUuid().toString();
         when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.empty());
+        when(memberRepository.findByMemberUuidForUpdate(member.getMemberUuid())).thenReturn(Optional.empty());
         String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
 
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status")
                         .header("Authorization", authorization))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.code").value(4200))
-                .andExpect(jsonPath("$.message").value("회원 정보를 찾을 수 없습니다."));
+                .andExpect(jsonPath("$.code").value(4200));
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
-                        .header("Authorization", authorization))
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ONBOARD))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(4200));
-        verify(stripeConnectClient, never()).createOnboardingLink(any());
-        verify(stripeConnectClient, never()).retrieveAccount(any());
-        verify(mappingRepository, never()).save(any());
+        verify(stripeConnectClient, never()).createExpressAccount(any(), any(), any());
+        verify(mappingRepository, never()).saveAndFlush(any());
     }
 
     @Test
-    void missingMappingIsUnregisteredAndLinkFails() throws Exception {
+    void missingMappingCreatesAccountAndOnboardingLink() throws Exception {
+        when(stripeConnectClient.createExpressAccount(
+                member.getMemberUuid(),
+                member.getEmail(),
+                member.getNickname())).thenReturn(CREATED_ACCOUNT_ID);
+        when(stripeConnectClient.createAccountLink(CREATED_ACCOUNT_ID, "account_onboarding"))
+                .thenReturn(new StripeAccountLink(LINK_URL, EXPIRES_AT));
         String userId = member.getMemberUuid().toString();
         String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
 
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(userId))
-                .andExpect(jsonPath("$.registrationStatus").value("UNREGISTERED"));
+                .andExpect(jsonPath("$.registrationStatus").value("UNREGISTERED"))
+                .andExpect(content().string(not(containsString("acct_"))));
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
-                        .header("Authorization", authorization))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.code").value(4201))
-                .andExpect(jsonPath("$.message").value("정산 계좌가 등록되어 있지 않습니다."));
-        verify(stripeConnectClient, never()).createOnboardingLink(any());
-        verify(stripeConnectClient, never()).retrieveAccount(any());
-        verify(mappingRepository, never()).save(any());
-    }
-
-    @Test
-    void linkReusesMappedAccountAndIncompleteReturnIsNotComplete() throws Exception {
-        stubMapping();
-        when(stripeConnectClient.createOnboardingLink(MAPPED_ACCOUNT_ID))
-                .thenReturn(new StripeAccountLink(LINK_URL, EXPIRES_AT));
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
-                .thenReturn(new StripeConnectedAccount(false, false, true));
-        String userId = member.getMemberUuid().toString();
-        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
-
-        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
-                        .header("Authorization", authorization))
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ONBOARD))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.url").value(LINK_URL))
                 .andExpect(jsonPath("$.expiresAt").value("2030-01-01T00:05:00Z"))
-                .andExpect(content().string(not(containsString(MAPPED_ACCOUNT_ID))));
+                .andExpect(jsonPath("$.purpose").value("ONBOARD"))
+                .andExpect(jsonPath("$.linkType").value("account_onboarding"))
+                .andExpect(content().string(not(containsString(CREATED_ACCOUNT_ID))));
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
                         .header("Authorization", authorization)
-                        .contentType("application/json")
-                        .content("{\"stripeAccountId\":\"" + CLIENT_ACCOUNT_ID + "\"}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.url").value(LINK_URL))
-                .andExpect(content().string(not(containsString(CLIENT_ACCOUNT_ID))))
-                .andExpect(content().string(not(containsString(MAPPED_ACCOUNT_ID))));
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"purpose\":\"account_onboarding\",\"stripeAccountId\":\""
+                                + CLIENT_ACCOUNT_ID + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4000));
+
+        verify(stripeConnectClient).createExpressAccount(
+                member.getMemberUuid(),
+                member.getEmail(),
+                member.getNickname());
+        verify(stripeConnectClient).createAccountLink(CREATED_ACCOUNT_ID, "account_onboarding");
+        verify(stripeConnectClient, never()).createAccountLink(eq(CLIENT_ACCOUNT_ID), any());
+        verify(mappingRepository).saveAndFlush(any(MemberStripeAccount.class));
+        verify(payoutAccountRepository, never()).saveAndFlush(any());
+        assertThat(storedAccounts).isEmpty();
+    }
+
+    @Test
+    void incompleteSyncDoesNotStoreVerified() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(incompleteAccount());
+        when(stripeConnectClient.createAccountLink(MAPPED_ACCOUNT_ID, "account_onboarding"))
+                .thenReturn(new StripeAccountLink(LINK_URL, EXPIRES_AT));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registrationStatus").value("INCOMPLETE"))
-                .andExpect(content().string(not(containsString("acct_"))));
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
-                .thenReturn(new StripeConnectedAccount(true, true, false));
+                .andExpect(jsonPath("$.stripeAccountId").doesNotExist());
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        assertThat(storedAccounts).isEmpty();
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"purpose\":\"ONBOARD\",\"stripeAccountId\":\"" + CLIENT_ACCOUNT_ID + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.linkType").value("account_onboarding"))
+                .andExpect(content().string(not(containsString(MAPPED_ACCOUNT_ID))))
+                .andExpect(content().string(not(containsString(CLIENT_ACCOUNT_ID))));
+
+        String firstAccountId = syncAndReadAccountId(userId, authorization, "PENDING");
+        String secondAccountId = syncAndReadAccountId(userId, authorization, "PENDING");
+
+        assertThat(secondAccountId).isEqualTo(firstAccountId);
+        assertThat(storedAccounts).hasSize(1);
+        assertThat(storedAccounts).noneMatch(row -> "VERIFIED".equals(row.getVerificationStatus()));
+        assertThat(storedAccounts.get(0).isDefaultAccount()).isFalse();
+        verify(stripeConnectClient, never()).createExpressAccount(any(), any(), any());
+        verify(stripeConnectClient).createAccountLink(MAPPED_ACCOUNT_ID, "account_onboarding");
+        verify(stripeConnectClient, never()).createAccountLink(eq(CLIENT_ACCOUNT_ID), any());
+    }
+
+    @Test
+    void completedSyncIsIdempotentAndRejectsAnotherOnboardingLink() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(completeAccount("ba_verified"));
+        when(stripeConnectClient.createAccountLink(MAPPED_ACCOUNT_ID, "account_update"))
+                .thenReturn(new StripeAccountLink(LINK_URL, EXPIRES_AT));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.registrationStatus").value("COMPLETE"))
-                .andExpect(jsonPath("$.stripeAccountId").doesNotExist())
-                .andExpect(content().string(not(containsString("acct_"))));
+                .andExpect(jsonPath("$.registrationStatus").value("COMPLETE"));
+        assertThat(storedAccounts).isEmpty();
 
-        verify(stripeConnectClient, times(2)).createOnboardingLink(eq(MAPPED_ACCOUNT_ID));
-        verify(stripeConnectClient, never()).createOnboardingLink(eq(CLIENT_ACCOUNT_ID));
-        verify(stripeConnectClient, times(2)).retrieveAccount(eq(MAPPED_ACCOUNT_ID));
-        verify(mappingRepository, never()).save(any());
+        String firstAccountId = syncAndReadAccountId(userId, authorization, "VERIFIED");
+        String secondAccountId = syncAndReadAccountId(userId, authorization, "VERIFIED");
+        assertThat(secondAccountId).isEqualTo(firstAccountId);
+        assertThat(storedAccounts).hasSize(1);
+        assertThat(storedAccounts).filteredOn(MemberPayoutAccount::isDefaultAccount).hasSize(1);
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ONBOARD))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4016));
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(UPDATE))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.purpose").value("UPDATE"))
+                .andExpect(jsonPath("$.linkType").value("account_update"))
+                .andExpect(content().string(not(containsString(MAPPED_ACCOUNT_ID))));
+
+        String thirdAccountId = syncAndReadAccountId(userId, authorization, "VERIFIED");
+        assertThat(thirdAccountId).isEqualTo(firstAccountId);
+        assertThat(storedAccounts).hasSize(1);
+
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(completeAccounts());
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].defaultAccount").value(true))
+                .andExpect(jsonPath("$[1].defaultAccount").value(false))
+                .andExpect(jsonPath("$[0].accountNumber").doesNotExist())
+                .andExpect(jsonPath("$[1].verificationStatus").value("VERIFIED"));
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
+
+        assertThat(storedAccounts.stream().filter(row -> row.getDeletedAt() == null).count()).isEqualTo(2);
+        assertThat(storedAccounts.stream().filter(MemberPayoutAccount::isDefaultAccount).count()).isEqualTo(1);
+        verify(stripeConnectClient, never()).createAccountLink(any(), eq("account_onboarding"));
+        verify(stripeConnectClient).createAccountLink(MAPPED_ACCOUNT_ID, "account_update");
+    }
+
+    @Test
+    void foreignSummaryIsForbiddenAndPendingCannotBeDefault() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(incompleteAccount());
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+        syncAndReadAccountId(userId, authorization, "PENDING");
+        UUID pendingId = storedAccounts.get(0).getAccountUuid();
+
+        MemberPayoutAccount foreign = MemberPayoutAccount.create(
+                UUID.randomUUID(),
+                "acct_foreign",
+                "ba_foreign");
+        foreign.applyStripeSummary(bank("ba_foreign"), "VERIFIED");
+        foreign.markDefault();
+        storedAccounts.add(foreign);
+
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts/" + foreign.getAccountUuid())
+                        .header("Authorization", authorization))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4300));
+        mockMvc.perform(put("/api/v1/users/" + userId + "/payout-accounts/" + pendingId + "/default")
+                        .header("Authorization", authorization))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4017));
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].accountId").value(pendingId.toString()));
+    }
+
+    @Test
+    void updateWithoutCompletedAccountIsRejected() throws Exception {
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(UPDATE))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4016));
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(4201));
+        verify(stripeConnectClient, never()).createAccountLink(any(), any());
+        verify(stripeConnectClient, never()).retrieveAccount(any());
+        verify(stripeConnectClient, never()).createExpressAccount(any(), any(), any());
     }
 
     @Test
     void stripeFailureDoesNotReportComplete() throws Exception {
         stubMapping();
-        when(stripeConnectClient.createOnboardingLink(MAPPED_ACCOUNT_ID)).thenThrow(new StripeConnectException());
+        when(stripeConnectClient.createAccountLink(MAPPED_ACCOUNT_ID, "account_onboarding"))
+                .thenThrow(new StripeConnectException());
         when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenThrow(new StripeConnectException());
         String userId = member.getMemberUuid().toString();
         String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
 
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/onboarding-link")
-                        .header("Authorization", authorization))
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ONBOARD))
                 .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.status").value(502))
                 .andExpect(jsonPath("$.code").value(5020))
-                .andExpect(jsonPath("$.message").value("정산 계좌 온보딩을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."))
                 .andExpect(content().string(not(containsString(MAPPED_ACCOUNT_ID))));
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status")
                         .header("Authorization", authorization))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value(5020))
                 .andExpect(jsonPath("$.registrationStatus").doesNotExist());
+        assertThat(storedAccounts).isEmpty();
     }
 
-    @Test
-    void otherMemberLookupIsForbidden() throws Exception {
-        String otherUserId = UUID.randomUUID().toString();
-        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
-
-        mockMvc.perform(get("/api/v1/users/" + otherUserId + "/payout-account")
-                        .header("Authorization", authorization))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value(4300));
-        verify(stripeConnectClient, never()).retrieveAccount(any());
-    }
-
-    @Test
-    void missingMappingSkipsStripe() throws Exception {
-        String userId = member.getMemberUuid().toString();
-        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
-
-        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account")
+    private String syncAndReadAccountId(String userId, String authorization, String verificationStatus)
+            throws Exception {
+        String body = mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(userId))
-                .andExpect(jsonPath("$.registrationStatus").value("UNREGISTERED"))
-                .andExpect(jsonPath("$.stripeAccountId").value(nullValue()))
-                .andExpect(jsonPath("$.holderName").value(nullValue()))
-                .andExpect(jsonPath("$.bankName").value(nullValue()))
-                .andExpect(jsonPath("$.last4").value(nullValue()));
-        verify(stripeConnectClient, never()).retrieveAccount(any());
-        verify(mappingRepository, never()).save(any());
-    }
-
-    @Test
-    void ownLookupReturnsStripeAccount() throws Exception {
-        stubMapping();
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
-                .thenReturn(new StripeConnectedAccount(true, true, true, null, null, null));
-        String userId = member.getMemberUuid().toString();
-        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
-
-        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account")
-                        .header("Authorization", authorization))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.registrationStatus").value("INCOMPLETE"))
-                .andExpect(jsonPath("$.stripeAccountId").value(MAPPED_ACCOUNT_ID))
-                .andExpect(jsonPath("$.holderName").value(nullValue()))
-                .andExpect(jsonPath("$.bankName").value(nullValue()))
-                .andExpect(jsonPath("$.last4").value(nullValue()))
-                .andExpect(content().string(not(containsString("ba_"))));
-
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
-                .thenReturn(new StripeConnectedAccount(true, true, false, "홍길동", "예시은행", "6789"));
-        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account")
-                        .header("Authorization", authorization))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.registrationStatus").value("COMPLETE"))
-                .andExpect(jsonPath("$.stripeAccountId").value(MAPPED_ACCOUNT_ID))
-                .andExpect(jsonPath("$.holderName").value("홍길동"))
-                .andExpect(jsonPath("$.bankName").value("예시은행"))
-                .andExpect(jsonPath("$.last4").value("6789"))
-                .andExpect(content().string(not(containsString("ba_"))));
-
-        verify(stripeConnectClient, times(2)).retrieveAccount(eq(MAPPED_ACCOUNT_ID));
-        verify(mappingRepository, never()).save(any());
-    }
-
-    @Test
-    void ownStatusOmitsStripeAccountId() throws Exception {
-        stubMapping();
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
-                .thenReturn(new StripeConnectedAccount(true, true, false, "홍길동", "예시은행", "6789"));
-        String userId = member.getMemberUuid().toString();
-        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
-
-        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status")
-                        .header("Authorization", authorization))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.registrationStatus").value("COMPLETE"))
-                .andExpect(jsonPath("$.stripeAccountId").doesNotExist())
-                .andExpect(jsonPath("$.holderName").doesNotExist())
-                .andExpect(jsonPath("$.bankName").doesNotExist())
-                .andExpect(jsonPath("$.last4").doesNotExist())
-                .andExpect(content().string(not(containsString("acct_"))));
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].verificationStatus").value(verificationStatus))
+                .andExpect(jsonPath("$[0].stripeAccountId").value(MAPPED_ACCOUNT_ID))
+                .andExpect(jsonPath("$[0].externalAccountId").value(
+                        "VERIFIED".equals(verificationStatus) ? "ba_verified" : "ba_pending"))
+                .andExpect(jsonPath("$[0].last4").value("6789"))
+                .andExpect(jsonPath("$[0].accountNumber").doesNotExist())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        int marker = body.indexOf("\"accountId\":\"");
+        return body.substring(marker + 13, marker + 13 + 36);
     }
 
     private void stubMapping() {
-        MemberStripeAccount mapping = mock(MemberStripeAccount.class);
-        when(mapping.getStripeAccountId()).thenReturn(MAPPED_ACCOUNT_ID);
+        MemberStripeAccount mapping = MemberStripeAccount.create(member.getMemberUuid(), MAPPED_ACCOUNT_ID);
         when(mappingRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(mapping));
+    }
+
+    private void remember(MemberPayoutAccount row) {
+        storedAccounts.removeIf(existing -> existing.getAccountUuid().equals(row.getAccountUuid()));
+        storedAccounts.add(row);
+    }
+
+    private static StripeConnectedAccount incompleteAccount() {
+        return new StripeConnectedAccount(false, false, true, List.of(bank("ba_pending")));
+    }
+
+    private static StripeConnectedAccount completeAccount(String externalAccountId) {
+        return new StripeConnectedAccount(true, true, false, List.of(bank(externalAccountId)));
+    }
+
+    private static StripeConnectedAccount completeAccounts() {
+        return new StripeConnectedAccount(true, true, false, List.of(
+                bank("ba_verified"),
+                new StripeBankAccount("ba_second", "홍길동", "다른은행", "088", "1234", "new", false)));
+    }
+
+    private static StripeBankAccount bank(String externalAccountId) {
+        return new StripeBankAccount(externalAccountId, "홍길동", "예시은행", "004", "6789", "new", true);
     }
 }

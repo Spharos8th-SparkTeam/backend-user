@@ -1,14 +1,18 @@
 package com.spark.user.payout.stripe;
 
+import java.util.List;
+
 public record StripeConnectedAccount(
         boolean detailsSubmitted,
         boolean payoutsEnabled,
         boolean currentlyDue,
-        String holderName,
-        String bankName,
-        String last4) {
+        List<StripeBankAccount> bankAccounts) {
 
     public StripeConnectedAccount(boolean detailsSubmitted, boolean payoutsEnabled, boolean currentlyDue) {
-        this(detailsSubmitted, payoutsEnabled, currentlyDue, null, null, null);
+        this(detailsSubmitted, payoutsEnabled, currentlyDue, List.of());
+    }
+
+    public StripeConnectedAccount {
+        bankAccounts = bankAccounts == null ? List.of() : List.copyOf(bankAccounts);
     }
 }

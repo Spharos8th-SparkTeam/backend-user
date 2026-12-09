@@ -547,3 +547,8 @@
 - `./gradlew.bat test --offline`는 22개 스위트, 129건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 실행하지 않았다. Sandbox는 호출하지 않았다.
 - 같은 이슈에서 `X-Service-Token`, `INTERNAL_SERVICE_TOKEN`, 서비스 인증 필터와 `401`/`4106`을 뺐다. 조회는 `GET /api/v1/users/{userId}/payout-account`이고 주소 API와 같이 Bearer와 `requireOwnUser`로 연다. Gateway의 `X-Internal-Token`은 기존 `CurrentMember` 검증을 그대로 쓴다. 구글 소셜의 `4106`은 이 브랜치에 없다.
 - `./gradlew.bat test --offline`는 129건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 실행하지 않았다. 푸시만 하고 머지하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. 정산 계좌는 Stripe 호스팅 온보딩으로만 받고, 복귀 뒤 `sync`가 `ba_`를 upsert한다. 완료 계정에 `account_onboarding`을 다시 발급하지 않는다. 매핑이 없으면 `ONBOARD`가 Express 계정을 만든다. 서비스 토큰과 계좌번호 저장은 없다.
+- `./gradlew.bat test --offline`는 22개 스위트, 130건 통과, 실패 0, 건너뜀 0이다. `stripe-local`과 Sandbox는 실행하지 않았다. 공유 Dev SQL은 실행하지 않았다.
