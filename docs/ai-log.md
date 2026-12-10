@@ -623,3 +623,9 @@
 - 외부 계좌 status `new`이고 수취 capability가 `active`이며 현재 제출분이 없으면 `VERIFIED`다. `verification_failed`와 `errored`는 `FAILED`다. `tokenized_account_number_deactivated`와 그 외 미완료는 `PENDING`이다. `verified`, `validated` 문자열은 저장하지 않는다. 기본은 `default_for_currency`가 참인 `VERIFIED`이고, 없으면 첫 `VERIFIED`다. 목록 실패나 `ba_`가 없으면 행을 만들지 않고 `502`/`5020`이다.
 - `DELETE /api/v1/users/{userId}/payout-accounts/{accountId}`는 본인만 호출한다. Stripe `DELETE /v1/accounts/{acct}/external_accounts/{ba}`가 성공한 뒤에만 소프트 삭제한다. Stripe가 거절하면 로컬 행은 유지하고 `502`/`5020`이다. 구매·배송 계좌 선택 API, `X-Service-Token`, snapshot, 웹훅은 없다. 레거시 `/account`의 `410`/`4018`은 유지한다.
 - `./gradlew.bat test --offline` 25개 스위트, 167건 통과, 실패 0, 건너뜀 0. `stripeLocalTest`는 실행하지 않았다. 공유 Dev DB와 SQL은 실행하지 않았다. 승인, 머지, 리뷰 요청, force push는 하지 않았다.
+
+## 2026-12-10
+
+- 이슈 #41, `feature/41-usShippingAddress`. `origin/feature/35-stripeConnectOnboarding` `cee8c28`을 일반 merge했다. 리베이스는 하지 않았다.
+- `member-init.sql`에 배송지 `city`, `admin_area`, `country`, nullable `address_detail`과 정산 테이블 `member_stripe_account`, `member_payout_account`를 같이 남겼다. 배송지 API 테스트와 정산 API 테스트도 남겼다.
+- `./gradlew.bat test --offline` 25개 스위트, 170건 통과, 실패 0, 건너뜀 0. `stripeLocalTest`는 실행하지 않았다. 공유 Dev DB와 SQL은 실행하지 않았다. 이 브랜치에만 일반 push하고, PR 본문 갱신, 승인, 머지, 리뷰 요청, force push는 하지 않았다.
