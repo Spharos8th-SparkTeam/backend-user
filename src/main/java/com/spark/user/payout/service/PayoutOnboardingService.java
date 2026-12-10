@@ -200,6 +200,7 @@ public class PayoutOnboardingService {
         return issue(mapping.getStripeAccountId(), PURPOSE_ONBOARD, LINK_ONBOARDING);
     }
 
+    // 대시보드 없는 계정만 account_update 를 받는다. 완료된 연결의 은행 수정 창이다.
     private PayoutOnboardingLinkResponseDto update(MemberStripeAccount mapping) {
         if (mapping == null || !isComplete(retrieve(mapping.getStripeAccountId()))) {
             throw new BusinessException(ErrorCode.PAYOUT_LINK_PURPOSE_REJECTED);

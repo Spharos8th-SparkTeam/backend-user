@@ -636,3 +636,9 @@
 - PR #42는 배송지와 Stripe 온보딩을 같이 적는다. Closes #41을 유지하고 Closes #35를 추가했다. PR #36은 머지하지 않으며 온보딩 커밋 `cee8c28`과 머지 커밋 `9cee644`가 이 브랜치에 있다.
 - 테스트 표기는 `./gradlew.bat test --offline` 25개 스위트, 170건 통과다. 다시 실행하지 않았다. 공유 Dev SQL은 `docs/sql/member-stripe-account.sql`과 `docs/sql/shipping-address-region.sql`이다. `member-init.sql`은 다시 실행하지 않는다. `shipping_address`에 행이 있으면 배송지 SQL은 멈춘다. 두 파일을 적용하기 전에 #42를 머지하면 `ddl-auto: validate` 때문에 회원 서비스가 기동하지 못한다.
 - 이슈 #35는 닫지 않았고 체크박스는 완료로 바꾸지 않았다. 공유 Dev DB와 SQL은 실행하지 않았다.
+
+## 2026-12-10
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. 신규 연결 계정은 `dashboard` `none`이고 `fees_collector`와 `losses_collector`는 `application`이다. 생성 키는 `payout-acct-none-{회원}`이다.
+- 빈 은행 목록의 소프트 삭제, Stripe 삭제 `404`의 소프트 삭제, `ba_` 없는 목록의 `502`/`5020`은 유지했다. `docs/sql/member-schema.sql`의 `shipping_address`에 `city`, `admin_area`, `country`와 nullable `address_detail`을 맞췄다.
+- `StripeConnectRestClientTest` 12건, `PayoutOnboardingAccessTest` 21건, `UserServiceApplicationTests` 1건 통과, 실패 0. 전체 스위트와 공유 Dev SQL은 실행하지 않았다. 이 브랜치에만 push한다.

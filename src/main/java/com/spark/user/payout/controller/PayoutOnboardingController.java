@@ -48,9 +48,9 @@ public class PayoutOnboardingController {
             description = "프론트 순서는 이 응답 url로 이동하고, 복귀 후 sync, 그다음 GET payout-accounts다. "
                     + "로그인한 본인만 호출한다. Gateway가 X-Internal-Token을 붙이면 그 sub와 경로 userId가 같아야 한다. "
                     + "예금주와 계좌번호를 받는 본문은 없다. purpose는 ONBOARD 또는 UPDATE다. "
-                    + "ONBOARD이고 member_stripe_account가 없으면 Express 계정을 만든 뒤 account_onboarding 링크를 준다. "
+                    + "ONBOARD이고 member_stripe_account가 없으면 대시보드 없는 연결 계정을 만든 뒤 account_onboarding 링크를 준다. "
                     + "이미 지급 가능한 계정에 ONBOARD를 내면 409/4019이며 account_onboarding을 다시 발급하지 않는다. "
-                    + "UPDATE는 지급 가능한 계정에만 account_update 링크를 준다. "
+                    + "UPDATE는 지급 가능한 계정에만 주고 account_update 창을 연다. "
                     + "링크 발급과 복귀 URL만으로는 계좌 행을 만들지 않는다. "
                     + "구매·정산에 넘길 accountId는 복귀 후 sync가 성공할 때만 생긴다. "
                     + "회원 원장이 없으면 404/4200이다. Stripe 실패는 502/5020이다. "
@@ -73,7 +73,7 @@ public class PayoutOnboardingController {
                                     @ExampleObject(
                                             name = "UPDATE",
                                             summary = "완료 계정의 정보 수정",
-                                            description = "완료 계정에는 account_onboarding을 쓰지 않는다.",
+                                            description = "대시보드 없는 완료 계정의 account_update 창이다.",
                                             value = "{\"url\":\"https://connect.stripe.com/setup/s/example\","
                                                     + "\"expiresAt\":\"2030-01-01T00:05:00Z\","
                                                     + "\"purpose\":\"UPDATE\",\"linkType\":\"account_update\"}")

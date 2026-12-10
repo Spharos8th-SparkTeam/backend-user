@@ -43,7 +43,8 @@ public class StripeConnectRestClient implements StripeConnectClient {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("contact_email", contactEmail);
         body.put("display_name", displayName);
-        body.put("dashboard", "express");
+        // none 이어야 플랫폼이 요구 정보를 받고 account_update 창을 열 수 있다. express 는 대시보드 종류가 고정이다.
+        body.put("dashboard", "none");
         // 판매자 연결 계정 국가다. 배송지 country와 플랫폼 계정 국가는 복사하지 않는다.
         body.putObject("identity").put("country", properties.getCountry());
         body.putObject("configuration")
@@ -54,10 +55,12 @@ public class StripeConnectRestClient implements StripeConnectClient {
                 .put("requested", true);
         ObjectNode defaults = body.putObject("defaults");
         defaults.put("currency", properties.getCurrency());
+        // recipient 구성은 수수료와 손실 부담을 플랫폼만 허용한다.
         defaults.putObject("responsibilities")
-                .put("fees_collector", "stripe")
-                .put("losses_collector", "stripe");
-        JsonNode response = postJson("/v2/core/accounts", body, "payout-acct-" + memberUuid);
+                .put("fees_collector", "application")
+                .put("losses_collector", "application");
+        // 예전 express 생성 키는 그 계정을 24시간 재사용한다. 대시보드 없는 계정은 다른 키로 만든다.
+        JsonNode response = postJson("/v2/core/accounts", body, "payout-acct-none-" + memberUuid);
         String accountId = textOrNull(response, "id");
         if (accountId == null || !accountId.startsWith("acct_")) {
             throw new StripeConnectException();
