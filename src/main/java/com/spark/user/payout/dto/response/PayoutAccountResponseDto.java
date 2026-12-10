@@ -33,7 +33,8 @@ public class PayoutAccountResponseDto {
     @Schema(description = "끝 4자리. 전체 계좌번호는 없다.", example = "6789")
     private final String last4;
 
-    @Schema(description = "VERIFIED는 Stripe 지급 가능 조회 뒤에만. 복귀 화면 도착만으로는 되지 않는다.",
+    @Schema(description = "PENDING, VERIFIED, FAILED만 저장한다. VERIFIED는 외부 계좌 status가 new이고 "
+                    + "수취 capability가 active이며 현재 제출분이 없을 때만이다.",
             allowableValues = {"PENDING", "VERIFIED", "FAILED"},
             example = "VERIFIED")
     private final String verificationStatus;

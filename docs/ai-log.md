@@ -610,3 +610,10 @@
 
 - 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. 정산 링크 거절을 `409`/`4019`, 미인증 계좌의 기본 지정을 `409`/`4020`으로 옮겼다. 소셜 `400`/`4016`과 `409`/`4017`은 그대로다.
 - `./gradlew.bat test --offline` 25개 스위트, 157건 통과, 실패 0, 건너뜀 0. `localMysqlTest`와 공유 Dev DB는 실행하지 않았다.
+
+## 2026-12-10
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. 복귀 sync는 `GET /v1/accounts/{acct}/external_accounts`의 `ba_`를 `member_payout_account`에 저장한다. `Stripe-Version`은 `2026-11-18.preview`다. 계정 생성, 링크, 계정 상태 조회는 v2를 유지한다. `external_account_id`는 `ba_`, `last4`는 끝 4자리, `bank_code`는 20자 이하 `routing_number`다.
+- 외부 계좌 status `new`이고 수취 capability가 `active`이며 현재 제출분이 없으면 `VERIFIED`다. `verification_failed`와 `errored`는 `FAILED`다. `tokenized_account_number_deactivated`와 그 외 미완료는 `PENDING`이다. `verified`, `validated` 문자열은 저장하지 않는다. 기본은 `default_for_currency`가 참인 `VERIFIED`이고, 없으면 첫 `VERIFIED`다. 목록 실패나 `ba_`가 없으면 행을 만들지 않고 `502`/`5020`이다.
+- `DELETE /api/v1/users/{userId}/payout-accounts/{accountId}`는 본인만 호출한다. Stripe `DELETE /v1/accounts/{acct}/external_accounts/{ba}`가 성공한 뒤에만 소프트 삭제한다. Stripe가 거절하면 로컬 행은 유지하고 `502`/`5020`이다. 구매·배송 계좌 선택 API, `X-Service-Token`, snapshot, 웹훅은 없다. 레거시 `/account`의 `410`/`4018`은 유지한다.
+- `./gradlew.bat test --offline` 25개 스위트, 167건 통과, 실패 0, 건너뜀 0. `stripeLocalTest`는 실행하지 않았다. 공유 Dev DB와 SQL은 실행하지 않았다. 승인, 머지, 리뷰 요청, force push는 하지 않았다.

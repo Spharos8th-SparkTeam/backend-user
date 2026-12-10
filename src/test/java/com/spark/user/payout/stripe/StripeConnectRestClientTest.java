@@ -7,6 +7,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -182,6 +183,101 @@ class StripeConnectRestClientTest {
                     assertThat(exception.getMessage()).doesNotContain("hidden-link");
                     assertThat(exception.getCause()).isNull();
                 });
+        server.verify();
+    }
+
+    @Test
+    void listsExternalBankAccountsFromTheDocumentedEndpoint() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        StripeConnectRestClient client = client(builder, "local-test-secret");
+        server.expect(requestTo(containsString("/v1/accounts/acct_test_double/external_accounts")))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Stripe-Version", "2026-11-18.preview"))
+                .andExpect(requestTo(containsString("object=bank_account")))
+                .andExpect(requestTo(containsString("limit=100")))
+                .andExpect(requestTo(not(containsString("starting_after"))))
+                .andRespond(withSuccess(
+                        "{\"object\":\"list\",\"has_more\":true,\"data\":["
+                                + "{\"id\":\"ba_1NB1IV\",\"object\":\"bank_account\","
+                                + "\"account_holder_name\":\"Jane Austen\","
+                                + "\"bank_name\":\"STRIPE TEST BANK\","
+                                + "\"routing_number\":\"110000000\",\"last4\":\"6789\","
+                                + "\"status\":\"new\",\"default_for_currency\":true,"
+                                + "\"fingerprint\":\"1JWtPxqbdX5Gamtc\","
+                                + "\"metadata\":{\"secret\":\"do-not-store\"},"
+                                + "\"account_number\":\"000123456789\"},"
+                                + "{\"id\":\"card_skip\",\"object\":\"card\",\"last4\":\"4242\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("starting_after=card_skip")))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Stripe-Version", "2026-11-18.preview"))
+                .andExpect(requestTo(containsString("object=bank_account")))
+                .andRespond(withSuccess(
+                        "{\"object\":\"list\",\"has_more\":false,\"data\":["
+                                + "{\"id\":\"ba_long_routing\",\"object\":\"bank_account\","
+                                + "\"routing_number\":\"123456789012345678901\","
+                                + "\"last4\":\"1111\",\"status\":\"errored\","
+                                + "\"default_for_currency\":null},"
+                                + "{\"id\":\"not_ba\",\"object\":\"bank_account\",\"status\":\"new\"}]}",
+                        MediaType.APPLICATION_JSON));
+
+        List<StripeBankAccount> banks = client.listExternalBankAccounts("acct_test_double");
+
+        assertThat(banks).hasSize(2);
+        assertThat(banks.get(0).id()).isEqualTo("ba_1NB1IV");
+        assertThat(banks.get(0).holderName()).isEqualTo("Jane Austen");
+        assertThat(banks.get(0).bankName()).isEqualTo("STRIPE TEST BANK");
+        assertThat(banks.get(0).bankCode()).isEqualTo("110000000");
+        assertThat(banks.get(0).last4()).isEqualTo("6789");
+        assertThat(banks.get(0).status()).isEqualTo("new");
+        assertThat(banks.get(0).defaultForCurrency()).isTrue();
+        assertThat(banks.get(1).id()).isEqualTo("ba_long_routing");
+        assertThat(banks.get(1).bankCode()).isNull();
+        assertThat(banks.get(1).defaultForCurrency()).isFalse();
+        assertThat(banks.get(1).status()).isEqualTo("errored");
+        assertThat(banks.toString()).doesNotContain("1JWtPxqbdX5Gamtc", "do-not-store", "000123456789", "not_ba");
+        server.verify();
+    }
+
+    @Test
+    void externalAccountListFailureDoesNotExposeBody() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        StripeConnectRestClient client = client(builder, "local-test-secret");
+        server.expect(requestTo(containsString("/v1/accounts/acct_test_double/external_accounts")))
+                .andRespond(withStatus(BAD_REQUEST)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"account_number\":\"000123456789\"}"));
+
+        assertThatThrownBy(() -> client.listExternalBankAccounts("acct_test_double"))
+                .isInstanceOf(StripeConnectException.class)
+                .hasMessage("stripe connect request failed")
+                .satisfies(exception -> assertThat(exception.getMessage()).doesNotContain("000123456789"));
+        server.verify();
+    }
+
+    @Test
+    void deletesExternalBankAccountOnlyWhenStripeMarksDeleted() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        StripeConnectRestClient client = client(builder, "local-test-secret");
+        server.expect(requestTo(
+                        "https://api.stripe.test/v1/accounts/acct_test_double/external_accounts/ba_1NAz2w"))
+                .andExpect(method(HttpMethod.DELETE))
+                .andExpect(header("Stripe-Version", "2026-11-18.preview"))
+                .andRespond(withSuccess(
+                        "{\"id\":\"ba_1NAz2w\",\"object\":\"bank_account\",\"deleted\":true}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/external_accounts/ba_rejected")))
+                .andRespond(withStatus(BAD_REQUEST)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"account_number\":\"000999\"}"));
+
+        client.deleteExternalBankAccount("acct_test_double", "ba_1NAz2w");
+        assertThatThrownBy(() -> client.deleteExternalBankAccount("acct_test_double", "ba_rejected"))
+                .isInstanceOf(StripeConnectException.class)
+                .hasMessage("stripe connect request failed");
         server.verify();
     }
 

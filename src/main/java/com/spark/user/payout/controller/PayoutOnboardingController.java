@@ -140,10 +140,14 @@ public class PayoutOnboardingController {
             summary = "정산 계좌 요약 동기화",
             description = "url 이동 뒤 복귀하면 이 API를 호출한다. 화면 도착만으로는 저장하지 않는다. "
                     + "구매·정산에 넘길 accountId는 이 호출이 성공할 때만 생긴다. "
-                    + "은행 상태가 new이면 PENDING이다. verification_failed 또는 errored면 FAILED다. "
-                    + "verified 또는 validated이고 수취 capability가 active이며 requirements의 현재 제출분이 없을 때만 VERIFIED다. "
+                    + "은행 목록은 GET /v1/accounts/{acct}/external_accounts 이고 object=bank_account 다. "
+                    + "status가 new이고 수취 capability가 active이며 requirements의 현재 제출분이 없을 때만 VERIFIED다. "
+                    + "verification_failed 또는 errored면 FAILED다. "
+                    + "tokenized_account_number_deactivated와 그 외 미완료는 PENDING이다. "
+                    + "Stripe status 문자열 verified와 validated는 저장하지 않는다. "
                     + "기본 계좌는 VERIFIED 중 default_for_currency가 참인 계좌다. 없으면 첫 VERIFIED다. PENDING은 기본이 아니다. "
-                    + "v2 계정 응답에 은행 계좌 요약이 없으면 행을 저장하지 않고 502/5020이다. "
+                    + "목록 호출이 실패하거나 ba_가 없으면 행을 저장하지 않고 502/5020이다. "
+                    + "목록에 없는 기존 ba_는 소프트 삭제한다. "
                     + "같은 ba_는 한 행이다. 매핑이 없으면 404/4201이며 Stripe를 호출하지 않는다. "
                     + "응답은 해당 회원의 삭제되지 않은 요약 목록이다.")
     @ApiResponses({

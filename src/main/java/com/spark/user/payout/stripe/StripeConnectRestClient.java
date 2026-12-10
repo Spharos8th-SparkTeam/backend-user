@@ -13,12 +13,16 @@ import java.io.InputStream;
 import java.net.URI;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 public class StripeConnectRestClient implements StripeConnectClient {
 
     static final String LINK_ONBOARDING = "account_onboarding";
     static final String LINK_UPDATE = "account_update";
+    private static final int EXTERNAL_ACCOUNT_PAGE_LIMIT = 100;
+    private static final int EXTERNAL_ACCOUNT_MAX_PAGES = 50;
 
     private final StripeConnectProperties properties;
     private final RestClient restClient;
@@ -96,6 +100,91 @@ public class StripeConnectRestClient implements StripeConnectClient {
         return toAccount(body);
     }
 
+    @Override
+    public List<StripeBankAccount> listExternalBankAccounts(String stripeAccountId) {
+        requireConfigured();
+        if (isBlank(stripeAccountId) || !stripeAccountId.startsWith("acct_")) {
+            throw new StripeConnectException();
+        }
+        List<StripeBankAccount> banks = new ArrayList<>();
+        String startingAfter = null;
+        for (int page = 0; page < EXTERNAL_ACCOUNT_MAX_PAGES; page++) {
+            JsonNode body = getJson(externalAccountListUri(stripeAccountId, startingAfter));
+            if (!"list".equals(textOrNull(body, "object"))) {
+                throw new StripeConnectException();
+            }
+            JsonNode data = body.get("data");
+            if (data == null || !data.isArray()) {
+                throw new StripeConnectException();
+            }
+            String lastId = null;
+            for (JsonNode item : data) {
+                String id = textOrNull(item, "id");
+                if (id != null) {
+                    lastId = id;
+                }
+                StripeBankAccount bank = toBankAccount(item);
+                if (bank != null) {
+                    banks.add(bank);
+                }
+            }
+            if (!hasMore(body)) {
+                return banks;
+            }
+            if (lastId == null || lastId.equals(startingAfter)) {
+                throw new StripeConnectException();
+            }
+            startingAfter = lastId;
+        }
+        throw new StripeConnectException();
+    }
+
+    @Override
+    public void deleteExternalBankAccount(String stripeAccountId, String externalAccountId) {
+        requireConfigured();
+        if (isBlank(stripeAccountId)
+                || !stripeAccountId.startsWith("acct_")
+                || isBlank(externalAccountId)
+                || !externalAccountId.startsWith("ba_")) {
+            throw new StripeConnectException();
+        }
+        JsonNode body = restClient.delete()
+                .uri("/v1/accounts/{accountId}/external_accounts/{bankAccountId}",
+                        stripeAccountId,
+                        externalAccountId)
+                .header(HttpHeaders.AUTHORIZATION, authorization())
+                .header("Stripe-Version", properties.getApiVersion())
+                .exchange((request, response) -> read(response));
+        if (!body.path("deleted").asBoolean(false)) {
+            throw new StripeConnectException();
+        }
+    }
+
+    private URI externalAccountListUri(String stripeAccountId, String startingAfter) {
+        UriComponentsBuilder builder = UriComponentsBuilder
+                .fromPath("/v1/accounts/{accountId}/external_accounts")
+                .queryParam("object", "bank_account")
+                .queryParam("limit", EXTERNAL_ACCOUNT_PAGE_LIMIT);
+        if (startingAfter != null) {
+            builder.queryParam("starting_after", startingAfter);
+        }
+        return builder.build(stripeAccountId);
+    }
+
+    private JsonNode getJson(URI uri) {
+        try {
+            return restClient.get()
+                    .uri(uri)
+                    .header(HttpHeaders.AUTHORIZATION, authorization())
+                    .header("Stripe-Version", properties.getApiVersion())
+                    .exchange((request, response) -> read(response));
+        } catch (StripeConnectException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            throw new StripeConnectException();
+        }
+    }
+
     private JsonNode postJson(String path, ObjectNode body, String idempotencyKey) {
         try {
             String json = objectMapper.writeValueAsString(body);
@@ -163,9 +252,7 @@ public class StripeConnectRestClient implements StripeConnectClient {
         }
     }
 
-    // 2026-11-18.preview 계정 조회의 configuration.recipient에는 ba_, 예금주, 은행명,
-    // last4, status, default_for_currency가 없다. 그 문서는 은행 계좌의 다른 v2 경로도
-    // 안내하지 않으므로 요약을 만들지 않는다.
+    // v2 계정 조회에는 은행 계좌 id, last4, routing_number가 없다. 요약은 external_accounts 목록에서 만든다.
     private static StripeConnectedAccount toAccount(JsonNode body) {
         String capability = body.path("configuration")
                 .path("recipient")
@@ -197,6 +284,46 @@ public class StripeConnectRestClient implements StripeConnectClient {
             }
         }
         return false;
+    }
+
+    // 문서의 목록 객체만 읽는다. 계좌번호 전체, fingerprint, metadata는 읽지 않는다.
+    private static StripeBankAccount toBankAccount(JsonNode item) {
+        if (!"bank_account".equals(textOrNull(item, "object"))) {
+            return null;
+        }
+        String id = textOrNull(item, "id");
+        if (id == null || !id.startsWith("ba_")) {
+            return null;
+        }
+        return new StripeBankAccount(
+                id,
+                textOrNull(item, "account_holder_name"),
+                textOrNull(item, "bank_name"),
+                bankCode(item),
+                textOrNull(item, "last4"),
+                textOrNull(item, "status"),
+                defaultForCurrency(item));
+    }
+
+    private static String bankCode(JsonNode item) {
+        String routingNumber = textOrNull(item, "routing_number");
+        if (routingNumber == null || routingNumber.length() > 20) {
+            return null;
+        }
+        return routingNumber;
+    }
+
+    private static boolean defaultForCurrency(JsonNode item) {
+        JsonNode value = item.get("default_for_currency");
+        if (value == null || value.isNull() || !value.isBoolean()) {
+            return false;
+        }
+        return value.booleanValue();
+    }
+
+    private static boolean hasMore(JsonNode body) {
+        JsonNode hasMore = body.get("has_more");
+        return hasMore != null && hasMore.isBoolean() && hasMore.booleanValue();
     }
 
     private static String textOrNull(JsonNode node, String field) {

@@ -93,11 +93,12 @@ public class PayoutOnboardingService {
         MemberStripeAccount mapping = mappings().findByMemberUuid(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYOUT_ACCOUNT_NOT_REGISTERED));
         StripeConnectedAccount account = retrieve(mapping.getStripeAccountId());
-        if (!account.bankSummaryAvailable()) {
+        List<StripeBankAccount> banks = listBanks(mapping.getStripeAccountId());
+        if (banks.isEmpty()) {
             throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
         }
         Set<String> seen = new HashSet<>();
-        for (StripeBankAccount bank : account.bankAccounts()) {
+        for (StripeBankAccount bank : banks) {
             String status = verificationStatus(account, bank);
             if (status == null) {
                 continue;
@@ -114,6 +115,9 @@ public class PayoutOnboardingService {
             row.applyStripeSummary(bank, status);
             payoutAccounts().saveAndFlush(row);
         }
+        if (seen.isEmpty()) {
+            throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+        }
         LocalDateTime deletedAt = LocalDateTime.now();
         for (MemberPayoutAccount existing : payoutAccounts().findByMemberUuid(userId)) {
             if (existing.getDeletedAt() != null || existing.getExternalAccountId() == null) {
@@ -127,8 +131,18 @@ public class PayoutOnboardingService {
                 payoutAccounts().saveAndFlush(existing);
             }
         }
-        ensureSingleVerifiedDefault(userId, account.bankAccounts());
+        ensureSingleVerifiedDefault(userId, banks);
         return list(userId);
+    }
+
+    @Transactional
+    public void deleteAccount(UUID userId, UUID accountId) {
+        currentMember.requireOwnUser(userId);
+        lockMember(userId);
+        MemberPayoutAccount account = requireOwnAccount(userId, accountId);
+        deleteOnStripe(account.getStripeAccountId(), account.getExternalAccountId());
+        account.markDeleted(LocalDateTime.now());
+        payoutAccounts().saveAndFlush(account);
     }
 
     public List<PayoutAccountResponseDto> list(UUID userId) {
@@ -249,7 +263,8 @@ public class PayoutOnboardingService {
         return account;
     }
 
-    // 복귀 URL은 저장하지 않는다. new는 VERIFIED가 아니다.
+    // 지급용 외부 계좌 status는 new, errored, verification_failed, tokenized_account_number_deactivated다.
+    // verified와 validated는 저장하지 않는다. new도 수취가 끝나기 전에는 VERIFIED가 아니다.
     static String verificationStatus(StripeConnectedAccount account, StripeBankAccount bank) {
         if (bank == null || bank.id() == null || !bank.id().startsWith("ba_")) {
             return null;
@@ -257,7 +272,7 @@ public class PayoutOnboardingService {
         if ("verification_failed".equals(bank.status()) || "errored".equals(bank.status())) {
             return FAILED;
         }
-        if (("verified".equals(bank.status()) || "validated".equals(bank.status())) && isComplete(account)) {
+        if ("new".equals(bank.status()) && isComplete(account)) {
             return VERIFIED;
         }
         return PENDING;
@@ -322,6 +337,26 @@ public class PayoutOnboardingService {
     private StripeConnectedAccount retrieve(String stripeAccountId) {
         try {
             return stripeConnectClient.retrieveAccount(stripeAccountId);
+        } catch (StripeConnectException exception) {
+            throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+        }
+    }
+
+    private List<StripeBankAccount> listBanks(String stripeAccountId) {
+        try {
+            List<StripeBankAccount> banks = stripeConnectClient.listExternalBankAccounts(stripeAccountId);
+            if (banks == null) {
+                throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+            }
+            return banks;
+        } catch (StripeConnectException exception) {
+            throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+        }
+    }
+
+    private void deleteOnStripe(String stripeAccountId, String externalAccountId) {
+        try {
+            stripeConnectClient.deleteExternalBankAccount(stripeAccountId, externalAccountId);
         } catch (StripeConnectException exception) {
             throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
         }

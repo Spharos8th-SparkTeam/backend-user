@@ -72,6 +72,7 @@ public class LoginSecurityConfig {
                 paths.matcher(HttpMethod.GET, "/api/v1/users/*/payout-accounts/*"),
                 paths.matcher(HttpMethod.HEAD, "/api/v1/users/*/payout-accounts/*"),
                 paths.matcher(HttpMethod.PUT, "/api/v1/users/*/payout-accounts/*/default"),
+                paths.matcher(HttpMethod.DELETE, "/api/v1/users/*/payout-accounts/*"),
                 paths.matcher(HttpMethod.GET, "/api/v1/admin/*"),
                 paths.matcher(HttpMethod.HEAD, "/api/v1/admin/*"),
                 paths.matcher(HttpMethod.PATCH, "/api/v1/auth/password"));

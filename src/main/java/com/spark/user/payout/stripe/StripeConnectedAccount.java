@@ -17,11 +17,4 @@ public record StripeConnectedAccount(
             boolean currentlyDue) {
         return new StripeConnectedAccount(recipientCapabilityActive, currentlyDue, false, List.of());
     }
-
-    public static StripeConnectedAccount withBanks(
-            boolean recipientCapabilityActive,
-            boolean currentlyDue,
-            List<StripeBankAccount> bankAccounts) {
-        return new StripeConnectedAccount(recipientCapabilityActive, currentlyDue, true, bankAccounts);
-    }
 }

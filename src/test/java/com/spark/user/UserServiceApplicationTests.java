@@ -61,7 +61,8 @@ class UserServiceApplicationTests {
                 "/api/v1/admin/{userId}");
         assertThat(body).doesNotContain("X-Service-Token");
         assertThat(body).doesNotContain("INTERNAL_SERVICE_TOKEN");
-        assertThat(body).doesNotContain("account_number");
+        assertThat(body.replace("tokenized_account_number_deactivated", ""))
+                .doesNotContain("account_number");
         assertThat(body).doesNotContain("payout_account_cipher");
         assertThat(body).doesNotContain("/internal/api/v1/");
         assertThat(body).doesNotContain("/snapshot");
@@ -81,8 +82,13 @@ class UserServiceApplicationTests {
         assertThat(onboarding.path("description").asText())
                 .contains("sync", "payout-accounts", "409/4019", "UPDATE", "accountId");
         assertThat(onboarding.path("responses").path("201").toString()).contains("account_onboarding", "account_update");
-        assertThat(paths.path("/api/v1/users/{userId}/payout-account/sync").path("post").path("responses")
-                .path("200").toString()).contains("VERIFIED", "PENDING");
+        JsonNode sync = paths.path("/api/v1/users/{userId}/payout-account/sync").path("post");
+        assertThat(sync.path("description").asText()).contains("external_accounts", "new", "502/5020");
+        assertThat(sync.path("responses").path("200").toString()).contains("VERIFIED", "PENDING");
+        assertThat(paths.path("/api/v1/users/{userId}/payout-accounts/{accountId}").path("delete")
+                .path("description").asText()).contains("external_accounts", "502/5020");
+        assertThat(paths.path("/api/v1/users/{userId}/payout-accounts/{accountId}").path("delete")
+                .path("responses").has("204")).isTrue();
         assertThat(paths.path("/api/v1/users/{userId}/payout-account/status").path("get").path("responses")
                 .path("200").toString()).contains("UNREGISTERED", "INCOMPLETE", "COMPLETE");
         assertThat(paths.path("/api/v1/users/{userId}/payout-accounts").path("get").path("description").asText())

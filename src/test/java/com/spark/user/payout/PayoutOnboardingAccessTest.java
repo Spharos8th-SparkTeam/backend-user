@@ -37,10 +37,12 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -139,6 +141,8 @@ class PayoutOnboardingAccessTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(put("/api/v1/users/" + userId + "/payout-accounts/" + accountId + "/default"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/v1/users/" + userId + "/payout-accounts/" + accountId))
+                .andExpect(status().isUnauthorized());
         verify(stripeConnectClient, never()).createExpressAccount(any(), any(), any());
         verify(stripeConnectClient, never()).createAccountLink(any(), any());
         verify(stripeConnectClient, never()).retrieveAccount(any());
@@ -170,6 +174,9 @@ class PayoutOnboardingAccessTest {
                         .header("Authorization", authorization))
                 .andExpect(status().isForbidden());
         mockMvc.perform(put("/api/v1/users/" + otherUserId + "/payout-accounts/" + accountId + "/default")
+                        .header("Authorization", authorization))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/v1/users/" + otherUserId + "/payout-accounts/" + accountId)
                         .header("Authorization", authorization))
                 .andExpect(status().isForbidden());
         verify(stripeConnectClient, never()).createAccountLink(any(), any());
@@ -284,7 +291,9 @@ class PayoutOnboardingAccessTest {
     @Test
     void incompleteSyncDoesNotStoreVerified() throws Exception {
         stubMapping();
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(incompleteAccount());
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(false, true));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenReturn(List.of(bank("ba_pending", "new", false)));
         when(stripeConnectClient.createAccountLink(MAPPED_ACCOUNT_ID, "account_onboarding"))
                 .thenReturn(new StripeAccountLink(LINK_URL, EXPIRES_AT));
         String userId = member.getMemberUuid().toString();
@@ -325,7 +334,9 @@ class PayoutOnboardingAccessTest {
     @Test
     void completedSyncIsIdempotentAndRejectsAnotherOnboardingLink() throws Exception {
         stubMapping();
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(completeAccount("ba_verified"));
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenReturn(List.of(bank("ba_verified", "new", true)));
         when(stripeConnectClient.createAccountLink(MAPPED_ACCOUNT_ID, "account_update"))
                 .thenReturn(new StripeAccountLink(LINK_URL, EXPIRES_AT));
         String userId = member.getMemberUuid().toString();
@@ -362,7 +373,9 @@ class PayoutOnboardingAccessTest {
         assertThat(thirdAccountId).isEqualTo(firstAccountId);
         assertThat(storedAccounts).hasSize(1);
 
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(completeAccounts());
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID)).thenReturn(List.of(
+                bank("ba_verified", "new", true),
+                bank("ba_second", "tokenized_account_number_deactivated", false)));
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
@@ -385,7 +398,9 @@ class PayoutOnboardingAccessTest {
     @Test
     void foreignSummaryIsForbiddenAndPendingCannotBeDefault() throws Exception {
         stubMapping();
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(incompleteAccount());
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(false, true));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenReturn(List.of(bank("ba_pending", "new", false)));
         String userId = member.getMemberUuid().toString();
         String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
         syncAndReadAccountId(userId, authorization, "PENDING");
@@ -435,44 +450,57 @@ class PayoutOnboardingAccessTest {
     }
 
     @Test
-    void newStaysPendingAndCurrencyDefaultBeatsEarlierVerified() throws Exception {
+    void externalAccountListIsStoredAndCurrencyDefaultVerifiedIsDefault() throws Exception {
         stubMapping();
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(
-                StripeConnectedAccount.withBanks(true, false, List.of(
-                        bank("ba_new", "new", true),
-                        bank("ba_verified", "verified", false),
-                        bank("ba_validated", "validated", true),
-                        bank("ba_failed", "verification_failed", true),
-                        bank("ba_errored", "errored", false))));
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID)).thenReturn(List.of(
+                bank("ba_first", "new", false),
+                bank("ba_currency", "new", true),
+                bank("ba_failed", "verification_failed", true),
+                bank("ba_errored", "errored", true),
+                bank("ba_token", "tokenized_account_number_deactivated", true),
+                bank("ba_other", "verified", true)));
         String userId = member.getMemberUuid().toString();
         String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
 
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(5)))
-                .andExpect(content().string(not(containsString("account_number"))));
+                .andExpect(jsonPath("$", hasSize(6)))
+                .andExpect(content().string(not(containsString("account_number"))))
+                .andExpect(content().string(not(containsString("\"verified\""))))
+                .andExpect(content().string(not(containsString("\"validated\""))));
 
-        assertThat(statusOf("ba_new")).isEqualTo("PENDING");
-        assertThat(statusOf("ba_verified")).isEqualTo("VERIFIED");
-        assertThat(statusOf("ba_validated")).isEqualTo("VERIFIED");
+        assertThat(statusOf("ba_currency")).isEqualTo("VERIFIED");
+        assertThat(statusOf("ba_first")).isEqualTo("VERIFIED");
         assertThat(statusOf("ba_failed")).isEqualTo("FAILED");
         assertThat(statusOf("ba_errored")).isEqualTo("FAILED");
-        assertThat(storedAccounts).filteredOn(MemberPayoutAccount::isDefaultAccount)
-                .singleElement()
-                .extracting(MemberPayoutAccount::getExternalAccountId)
-                .isEqualTo("ba_validated");
-        assertThat(row("ba_new").isDefaultAccount()).isFalse();
-        assertThat(row("ba_verified").isDefaultAccount()).isFalse();
+        assertThat(statusOf("ba_token")).isEqualTo("PENDING");
+        assertThat(statusOf("ba_other")).isEqualTo("PENDING");
+        assertThat(storedAccounts).allSatisfy(row -> assertThat(row.getVerificationStatus())
+                .isIn("PENDING", "VERIFIED", "FAILED"));
+        MemberPayoutAccount currency = row("ba_currency");
+        assertThat(currency.isDefaultAccount()).isTrue();
+        assertThat(currency.getHolderName()).isEqualTo("홍길동");
+        assertThat(currency.getBankName()).isEqualTo("예시은행");
+        assertThat(currency.getBankCode()).isEqualTo("004");
+        assertThat(currency.getLast4()).isEqualTo("6789");
+        assertThat(currency.getExternalAccountId()).isEqualTo("ba_currency");
+        assertThat(row("ba_first").isDefaultAccount()).isFalse();
+        assertThat(row("ba_failed").isDefaultAccount()).isFalse();
+        assertThat(row("ba_errored").isDefaultAccount()).isFalse();
+        assertThat(row("ba_token").isDefaultAccount()).isFalse();
+        assertThat(row("ba_other").isDefaultAccount()).isFalse();
+        verify(stripeConnectClient).listExternalBankAccounts(MAPPED_ACCOUNT_ID);
     }
 
     @Test
     void firstVerifiedIsDefaultWhenNoneIsMarkedForCurrency() throws Exception {
         stubMapping();
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(
-                StripeConnectedAccount.withBanks(true, false, List.of(
-                        bank("ba_first", "verified", false),
-                        bank("ba_second", "verified", false))));
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID)).thenReturn(List.of(
+                bank("ba_first", "new", false),
+                bank("ba_second", "new", false)));
         String userId = member.getMemberUuid().toString();
         String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
 
@@ -488,13 +516,21 @@ class PayoutOnboardingAccessTest {
     }
 
     @Test
-    void verifiedWithoutActiveCapabilityStaysPending() throws Exception {
+    void newWithoutActiveCapabilityOrWithCurrentlyDueStaysPending() throws Exception {
         stubMapping();
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(
-                StripeConnectedAccount.withBanks(false, false, List.of(bank("ba_verified", "verified", true))));
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(false, false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenReturn(List.of(bank("ba_pending", "new", true)));
         String userId = member.getMemberUuid().toString();
         String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
 
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].verificationStatus").value("PENDING"))
+                .andExpect(jsonPath("$[0].defaultAccount").value(false));
+
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, true));
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
@@ -504,10 +540,38 @@ class PayoutOnboardingAccessTest {
     }
 
     @Test
-    void missingBankSummaryDoesNotStoreRows() throws Exception {
+    void bankMissingFromLaterListIsSoftDeleted() throws Exception {
         stubMapping();
-        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
-                .thenReturn(StripeConnectedAccount.withoutBankSummary(true, false));
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID)).thenReturn(List.of(
+                bank("ba_keep", "new", true),
+                bank("ba_gone", "new", false)));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
+
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenReturn(List.of(bank("ba_keep", "new", true)));
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].externalAccountId").value("ba_keep"));
+
+        assertThat(row("ba_gone").getDeletedAt()).isNotNull();
+        assertThat(row("ba_keep").getDeletedAt()).isNull();
+    }
+
+    @Test
+    void externalAccountListFailureDoesNotStoreRows() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenThrow(new StripeConnectException());
         String userId = member.getMemberUuid().toString();
         String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
 
@@ -521,6 +585,70 @@ class PayoutOnboardingAccessTest {
                 .andExpect(jsonPath("$.code").value(5020));
         assertThat(storedAccounts).isEmpty();
         verify(payoutAccountRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void externalAccountListWithoutBanksDoesNotStoreRows() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID)).thenReturn(List.of());
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value(5020));
+        assertThat(storedAccounts).isEmpty();
+        verify(payoutAccountRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void deleteSoftDeletesOnlyAfterStripeAccepts() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenReturn(List.of(bank("ba_verified", "new", true)));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+        String accountId = syncAndReadAccountId(userId, authorization, "VERIFIED");
+
+        mockMvc.perform(delete("/api/v1/users/" + userId + "/payout-accounts/" + accountId)
+                        .header("Authorization", authorization))
+                .andExpect(status().isNoContent());
+
+        verify(stripeConnectClient).deleteExternalBankAccount(MAPPED_ACCOUNT_ID, "ba_verified");
+        assertThat(row("ba_verified").getDeletedAt()).isNotNull();
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void stripeDeleteRejectionKeepsTheLocalRow() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenReturn(List.of(bank("ba_verified", "new", true)));
+        doThrow(new StripeConnectException())
+                .when(stripeConnectClient)
+                .deleteExternalBankAccount(MAPPED_ACCOUNT_ID, "ba_verified");
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+        String accountId = syncAndReadAccountId(userId, authorization, "VERIFIED");
+
+        mockMvc.perform(delete("/api/v1/users/" + userId + "/payout-accounts/" + accountId)
+                        .header("Authorization", authorization))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value(5020));
+
+        verify(stripeConnectClient).deleteExternalBankAccount(MAPPED_ACCOUNT_ID, "ba_verified");
+        assertThat(row("ba_verified").getDeletedAt()).isNull();
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
     }
 
     @Test
@@ -587,21 +715,8 @@ class PayoutOnboardingAccessTest {
                 .orElseThrow();
     }
 
-    private static StripeConnectedAccount incompleteAccount() {
-        return StripeConnectedAccount.withBanks(false, true, List.of(bank("ba_pending", "new", false)));
-    }
-
-    private static StripeConnectedAccount completeAccount(String externalAccountId) {
-        return StripeConnectedAccount.withBanks(
-                true,
-                false,
-                List.of(bank(externalAccountId, "verified", true)));
-    }
-
-    private static StripeConnectedAccount completeAccounts() {
-        return StripeConnectedAccount.withBanks(true, false, List.of(
-                bank("ba_verified", "verified", true),
-                bank("ba_second", "new", false)));
+    private static StripeConnectedAccount accountState(boolean recipientActive, boolean currentlyDue) {
+        return StripeConnectedAccount.withoutBankSummary(recipientActive, currentlyDue);
     }
 
     private static StripeBankAccount bank(String externalAccountId, String status, boolean defaultForCurrency) {

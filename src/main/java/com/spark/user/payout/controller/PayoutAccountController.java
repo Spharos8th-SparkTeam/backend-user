@@ -13,10 +13,13 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -136,5 +139,43 @@ public class PayoutAccountController {
     })
     public PayoutAccountResponseDto markDefault(@PathVariable UUID userId, @PathVariable UUID accountId) {
         return payoutOnboardingService.markDefault(userId, accountId);
+    }
+
+    @DeleteMapping("/{accountId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(
+            summary = "정산 계좌 요약 삭제",
+            description = "로그인한 본인만 호출한다. "
+                    + "먼저 Stripe DELETE /v1/accounts/{acct}/external_accounts/{ba} 가 성공해야 "
+                    + "member_payout_account 행을 소프트 삭제한다. "
+                    + "Stripe가 거절하면 로컬 행은 유지하고 502/5020이다. "
+                    + "전체 계좌번호는 읽지 않는다. 없거나 이미 삭제됐으면 404/4201. 다른 회원은 403/4300.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "소프트 삭제. 본문 없음."),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "로그인 필요 4103.",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "다른 회원 4300.",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "요약 없음 4201.",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
+            @ApiResponse(
+                    responseCode = "502",
+                    description = "Stripe 삭제 거절 5020. 로컬 행은 유지한다.",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDto.class),
+                            examples = @ExampleObject(
+                                    value = "{\"timestamp\":\"2026-12-09 00:00:00.000\",\"status\":502,"
+                                            + "\"code\":5020,"
+                                            + "\"message\":\"정산 계좌 온보딩을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.\"}")))
+    })
+    public void deleteAccount(@PathVariable UUID userId, @PathVariable UUID accountId) {
+        payoutOnboardingService.deleteAccount(userId, accountId);
     }
 }
