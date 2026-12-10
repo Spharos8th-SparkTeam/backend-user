@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -108,6 +109,7 @@ public class StripeConnectRestClient implements StripeConnectClient {
         }
         List<StripeBankAccount> banks = new ArrayList<>();
         String startingAfter = null;
+        boolean sawListedItem = false;
         for (int page = 0; page < EXTERNAL_ACCOUNT_MAX_PAGES; page++) {
             JsonNode body = getJson(externalAccountListUri(stripeAccountId, startingAfter));
             if (!"list".equals(textOrNull(body, "object"))) {
@@ -119,6 +121,7 @@ public class StripeConnectRestClient implements StripeConnectClient {
             }
             String lastId = null;
             for (JsonNode item : data) {
+                sawListedItem = true;
                 String id = textOrNull(item, "id");
                 if (id != null) {
                     lastId = id;
@@ -129,6 +132,10 @@ public class StripeConnectRestClient implements StripeConnectClient {
                 }
             }
             if (!hasMore(body)) {
+                // 항목은 있는데 ba_가 없으면 빈 목록이 아니다. 빈 목록으로 보면 로컬 행을 전부 지운다.
+                if (banks.isEmpty() && sawListedItem) {
+                    throw new StripeConnectException();
+                }
                 return banks;
             }
             if (lastId == null || lastId.equals(startingAfter)) {
@@ -148,14 +155,38 @@ public class StripeConnectRestClient implements StripeConnectClient {
                 || !externalAccountId.startsWith("ba_")) {
             throw new StripeConnectException();
         }
-        JsonNode body = restClient.delete()
-                .uri("/v1/accounts/{accountId}/external_accounts/{bankAccountId}",
-                        stripeAccountId,
-                        externalAccountId)
-                .header(HttpHeaders.AUTHORIZATION, authorization())
-                .header("Stripe-Version", properties.getApiVersion())
-                .exchange((request, response) -> read(response));
-        if (!body.path("deleted").asBoolean(false)) {
+        try {
+            restClient.delete()
+                    .uri("/v1/accounts/{accountId}/external_accounts/{bankAccountId}",
+                            stripeAccountId,
+                            externalAccountId)
+                    .header(HttpHeaders.AUTHORIZATION, authorization())
+                    .header("Stripe-Version", properties.getApiVersion())
+                    .exchange((request, response) -> {
+                        readDeletion(response);
+                        return null;
+                    });
+        } catch (StripeConnectException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            throw new StripeConnectException();
+        }
+    }
+
+    // 404는 이미 없는 계좌다. 본문은 읽고 버리며, 예외 메시지에는 넣지 않는다.
+    private void readDeletion(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response) {
+        try {
+            if (response.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND)) {
+                discard(response.getBody());
+                return;
+            }
+            JsonNode body = read(response);
+            if (!body.path("deleted").asBoolean(false)) {
+                throw new StripeConnectException();
+            }
+        } catch (StripeConnectException exception) {
+            throw exception;
+        } catch (IOException | RuntimeException exception) {
             throw new StripeConnectException();
         }
     }

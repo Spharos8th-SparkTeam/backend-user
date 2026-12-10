@@ -95,7 +95,9 @@ public class PayoutOnboardingService {
         StripeConnectedAccount account = retrieve(mapping.getStripeAccountId());
         List<StripeBankAccount> banks = listBanks(mapping.getStripeAccountId());
         if (banks.isEmpty()) {
-            throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+            // 빈 목록은 그 Stripe 계정에 은행 계좌가 없는 상태다. 새 행은 만들지 않는다.
+            softDeleteAccountsMissingFromStripe(userId, mapping.getStripeAccountId(), Set.of());
+            return list(userId);
         }
         Set<String> seen = new HashSet<>();
         for (StripeBankAccount bank : banks) {
@@ -116,14 +118,21 @@ public class PayoutOnboardingService {
             payoutAccounts().saveAndFlush(row);
         }
         if (seen.isEmpty()) {
+            // 항목은 있는데 ba_가 없으면 쓰레기 응답이다. 기존 행은 유지한다.
             throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
         }
+        softDeleteAccountsMissingFromStripe(userId, mapping.getStripeAccountId(), seen);
+        ensureSingleVerifiedDefault(userId, banks);
+        return list(userId);
+    }
+
+    private void softDeleteAccountsMissingFromStripe(UUID userId, String stripeAccountId, Set<String> seen) {
         LocalDateTime deletedAt = LocalDateTime.now();
         for (MemberPayoutAccount existing : payoutAccounts().findByMemberUuid(userId)) {
             if (existing.getDeletedAt() != null || existing.getExternalAccountId() == null) {
                 continue;
             }
-            if (!mapping.getStripeAccountId().equals(existing.getStripeAccountId())) {
+            if (!stripeAccountId.equals(existing.getStripeAccountId())) {
                 continue;
             }
             if (!seen.contains(existing.getExternalAccountId())) {
@@ -131,8 +140,6 @@ public class PayoutOnboardingService {
                 payoutAccounts().saveAndFlush(existing);
             }
         }
-        ensureSingleVerifiedDefault(userId, banks);
-        return list(userId);
     }
 
     @Transactional

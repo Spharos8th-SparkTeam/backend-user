@@ -146,7 +146,8 @@ public class PayoutOnboardingController {
                     + "tokenized_account_number_deactivated와 그 외 미완료는 PENDING이다. "
                     + "Stripe status 문자열 verified와 validated는 저장하지 않는다. "
                     + "기본 계좌는 VERIFIED 중 default_for_currency가 참인 계좌다. 없으면 첫 VERIFIED다. PENDING은 기본이 아니다. "
-                    + "목록 호출이 실패하거나 ba_가 없으면 행을 저장하지 않고 502/5020이다. "
+                    + "목록 호출이 실패하거나 항목은 있는데 ba_가 없으면 행을 지우지 않고 502/5020이다. "
+                    + "목록이 비어 있으면 같은 Stripe 계정의 활성 행을 소프트 삭제하고 삭제되지 않은 목록을 반환한다. "
                     + "목록에 없는 기존 ba_는 소프트 삭제한다. "
                     + "같은 ba_는 한 행이다. 매핑이 없으면 404/4201이며 Stripe를 호출하지 않는다. "
                     + "응답은 해당 회원의 삭제되지 않은 요약 목록이다.")

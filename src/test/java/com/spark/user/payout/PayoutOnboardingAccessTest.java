@@ -597,10 +597,74 @@ class PayoutOnboardingAccessTest {
 
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
                         .header("Authorization", authorization))
-                .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.code").value(5020));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
         assertThat(storedAccounts).isEmpty();
         verify(payoutAccountRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void emptyExternalAccountListSoftDeletesTheStoredRow() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        MemberPayoutAccount existing = storedActiveRow("ba_stored");
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID)).thenReturn(List.of());
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        assertThat(existing.getDeletedAt()).isNotNull();
+        assertThat(storedAccounts).hasSize(1);
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void externalAccountListFailureKeepsTheStoredRow() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        MemberPayoutAccount existing = storedActiveRow("ba_stored");
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenThrow(new StripeConnectException());
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value(5020));
+
+        assertThat(existing.getDeletedAt()).isNull();
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
+    }
+
+    @Test
+    void externalAccountListWithoutBankIdsKeepsTheStoredRow() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        MemberPayoutAccount existing = storedActiveRow("ba_stored");
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenReturn(List.of(bank("card_1", "new", true)));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value(5020));
+
+        assertThat(existing.getDeletedAt()).isNull();
+        assertThat(storedAccounts).hasSize(1);
+        assertThat(storedAccounts.get(0).getExternalAccountId()).isEqualTo("ba_stored");
     }
 
     @Test
@@ -697,6 +761,16 @@ class PayoutOnboardingAccessTest {
     private void stubMapping() {
         MemberStripeAccount mapping = MemberStripeAccount.create(member.getMemberUuid(), MAPPED_ACCOUNT_ID);
         when(mappingRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(mapping));
+    }
+
+    private MemberPayoutAccount storedActiveRow(String externalAccountId) {
+        MemberPayoutAccount existing = MemberPayoutAccount.create(
+                member.getMemberUuid(),
+                MAPPED_ACCOUNT_ID,
+                externalAccountId);
+        existing.applyStripeSummary(bank(externalAccountId, "new", true), "VERIFIED");
+        remember(existing);
+        return existing;
     }
 
     private void remember(MemberPayoutAccount row) {

@@ -12,9 +12,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -258,6 +260,24 @@ class StripeConnectRestClientTest {
     }
 
     @Test
+    void externalAccountListWithoutBankIdsFailsWithoutExposingBody() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        StripeConnectRestClient client = client(builder, "local-test-secret");
+        server.expect(requestTo(containsString("/v1/accounts/acct_test_double/external_accounts")))
+                .andRespond(withSuccess(
+                        "{\"object\":\"list\",\"has_more\":false,\"data\":["
+                                + "{\"id\":\"card_1\",\"object\":\"card\",\"account_number\":\"000123456789\"}]}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.listExternalBankAccounts("acct_test_double"))
+                .isInstanceOf(StripeConnectException.class)
+                .hasMessage("stripe connect request failed")
+                .satisfies(exception -> assertThat(exception.getMessage()).doesNotContain("000123456789"));
+        server.verify();
+    }
+
+    @Test
     void deletesExternalBankAccountOnlyWhenStripeMarksDeleted() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -278,6 +298,27 @@ class StripeConnectRestClientTest {
         assertThatThrownBy(() -> client.deleteExternalBankAccount("acct_test_double", "ba_rejected"))
                 .isInstanceOf(StripeConnectException.class)
                 .hasMessage("stripe connect request failed");
+        server.verify();
+    }
+
+    @Test
+    void missingExternalBankAccountDeleteReturnsWithoutExposingBody() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        StripeConnectRestClient client = client(builder, "local-test-secret");
+        server.expect(requestTo(
+                        "https://api.stripe.test/v1/accounts/acct_test_double/external_accounts/ba_missing"))
+                .andExpect(method(HttpMethod.DELETE))
+                .andExpect(header("Stripe-Version", "2026-11-18.preview"))
+                .andRespond(withStatus(NOT_FOUND)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"account_number\":\"000123456789\",\"deleted\":false}"));
+
+        Throwable thrown = catchThrowable(
+                () -> client.deleteExternalBankAccount("acct_test_double", "ba_missing"));
+
+        assertThat(String.valueOf(thrown)).doesNotContain("000123456789");
+        assertThat(thrown).isNull();
         server.verify();
     }
 

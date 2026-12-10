@@ -146,9 +146,9 @@ public class PayoutAccountController {
     @Operation(
             summary = "정산 계좌 요약 삭제",
             description = "로그인한 본인만 호출한다. "
-                    + "먼저 Stripe DELETE /v1/accounts/{acct}/external_accounts/{ba} 가 성공해야 "
-                    + "member_payout_account 행을 소프트 삭제한다. "
-                    + "Stripe가 거절하면 로컬 행은 유지하고 502/5020이다. "
+                    + "먼저 Stripe DELETE /v1/accounts/{acct}/external_accounts/{ba} 가 성공하거나 "
+                    + "404로 이미 없는 계좌이면 member_payout_account 행을 소프트 삭제한다. "
+                    + "타임아웃이거나 404가 아닌 4xx·5xx면 로컬 행은 유지하고 502/5020이다. "
                     + "전체 계좌번호는 읽지 않는다. 없거나 이미 삭제됐으면 404/4201. 다른 회원은 403/4300.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "소프트 삭제. 본문 없음."),
@@ -166,7 +166,7 @@ public class PayoutAccountController {
                     content = @Content(schema = @Schema(implementation = ErrorResponseDto.class))),
             @ApiResponse(
                     responseCode = "502",
-                    description = "Stripe 삭제 거절 5020. 로컬 행은 유지한다.",
+                    description = "404가 아닌 Stripe 삭제 실패 5020. 로컬 행은 유지한다.",
                     content = @Content(
                             mediaType = "application/json",
                             schema = @Schema(implementation = ErrorResponseDto.class),
