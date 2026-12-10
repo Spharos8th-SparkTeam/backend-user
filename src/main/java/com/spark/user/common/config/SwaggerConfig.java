@@ -28,13 +28,14 @@ public class SwaggerConfig {
                                 + "이메일 회원은 currentPassword, Google 소셜 전용은 idToken이 필요하다. "
                                 + "자동 로그인, 갱신, 로그아웃은 연결하지 않았다.")
                         .version("v1"))
-                .components(new Components().addSecuritySchemes(
-                        BEARER_AUTH,
-                        new SecurityScheme()
-                                .type(SecurityScheme.Type.HTTP)
-                                .scheme("bearer")
-                                .bearerFormat("JWT")
-                                .description("로그인 200의 Authorization에서 Bearer 뒤를 뺀 토큰 문자열만 넣는다. "
-                                        + "Swagger가 Authorization 헤더에 Bearer를 한 번 붙인다.")));
+                .components(new Components()
+                        .addSecuritySchemes(
+                                BEARER_AUTH,
+                                new SecurityScheme()
+                                        .type(SecurityScheme.Type.HTTP)
+                                        .scheme("bearer")
+                                        .bearerFormat("JWT")
+                                        .description("로그인 200의 Authorization에서 Bearer 뒤를 뺀 토큰 문자열만 넣는다. "
+                                                + "Swagger가 Authorization 헤더에 Bearer를 한 번 붙인다.")));
     }
 }

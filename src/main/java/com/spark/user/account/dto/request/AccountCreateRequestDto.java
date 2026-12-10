@@ -31,7 +31,8 @@ public class AccountCreateRequestDto {
     @NotBlank
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Schema(
-            description = "계좌번호. 저장 시 암호문만 두고 응답에는 포함하지 않는다.",
+            description = "사용하지 말 것. 이 값을 보내도 저장하지 않고 응답에도 넣지 않는다.",
+            deprecated = true,
             accessMode = Schema.AccessMode.WRITE_ONLY)
     private String accountNumber;
 

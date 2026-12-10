@@ -29,8 +29,20 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 - `POST /api/v1/email/verifications`
 - `POST /api/v1/auth/signup`, `/login`, `/social/signup`, `/social/login`, `/logout`, `/password/reset`, `PATCH /password`
 - `GET`, `PATCH`, `DELETE /api/v1/users/{userId}`
-- `POST`, `GET /api/v1/users/{userId}/address`, `/account`
+- `POST`, `GET /api/v1/users/{userId}/address`
+- `POST /api/v1/users/{userId}/payout-account/onboarding-link`
+- `POST /api/v1/users/{userId}/payout-account/sync`
+- `GET /api/v1/users/{userId}/payout-account/status`
+- `GET /api/v1/users/{userId}/payout-accounts`, `GET /payout-accounts/{accountId}`, `PUT /payout-accounts/{accountId}/default`, `DELETE /payout-accounts/{accountId}`
 - `GET /api/v1/terms`, `GET /api/v1/admin/{userId}`
+
+프론트·구매 연동은 `payout-account`와 `payout-accounts`만 쓴다. `POST`/`GET /api/v1/users/{userId}/account`는 사용하지 않는다. 본문을 받아도 `member_payout_account`에 넣지 않고 Stripe를 호출하지 않으며, 본인 호출은 `410`/`4018`이다. 계좌번호는 읽지 않는다. 프론트 순서는 `ONBOARD` 링크의 `url`로 이동하고, 복귀 후 `sync`, 그다음 `GET .../payout-accounts`다. 구매·정산에 넘길 `accountId`는 `sync`가 성공할 때만 생긴다. 링크 발급과 복귀 URL만으로는 계좌 행이 없다. 완료 후 다시 `ONBOARD`하면 `409`/`4019`이고, 변경은 `UPDATE`다. 예금주·계좌번호를 받아 인증을 요청하는 API는 없다. 로그인한 본인만 호출한다. 브라우저 Bearer를 받고, Gateway가 `X-Internal-Token`을 붙이면 그 `sub`와 경로 `userId`가 같아야 한다. 헤더가 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. `X-Service-Token`과 서비스 전용 조회 API는 없다.
+
+`purpose`가 `ONBOARD`이고 `member_stripe_account`가 없으면 Express 계정을 만든 뒤 `account_onboarding` 링크를 준다. 매핑이 있고 Stripe 조회가 미완료면 같은 타입의 링크만 다시 준다. 이미 지급 가능한 계정에 `ONBOARD`를 내면 `409`/`4019`이며 `account_onboarding`을 다시 발급하지 않는다. `UPDATE`는 지급 가능한 계정에만 `account_update` 링크를 준다. 링크 응답은 `url`, `expiresAt`, `purpose`, `linkType`이고 `acct_`는 넣지 않는다.
+
+복귀 화면 도착만으로는 저장하지 않는다. `POST .../payout-account/sync`가 성공할 때만 `ba_` 행을 upsert하고, 그때 구매·정산에 넘길 `accountId`가 생긴다. 은행 목록은 `Stripe-Version: 2026-11-18.preview`의 `GET /v1/accounts/{acct}/external_accounts?object=bank_account`다. `id`는 `external_account_id`, `last4`는 끝 4자리, `routing_number`가 20자 이하면 `bank_code`다. 외부 계좌 status `new`이고 수취 capability가 `active`이며 `requirements`의 현재 제출분이 없을 때만 `VERIFIED`다. `verification_failed` 또는 `errored`는 `FAILED`다. `tokenized_account_number_deactivated`와 그 외 미완료는 `PENDING`이다. Stripe의 `verified`, `validated` 문자열은 저장하지 않는다. 기본 계좌는 `VERIFIED` 가운데 `default_for_currency`가 참인 계좌다. 없으면 첫 `VERIFIED`다. `PENDING`은 기본이 아니고, 그 지정은 `409`/`4020`이다. 목록 호출이 실패하거나 `ba_`가 없으면 행을 만들지 않고 sync는 `502`/`5020`이다. Stripe 목록에 없는 기존 `ba_`는 소프트 삭제한다. 삭제는 `DELETE /api/v1/users/{userId}/payout-accounts/{accountId}`다. 본인만 호출하고, Stripe `DELETE /v1/accounts/{acct}/external_accounts/{ba}`가 성공한 뒤에만 로컬 행을 소프트 삭제한다. Stripe가 거절하면 로컬 행은 유지하고 `502`/`5020`이다. 같은 `ba_`는 한 행이다. 상태 조회는 요약 행을 쓰지 않는다. `registrationStatus`의 `COMPLETE`는 수취 capability가 `active`이고 현재 제출분이 없을 때만이며, 응답에 `acct_`를 넣지 않는다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 sync는 `404`/`4201`이다. 회원 원장이 없으면 `404`/`4200`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 `VERIFIED`로 두지 않는다. 다른 회원은 `403`/`4300`이다. `4019`와 `4020`은 409 대역 합의 전이다. 소셜 `400`/`4016`, `409`/`4017`과 겹치지 않는다. `4200`, `4201`, `5020`도 대역 합의 전이고 기존 코드 값과 겹치지 않는다.
+
+목록·단건은 DB 요약이다. 구매는 `accountId`를 고른다. 정산 전달 필드는 `stripeAccountId`와 `externalAccountId`다. 전체 계좌번호는 응답에 없다. `VERIFIED`만 `PUT .../default`로 기본이 된다. 아니면 `409`/`4020`이다.
 
 ## 기술 스택
 
@@ -64,13 +76,90 @@ src/main/java/com/spark/user/
 ├── user/
 ├── address/
 ├── account/
+├── payout/
 ├── terms/
 └── admin/
 ```
 
 각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
-빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 테이블도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다.
+빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 다음에 `member_stripe_account`, `member_payout_account`도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다. 이미 있는 DB에는 `docs/sql/member-stripe-account.sql`만 사람이 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 이 엔티티가 있는 앱은 `ddl-auto: validate`라서 두 테이블이 없으면 기동이 실패한다. 배포 전에 그 파일만 적용한다. 워크플로는 SQL을 실행하지 않는다. 공유 Dev·Prod에서 이 SQL을 자동 실행하지 않는다. cipher `payout_account`는 만들지 않는다.
+
+## Stripe 온보딩 로컬 확인
+
+격리 DB를 쓰는 확인은 `127.0.0.1:13348`의 `member_stripe`만 대상으로 한다. 접속 값과 비밀키는 Git에 없는 `.env.stripe.local`에만 둔다. `STRIPE_SECRET_KEY`는 비워 두고, Sandbox를 부를 때만 그 칸에 `sk_test_` 값을 붙인다. 공유 Dev SQL은 실행하지 않는다.
+
+1. 대상 DB에 `docs/sql/member-stripe-account.sql`이 적용돼 있는지 본다. `member-init.sql`은 다시 실행하지 않는다.
+2. `JWT_SECRET_BASE64`가 있는 상태로 `.\gradlew.bat bootRun`을 실행한다. `local` 프로필이 `.env.stripe.local`을 읽는다.
+3. 테스트 회원으로 `POST /api/v1/auth/login`하고 응답 헤더 `Authorization`을 저장한다.
+4. 본인 `userId`로 아래 `ONBOARD`를 호출하고, 응답 `url`로 브라우저를 연다. URL 전체를 로그나 채팅에 남기지 않는다.
+5. Stripe가 복귀 주소로 돌아오면 `status`만 믿지 말고 `sync`를 호출한다. 화면 도착만으로 계좌 행이나 `accountId`가 생기면 안 된다. 구매·정산에 넘길 `accountId`는 `sync` 성공 후에만 있다.
+6. 링크가 만료되면 같은 `purpose`로 4번을 다시 호출한다. 이미 지급 가능한 계정은 `ONBOARD`가 아니라 `UPDATE`다.
+
+`scripts/link-stripe-account.ps1`은 격리 DB에 이미 있는 `acct_`를 수동으로 매핑할 때만 쓴다. 매핑이 없으면 `ONBOARD`가 계정을 만든다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`만 사람이 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 테이블이 없으면 `validate`로 기동이 실패한다. `member-social-account.sql`도 다시 실행하지 않는다. `Deploy-Dev`는 Stripe 환경변수를 넘기되 SQL은 실행하지 않는다. `Deploy-Prod`는 Stripe 환경변수를 넘기지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다. Express Dashboard 계정은 Stripe가 `account_update` 링크를 거절할 수 있다. 그 경우 `502`/`5020`이고 `VERIFIED` 행은 늘지 않는다. 플랫폼 Stripe 계정 국가와 판매자 연결 계정 국가는 다르다. 한국은 플랫폼 가입 국가가 아니다. Sandbox 미실행. 이 거절과 ONBOARD 뒤 VERIFIED 목록은 이번에도 Sandbox로 확인하지 않았다. 연동 계약은 위 순서와 `410`/`4018`로 문서에 확정한다.
+
+### 구매·프론트 요청과 응답
+
+연동은 `payout-account`와 `payout-accounts`만 쓴다. 순서는 `ONBOARD` 링크, `url` 이동, 복귀 후 `sync`, `GET payout-accounts`다. 구매·정산에 넘길 `accountId`는 `sync` 성공 후에만 있다. `POST`/`GET /account`는 호출하지 않는다. 인증은 로그인 Bearer다. Gateway를 통하면 `X-Internal-Token`의 `sub`가 경로 `userId`와 같아야 한다. 계좌번호는 요청에 넣지 않는다.
+
+`ONBOARD` 요청:
+
+```json
+POST /api/v1/users/{userId}/payout-account/onboarding-link
+{"purpose":"ONBOARD"}
+```
+
+`201` 응답에서 `url`로 이동한다.
+
+```json
+{
+  "url": "https://connect.stripe.com/setup/s/example",
+  "expiresAt": "2030-01-01T00:05:00Z",
+  "purpose": "ONBOARD",
+  "linkType": "account_onboarding"
+}
+```
+
+완료된 계정의 수정은 `{"purpose":"UPDATE"}`이고 `linkType`은 `account_update`다. 완료 계정에 `ONBOARD`를 내면 `409`/`4019`이다.
+
+복귀 후 `POST /api/v1/users/{userId}/payout-account/sync`가 성공해야 아래 `accountId`가 생긴다. 구매는 그 `accountId`를 고르고, 지급 전달에 `stripeAccountId`와 `externalAccountId`를 쓴다. 링크 응답과 복귀 URL만으로는 이 행이 없다.
+
+```json
+[
+  {
+    "accountId": "33333333-3333-4333-8333-333333333333",
+    "userId": "11111111-1111-4111-8111-111111111111",
+    "stripeAccountId": "acct_example",
+    "externalAccountId": "ba_example",
+    "holderName": "홍길동",
+    "bankName": "예시은행",
+    "bankCode": "004",
+    "last4": "6789",
+    "verificationStatus": "VERIFIED",
+    "defaultAccount": true
+  }
+]
+```
+
+`GET /api/v1/users/{userId}/payout-account/status`는 요약이 아니다. 매핑이 없으면 `{"userId":"...","registrationStatus":"UNREGISTERED"}`다. 지급 가능하면 `registrationStatus`만 `COMPLETE`다.
+
+목록은 `GET /api/v1/users/{userId}/payout-accounts`, 단건은 `GET .../payout-accounts/{accountId}`다. 기본 지정은 `PUT .../payout-accounts/{accountId}/default`이고 본문이 없다. `PENDING`이면 `409`/`4020`이다. 삭제는 `DELETE .../payout-accounts/{accountId}`다. 성공은 `204`이고, Stripe 삭제가 성공한 뒤에만 소프트 삭제한다. Stripe가 거절하면 `502`/`5020`이고 행은 남는다.
+
+## Stripe 설정 이름
+
+`local`의 `application-local.yml`과 `dev`의 `application-dev.yml`이 같은 환경변수 이름을 읽는다. 기본값은 비어 있거나 아래 표와 같다. 값이 없어도 회원 서비스는 기동하고, 온보딩 호출만 `502`/`5020`이다. `application-dev.yml`에는 localhost 주소를 적지 않는다. `.env.stripe.local`은 `local`이 추가로 가져오고 Git에는 올리지 않는다. `application-prod.yml`과 `Deploy-Prod`는 이 설정을 넣지 않는다.
+
+| 프로퍼티 | 환경변수 | 비었을 때 |
+|---|---|---|
+| `stripe.connect.secret-key` | `STRIPE_SECRET_KEY` | 온보딩 호출이 `502`/`5020` |
+| `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` | 온보딩 호출이 `502`/`5020` |
+| `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` | 온보딩 호출이 `502`/`5020` |
+| `stripe.connect.api-base-url` | `STRIPE_API_BASE_URL` | `https://api.stripe.com` |
+| `stripe.connect.api-version` | `STRIPE_API_VERSION` | `2026-11-18.preview` |
+| `stripe.connect.country` | `STRIPE_CONNECT_COUNTRY` | `us` |
+| `stripe.connect.currency` | `STRIPE_CONNECT_CURRENCY` | `usd` |
+
+`Deploy-Dev`만 이 환경변수를 `GOOGLE_CLIENT_ID`와 같이 Actions Secret에서 컨테이너로 넘긴다. 필수 시크릿 목록에는 넣지 않는다. Secret이 없어도 로그인 배포는 중단되지 않는다. 비어 있는 값은 컨테이너에 넣지 않아 위 기본값을 지우지 않는다. 연결 계정 국가와 통화의 기본값은 `us`, `usd`이고 `STRIPE_CONNECT_COUNTRY`, `STRIPE_CONNECT_CURRENCY`로만 덮인다. 플랫폼 Stripe 계정 국가와 판매자 연결 계정 국가는 다르다. 한국은 플랫폼 가입 국가가 아니다. 배송지 country는 연결 계정 국가로 복사하지 않는다. Dev 온보딩에는 `STRIPE_SECRET_KEY`, `STRIPE_CONNECT_RETURN_URL`, `STRIPE_CONNECT_REFRESH_URL` 세 Secret이 필요하다. 복귀·갱신 주소는 실제 프론트 주소여야 한다. 값은 저장소, 워크플로, 로그에 적지 않는다. 상태 조회의 매핑 없음은 Stripe를 호출하지 않는다. 계정 생성, 링크, sync, 매핑이 있는 상태 조회는 설정이 없으면 `502`/`5020`이다. 배포 전에 사람이 `docs/sql/member-stripe-account.sql`만 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 테이블이 없으면 `validate`에서 기동이 실패한다. 워크플로는 SQL을 실행하지 않는다.
 
 ## HS256 로컬 테스트
 
@@ -439,6 +528,9 @@ Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 | 유효 시간 | `JWT_ACCESS_TOKEN_TTL` | `JWT_ACCESS_TOKEN_TTL_PROD` |
 | Gateway 내부 토큰 | `GATEWAY_INTERNAL_TOKEN_SECRET` | 이번 변경에서 전달하지 않음 |
 | Google Client ID | `GOOGLE_CLIENT_ID` | `GOOGLE_CLIENT_ID` |
+| Stripe 비밀키 | `STRIPE_SECRET_KEY` | 이번 변경에서 전달하지 않음 |
+| Stripe 복귀 주소 | `STRIPE_CONNECT_RETURN_URL` | 이번 변경에서 전달하지 않음 |
+| Stripe 갱신 주소 | `STRIPE_CONNECT_REFRESH_URL` | 이번 변경에서 전달하지 않음 |
 
 Google ID 토큰 audience는 로컬, Dev, Prod가 모두 환경변수 `GOOGLE_CLIENT_ID`를 읽는다. 저장소 Secret `GOOGLE_CLIENT_ID`는 이미 등록되어 있고, `Deploy-Dev`와 `Deploy-Prod`가 그 값을 컨테이너 환경변수 `GOOGLE_CLIENT_ID`로 넣는다. `_DEV`, `_PROD`로 나누지 않고 `vars.*`도 쓰지 않는다. 프론트 `AUTH_GOOGLE_ID`는 그 값과 같아야 한다. Client Secret은 회원 서비스와 Gateway에 넣지 않는다. 로컬은 저장소 루트 `.env`의 `GOOGLE_CLIENT_ID`를 쓴다. 로컬 값이 없으면 앱과 이메일 가입·로그인은 기동하고, Google 인증은 성공으로 처리하지 않는다. 값은 저장소, 로그, 문서에 적지 않는다.
 
@@ -450,7 +542,7 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱�
 
 `Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. 같은 잡은 `EUREKA_CLIENT_ENABLED=true`, 등록·조회, `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/`, `EUREKA_INSTANCE_PREFER_IP_ADDRESS=true`를 넣는다. 컨테이너가 실행 중이면 Gateway `127.0.0.1:8000`의 `GET /api/v1/terms`와 discovery locator 경로 `GET /user-service/api/v1/terms`를 5초 간격으로 최대 3분 확인한다. 둘 중 하나가 `200`이면 배포가 성공한다. 현재 팀 Gateway에는 `/api/v1/terms` 직접 라우트가 없고, locator가 소문자 서비스 이름 `user-service`를 앞에 붙인다. 운영 서버에서 이 호출은 이번 변경으로 실행하지 않았다.
 
-`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 빈 로컬 DB는 `docs/sql/member-init.sql`을 한 번 실행한다. 테이블이 있는 로컬 DB는 `docs/sql/member-social-account.sql`만 실행한다. 공유 Dev `user`에는 `docs/sql/member-social-account.sql`이 이미 적용되어 `member_social_account` 테이블과 이메일 용도 `SOCIAL_SIGNUP`이 있다. 그 파일과 `docs/sql/member-init.sql`은 공유 Dev에서 다시 실행하지 않는다. 이미 적용된 환경은 재실행이 필요 없고, 이번 CHECK 교체는 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다. Prod에 이 엔티티가 들어가기 전에는 `docs/sql/member-social-account.sql`만 한 번 필요하고, `docs/sql/member-init.sql`은 실행하지 않는다. 배포 잡은 SQL을 실행하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
+`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 빈 로컬 DB는 `docs/sql/member-init.sql`을 한 번 실행한다. 테이블이 있는 로컬 DB는 `docs/sql/member-social-account.sql`만 실행한다. 공유 Dev `user`에는 `docs/sql/member-social-account.sql`이 이미 적용되어 `member_social_account` 테이블과 이메일 용도 `SOCIAL_SIGNUP`이 있다. 그 파일과 `docs/sql/member-init.sql`은 공유 Dev에서 다시 실행하지 않는다. 정산 테이블은 배포 전에 사람이 `docs/sql/member-stripe-account.sql`만 적용한다. 배포 잡은 그 SQL을 실행하지 않는다. 이미 적용된 환경은 재실행이 필요 없고, 이번 CHECK 교체는 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다. Prod에 이 엔티티가 들어가기 전에는 `docs/sql/member-social-account.sql`만 한 번 필요하고, `docs/sql/member-init.sql`은 실행하지 않는다. 배포 잡은 SQL을 실행하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
 
 이미지는 `user-service`다. 이 저장소에는 Config Server 클라이언트가 없고, 위 Secret을 `docker run -e`로 전달한다.
 

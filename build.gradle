@@ -52,7 +52,7 @@ dependencyManagement {
 
 tasks.named("test") {
     useJUnitPlatform {
-        excludeTags "local-mysql", "local-smtp"
+        excludeTags "local-mysql", "local-smtp", "stripe-local"
     }
 }
 
@@ -63,6 +63,17 @@ tasks.register("localMysqlTest", Test) {
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform {
         includeTags "local-mysql"
+    }
+    shouldRunAfter(tasks.named("test"))
+}
+
+tasks.register("stripeLocalTest", Test) {
+    group = "verification"
+    description = "Checks payout onboarding against the isolated local MySQL. Requires member_stripe_account"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags "stripe-local"
     }
     shouldRunAfter(tasks.named("test"))
 }

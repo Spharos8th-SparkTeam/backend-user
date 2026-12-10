@@ -58,6 +58,14 @@ jobs:
           # Secret이 아직 없으면 배포 전에 등록한다. 키를 만들거나 기본 키를 넣지 않는다.
           GATEWAY_INTERNAL_TOKEN_SECRET: ${{ secrets.GATEWAY_INTERNAL_TOKEN_SECRET_DEV }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          # Stripe는 필수 목록에 넣지 않는다. 없어도 로그인 배포는 계속한다.
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_CONNECT_RETURN_URL: ${{ secrets.STRIPE_CONNECT_RETURN_URL }}
+          STRIPE_CONNECT_REFRESH_URL: ${{ secrets.STRIPE_CONNECT_REFRESH_URL }}
+          STRIPE_API_BASE_URL: ${{ secrets.STRIPE_API_BASE_URL }}
+          STRIPE_API_VERSION: ${{ secrets.STRIPE_API_VERSION }}
+          STRIPE_CONNECT_COUNTRY: ${{ secrets.STRIPE_CONNECT_COUNTRY }}
+          STRIPE_CONNECT_CURRENCY: ${{ secrets.STRIPE_CONNECT_CURRENCY }}
         run: |
           $ErrorActionPreference = "Continue"
           $PSNativeCommandUseErrorActionPreference = $false
@@ -101,21 +109,40 @@ jobs:
             docker rm -f user-service
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-          docker run -d `
-            --name user-service `
-            --restart unless-stopped `
-            --network spharos `
-            -e SPRING_PROFILES_ACTIVE=dev `
-            -e "SPRING_DATASOURCE_URL=$env:SPRING_DATASOURCE_URL" `
-            -e "SPRING_DATASOURCE_USERNAME=$env:SPRING_DATASOURCE_USERNAME" `
-            -e "SPRING_DATASOURCE_PASSWORD=$env:SPRING_DATASOURCE_PASSWORD" `
-            -e "MAIL_USERNAME=$env:MAIL_USERNAME" `
-            -e "MAIL_PASSWORD=$env:MAIL_PASSWORD" `
-            -e "MAIL_FROM=$env:MAIL_FROM" `
-            -e "JWT_SECRET_BASE64=$env:JWT_SECRET_BASE64" `
-            -e "GATEWAY_INTERNAL_TOKEN_SECRET=$env:GATEWAY_INTERNAL_TOKEN_SECRET" `
-            -e GOOGLE_CLIENT_ID `
-            $image
+          # 비어 있는 Stripe 값은 넘기지 않는다. application-dev.yml 기본값을 유지하고 로그인 배포는 계속한다.
+          $stripeNames = @(
+            "STRIPE_SECRET_KEY",
+            "STRIPE_CONNECT_RETURN_URL",
+            "STRIPE_CONNECT_REFRESH_URL",
+            "STRIPE_API_BASE_URL",
+            "STRIPE_API_VERSION",
+            "STRIPE_CONNECT_COUNTRY",
+            "STRIPE_CONNECT_CURRENCY"
+          )
+          $dockerArgs = @(
+            "run", "-d",
+            "--name", "user-service",
+            "--restart", "unless-stopped",
+            "--network", "spharos",
+            "-e", "SPRING_PROFILES_ACTIVE=dev",
+            "-e", "SPRING_DATASOURCE_URL=$env:SPRING_DATASOURCE_URL",
+            "-e", "SPRING_DATASOURCE_USERNAME=$env:SPRING_DATASOURCE_USERNAME",
+            "-e", "SPRING_DATASOURCE_PASSWORD=$env:SPRING_DATASOURCE_PASSWORD",
+            "-e", "MAIL_USERNAME=$env:MAIL_USERNAME",
+            "-e", "MAIL_PASSWORD=$env:MAIL_PASSWORD",
+            "-e", "MAIL_FROM=$env:MAIL_FROM",
+            "-e", "JWT_SECRET_BASE64=$env:JWT_SECRET_BASE64",
+            "-e", "GATEWAY_INTERNAL_TOKEN_SECRET=$env:GATEWAY_INTERNAL_TOKEN_SECRET",
+            "-e", "GOOGLE_CLIENT_ID"
+          )
+          foreach ($name in $stripeNames) {
+            $stripeValue = [Environment]::GetEnvironmentVariable($name)
+            if (-not [string]::IsNullOrWhiteSpace($stripeValue)) {
+              $dockerArgs += @("-e", $name)
+            }
+          }
+          $dockerArgs += $image
+          docker @dockerArgs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $running = docker inspect -f "{{.State.Running}}" user-service
           if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }

@@ -336,12 +336,19 @@ class EmailLoginAccessTest {
         mockMvc.perform(get("/api/v1/users/" + userId + "/address").header("Authorization", authorization))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].userId").value(userId));
+        mockMvc.perform(get("/api/v1/users/" + userId + "/account")
+                        .header("Authorization", authorization))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value(4018))
+                .andExpect(jsonPath("$.accountId").doesNotExist());
         mockMvc.perform(post("/api/v1/users/" + userId + "/account")
                         .header("Authorization", authorization)
                         .contentType("application/json")
                         .content(accountJson()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.userId").value(userId))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.status").value(410))
+                .andExpect(jsonPath("$.code").value(4018))
+                .andExpect(jsonPath("$.accountId").doesNotExist())
                 .andExpect(content().string(not(containsString("110123456789"))));
 
         mockMvc.perform(get("/api/v1/admin/" + userId).header("Authorization", authorization))

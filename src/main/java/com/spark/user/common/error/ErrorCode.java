@@ -42,6 +42,9 @@ public enum ErrorCode {
     // 400은 4000, 401은 4100, 임시 403은 4300이라 비어 있는 404 자리는 4200이다.
     // 없는 배송지는 400/4000을 유지한다. 프로필 조회의 회원 부재는 이 번호로 바꾸지 않았다.
     MEMBER_NOT_FOUND(404, 4200, "회원 정보를 찾을 수 없습니다."),
+    // FIXME: 404 대역은 #9와 같이 합의 전이다. 4201은 배송지가 쓰는 4200의 다음 번호이고 기존 코드와 겹치지 않는다.
+    // 동기화·요약 조회·기본 지정에서 매핑이나 요약이 없을 때 쓴다. 상태 조회의 매핑 없음은 이 코드가 아니다. (#36)
+    PAYOUT_ACCOUNT_NOT_REGISTERED(404, 4201, "정산 계좌가 등록되어 있지 않습니다."),
 
     // FIXME: 403 코드 대역이 정해지기 전의 임시 번호. 공유 명세에는 넣지 않는다. (#6)
     OTHER_MEMBER_PROFILE(403, 4300, "다른 회원의 정보는 조회할 수 없습니다."),
@@ -50,13 +53,27 @@ public enum ErrorCode {
     // FIXME: 409 코드 대역이 정해지기 전의 임시 번호 (#4)
     DUPLICATE_EMAIL(409, 4009, "이미 가입된 이메일입니다."),
     DUPLICATE_NICKNAME(409, 4010, "이미 사용 중인 닉네임입니다."),
+    // FIXME: 409 대역 합의 전. 완료 계정의 ONBOARD와 미완료 계정의 UPDATE를 거절한다. (#36)
+    // 4019는 소셜 400/4016, 409/4017과 겹치지 않는다.
+    PAYOUT_LINK_PURPOSE_REJECTED(409, 4019, "정산 계좌 링크 용도가 계정 상태와 맞지 않습니다."),
+    // FIXME: 409 대역 합의 전. VERIFIED가 아닌 요약은 기본 계좌가 될 수 없다. (#36)
+    // 4020은 4019 다음이고 소셜 409/4017, 정산 410/4018과 겹치지 않는다.
+    PAYOUT_DEFAULT_NOT_VERIFIED(409, 4020, "인증된 정산 계좌만 기본으로 지정할 수 있습니다."),
     // 같은 이메일의 기존 회원은 자동으로 연결하지 않는다. 계정 연결 API는 이번 범위가 아니다.
     DUPLICATE_SOCIAL_ACCOUNT(409, 4017, "이미 연결된 소셜 계정입니다."),
+    // FIXME: 410 대역 합의 전. 4018은 소셜 4017 다음이고 정산 4019, 4020과 겹치지 않는다.
+    // 옛 POST/GET /account는 요약 저장과 Stripe 호출 없이 이 코드로 거절한다. (#36)
+    LEGACY_ACCOUNT_API_RETIRED(410, 4018,
+            "이 경로는 사용하지 않습니다. 정산 계좌는 payout-account 온보딩과 payout-accounts를 사용하세요."),
 
     // HTTP 429 (9000~). common-api의 예외 범위다.
     EMAIL_SEND_TOO_FREQUENT(429, 9000, "이메일 인증번호 재발송 대기 시간이 지나지 않았습니다."),
     EMAIL_SEND_LIMIT_EXCEEDED(429, 9001, "이메일 인증번호 발송 횟수를 초과했습니다."),
-    EMAIL_VERIFICATION_ATTEMPT_LIMIT(429, 9002, "이메일 인증 시도 횟수를 초과했습니다.");
+    EMAIL_VERIFICATION_ATTEMPT_LIMIT(429, 9002, "이메일 인증 시도 횟수를 초과했습니다."),
+
+    // FIXME: 502 대역은 합의 전이다. 5020은 기존 코드와 겹치지 않는다.
+    // 설정이 없거나 Stripe 호출에 실패하면 완료로 보지 않는다. (#35)
+    PAYOUT_ONBOARDING_UNAVAILABLE(502, 5020, "정산 계좌 온보딩을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
 
     private final int httpStatus;
     private final int code;
