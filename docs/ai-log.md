@@ -629,3 +629,10 @@
 - 이슈 #41, `feature/41-usShippingAddress`. `origin/feature/35-stripeConnectOnboarding` `cee8c28`을 일반 merge했다. 리베이스는 하지 않았다.
 - `member-init.sql`에 배송지 `city`, `admin_area`, `country`, nullable `address_detail`과 정산 테이블 `member_stripe_account`, `member_payout_account`를 같이 남겼다. 배송지 API 테스트와 정산 API 테스트도 남겼다.
 - `./gradlew.bat test --offline` 25개 스위트, 170건 통과, 실패 0, 건너뜀 0. `stripeLocalTest`는 실행하지 않았다. 공유 Dev DB와 SQL은 실행하지 않았다. 이 브랜치에만 일반 push하고, PR 본문 갱신, 승인, 머지, 리뷰 요청, force push는 하지 않았다.
+
+## 2026-12-10
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. 코드와 테스트는 그대로 두고 PR 제목·본문과 이슈 #41 본문만 고쳤다.
+- PR #42는 배송지와 Stripe 온보딩을 같이 적는다. Closes #41을 유지하고 Closes #35를 추가했다. PR #36은 머지하지 않으며 온보딩 커밋 `cee8c28`과 머지 커밋 `9cee644`가 이 브랜치에 있다.
+- 테스트 표기는 `./gradlew.bat test --offline` 25개 스위트, 170건 통과다. 다시 실행하지 않았다. 공유 Dev SQL은 `docs/sql/member-stripe-account.sql`과 `docs/sql/shipping-address-region.sql`이다. `member-init.sql`은 다시 실행하지 않는다. `shipping_address`에 행이 있으면 배송지 SQL은 멈춘다. 두 파일을 적용하기 전에 #42를 머지하면 `ddl-auto: validate` 때문에 회원 서비스가 기동하지 못한다.
+- 이슈 #35는 닫지 않았고 체크박스는 완료로 바꾸지 않았다. 공유 Dev DB와 SQL은 실행하지 않았다.
