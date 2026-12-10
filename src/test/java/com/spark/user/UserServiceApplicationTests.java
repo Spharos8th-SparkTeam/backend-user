@@ -78,7 +78,8 @@ class UserServiceApplicationTests {
         assertThat(legacyAccount.path("post").path("responses").has("201")).isFalse();
         assertThat(legacyAccount.path("post").path("responses").has("410")).isTrue();
         JsonNode onboarding = paths.path("/api/v1/users/{userId}/payout-account/onboarding-link").path("post");
-        assertThat(onboarding.path("description").asText()).contains("sync", "payout-accounts", "409/4019", "UPDATE");
+        assertThat(onboarding.path("description").asText())
+                .contains("sync", "payout-accounts", "409/4019", "UPDATE", "accountId");
         assertThat(onboarding.path("responses").path("201").toString()).contains("account_onboarding", "account_update");
         assertThat(paths.path("/api/v1/users/{userId}/payout-account/sync").path("post").path("responses")
                 .path("200").toString()).contains("VERIFIED", "PENDING");

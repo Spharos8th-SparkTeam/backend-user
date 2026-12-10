@@ -19,7 +19,7 @@ public class StripeConnectProperties {
 
     private String apiVersion = "2026-11-18.preview";
 
-    private String country = "kr";
+    private String country = "us";
 
-    private String currency = "krw";
+    private String currency = "usd";
 }

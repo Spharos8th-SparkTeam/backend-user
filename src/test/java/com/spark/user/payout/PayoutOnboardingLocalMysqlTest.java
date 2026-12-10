@@ -108,7 +108,7 @@ class PayoutOnboardingLocalMysqlTest {
         when(stripeConnectClient.createAccountLink(MAPPED_ACCOUNT_ID, "account_onboarding")).thenReturn(
                 new StripeAccountLink("https://connect.stripe.test/setup/example", Instant.parse("2030-01-01T00:05:00Z")));
         when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
-                .thenReturn(new StripeConnectedAccount(false, false, true));
+                .thenReturn(StripeConnectedAccount.withoutBankSummary(false, true));
         String authorization = LoginJwtTestSupport.bearer(memberUuid);
 
         mockMvc.perform(post("/api/v1/users/" + memberUuid + "/payout-account/onboarding-link")

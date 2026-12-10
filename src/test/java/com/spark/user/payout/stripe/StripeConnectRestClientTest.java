@@ -12,6 +12,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -21,6 +22,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class StripeConnectRestClientTest {
+
+    private static final String RETURN_URL = "http://127.0.0.1:3000/mypage/accounts";
+    private static final String REFRESH_URL = "http://127.0.0.1:3000/mypage/accounts?stripe=refresh";
 
     @Test
     void emptySecretDoesNotCallStripe() {
@@ -45,9 +49,10 @@ class StripeConnectRestClientTest {
                 .andExpect(header("Stripe-Version", "2026-11-18.preview"))
                 .andExpect(header("Idempotency-Key", "payout-acct-" + memberUuid))
                 .andExpect(content().string(containsString("\"dashboard\":\"express\"")))
-                .andExpect(content().string(containsString("\"country\":\"kr\"")))
-                .andExpect(content().string(containsString("\"currency\":\"krw\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("account_number"))))
+                .andExpect(content().string(containsString("\"country\":\"us\"")))
+                .andExpect(content().string(containsString("\"currency\":\"usd\"")))
+                .andExpect(content().string(not(containsString("account_number"))))
+                .andExpect(content().string(not(containsString("\"country\":\"kr\""))))
                 .andRespond(withSuccess("{\"id\":\"acct_created_double\"}", MediaType.APPLICATION_JSON));
 
         String accountId = client.createExpressAccount(memberUuid, "seller@example.com", "seller");
@@ -61,20 +66,24 @@ class StripeConnectRestClientTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         StripeConnectRestClient client = client(builder, "local-test-secret");
-        server.expect(requestTo("https://api.stripe.test/v1/account_links"))
+        server.expect(requestTo("https://api.stripe.test/v2/core/account_links"))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("type=account_onboarding")))
-                .andExpect(content().string(containsString("account=acct_test_double")))
-                .andExpect(content().string(containsString("refresh_url=")))
-                .andExpect(content().string(containsString("return_url=")))
+                .andExpect(header("Stripe-Version", "2026-11-18.preview"))
+                .andExpect(content().string(containsString("\"account\":\"acct_test_double\"")))
+                .andExpect(content().string(containsString("\"type\":\"account_onboarding\"")))
+                .andExpect(content().string(containsString(
+                        "\"account_onboarding\":{\"return_url\":\"" + RETURN_URL + "\","
+                                + "\"refresh_url\":\"" + REFRESH_URL + "\"}")))
+                .andExpect(content().string(not(containsString("/v1/account_links"))))
                 .andRespond(withSuccess(
-                        "{\"url\":\"https://connect.stripe.test/setup/example\",\"expires_at\":1893456000}",
+                        "{\"url\":\"https://connect.stripe.test/setup/example\","
+                                + "\"expires_at\":\"2030-01-01T00:05:00.000Z\"}",
                         MediaType.APPLICATION_JSON));
 
         StripeAccountLink link = client.createAccountLink("acct_test_double", "account_onboarding");
 
         assertThat(link.url()).isEqualTo("https://connect.stripe.test/setup/example");
-        assertThat(link.expiresAt()).isEqualTo(Instant.ofEpochSecond(1893456000L));
+        assertThat(link.expiresAt()).isEqualTo(Instant.parse("2030-01-01T00:05:00.000Z"));
         server.verify();
     }
 
@@ -83,11 +92,16 @@ class StripeConnectRestClientTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         StripeConnectRestClient client = client(builder, "local-test-secret");
-        server.expect(requestTo("https://api.stripe.test/v1/account_links"))
+        server.expect(requestTo("https://api.stripe.test/v2/core/account_links"))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("type=account_update")))
+                .andExpect(header("Stripe-Version", "2026-11-18.preview"))
+                .andExpect(content().string(containsString("\"type\":\"account_update\"")))
+                .andExpect(content().string(containsString(
+                        "\"account_update\":{\"return_url\":\"" + RETURN_URL + "\","
+                                + "\"refresh_url\":\"" + REFRESH_URL + "\"}")))
                 .andRespond(withSuccess(
-                        "{\"url\":\"https://connect.stripe.test/setup/update\",\"expires_at\":1893456000}",
+                        "{\"url\":\"https://connect.stripe.test/setup/update\","
+                                + "\"expires_at\":\"2030-01-01T00:05:00Z\"}",
                         MediaType.APPLICATION_JSON));
 
         StripeAccountLink link = client.createAccountLink("acct_test_double", "account_update");
@@ -99,86 +113,55 @@ class StripeConnectRestClientTest {
     }
 
     @Test
-    void readsIncompleteAccountAndHidesErrorBody() {
+    void readsV2AccountWithoutInventingBankAccounts() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         StripeConnectRestClient client = client(builder, "local-test-secret");
-        server.expect(requestTo(containsString("/v1/accounts/acct_test_double")))
+        server.expect(requestTo(containsString("/v2/core/accounts/acct_test_double")))
                 .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Stripe-Version", "2026-11-18.preview"))
+                .andExpect(requestTo(containsString("configuration.recipient")))
+                .andExpect(requestTo(containsString("requirements")))
+                .andExpect(requestTo(containsString("identity")))
+                .andExpect(requestTo(containsString("defaults")))
+                .andExpect(requestTo(not(containsString("/v1/accounts/"))))
                 .andRespond(withSuccess(
-                        "{\"details_submitted\":false,\"payouts_enabled\":false,"
-                                + "\"requirements\":{\"currently_due\":[\"external_account\"]}}",
+                        "{\"id\":\"acct_test_double\","
+                                + "\"configuration\":{\"recipient\":{\"capabilities\":{\"stripe_balance\":"
+                                + "{\"stripe_transfers\":{\"status\":\"active\"}}},"
+                                + "\"account_number\":\"000123456789\"}},"
+                                + "\"requirements\":{\"summary\":{\"minimum_deadline\":null},\"entries\":[]},"
+                                + "\"identity\":{\"country\":\"US\"},\"defaults\":{\"currency\":\"usd\"}}",
                         MediaType.APPLICATION_JSON));
 
         StripeConnectedAccount account = client.retrieveAccount("acct_test_double");
 
-        assertThat(account.detailsSubmitted()).isFalse();
-        assertThat(account.payoutsEnabled()).isFalse();
-        assertThat(account.currentlyDue()).isTrue();
-        assertThat(account.bankAccounts()).isEmpty();
-        server.verify();
-    }
-
-    @Test
-    void readsBankSummariesAndDropsFullAccountNumber() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        StripeConnectRestClient client = client(builder, "local-test-secret");
-        server.expect(requestTo(containsString("/v1/accounts/acct_test_double")))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess(
-                        "{\"details_submitted\":true,\"payouts_enabled\":true,"
-                                + "\"requirements\":{\"currently_due\":[]},"
-                                + "\"external_accounts\":{\"data\":["
-                                + "{\"id\":\"ba_hidden_first\",\"object\":\"bank_account\","
-                                + "\"account_holder_name\":\"첫번째\",\"bank_name\":\"첫번째은행\","
-                                + "\"last4\":\"1111\",\"routing_number\":\"004\",\"status\":\"new\","
-                                + "\"default_for_currency\":false},"
-                                + "{\"id\":\"card_hidden\",\"object\":\"card\",\"last4\":\"4242\"},"
-                                + "{\"id\":\"ba_hidden_default\",\"object\":\"bank_account\","
-                                + "\"account_holder_name\":\"홍길동\",\"bank_name\":\"예시은행\","
-                                + "\"account_number\":\"000123456789\",\"last4\":\"6789\","
-                                + "\"routing_number\":\"088\",\"status\":\"verified\","
-                                + "\"default_for_currency\":true}"
-                                + "]}}",
-                        MediaType.APPLICATION_JSON));
-
-        StripeConnectedAccount account = client.retrieveAccount("acct_test_double");
-
-        assertThat(account.detailsSubmitted()).isTrue();
-        assertThat(account.payoutsEnabled()).isTrue();
+        assertThat(account.recipientCapabilityActive()).isTrue();
         assertThat(account.currentlyDue()).isFalse();
-        assertThat(account.bankAccounts()).extracting(StripeBankAccount::id)
-                .containsExactly("ba_hidden_first", "ba_hidden_default");
-        assertThat(account.bankAccounts().get(1).holderName()).isEqualTo("홍길동");
-        assertThat(account.bankAccounts().get(1).bankName()).isEqualTo("예시은행");
-        assertThat(account.bankAccounts().get(1).last4()).isEqualTo("6789");
-        assertThat(account.bankAccounts().get(1).bankCode()).isEqualTo("088");
+        assertThat(account.bankSummaryAvailable()).isFalse();
+        assertThat(account.bankAccounts()).isEmpty();
         assertThat(account.toString()).doesNotContain("000123456789");
         server.verify();
     }
 
     @Test
-    void blankBankFieldsStayNull() {
+    void currentlyDueRequirementIsNotClear() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         StripeConnectRestClient client = client(builder, "local-test-secret");
-        server.expect(requestTo(containsString("/v1/accounts/acct_test_double")))
+        server.expect(requestTo(containsString("/v2/core/accounts/acct_test_double")))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
-                        "{\"details_submitted\":false,\"payouts_enabled\":false,"
-                                + "\"requirements\":{\"currently_due\":[\"external_account\"]},"
-                                + "\"external_accounts\":{\"data\":[{\"id\":\"ba_blank\",\"object\":\"bank_account\","
-                                + "\"account_holder_name\":\"\",\"bank_name\":null}]}}",
+                        "{\"configuration\":{\"recipient\":{\"capabilities\":{\"stripe_balance\":"
+                                + "{\"stripe_transfers\":{\"status\":\"restricted\"}}}}},"
+                                + "\"requirements\":{\"entries\":[{\"minimum_deadline\":{\"status\":\"currently_due\"}}]}}",
                         MediaType.APPLICATION_JSON));
 
         StripeConnectedAccount account = client.retrieveAccount("acct_test_double");
 
+        assertThat(account.recipientCapabilityActive()).isFalse();
         assertThat(account.currentlyDue()).isTrue();
-        assertThat(account.bankAccounts()).hasSize(1);
-        assertThat(account.bankAccounts().get(0).holderName()).isNull();
-        assertThat(account.bankAccounts().get(0).bankName()).isNull();
-        assertThat(account.bankAccounts().get(0).last4()).isNull();
+        assertThat(account.bankSummaryAvailable()).isFalse();
         server.verify();
     }
 
@@ -187,7 +170,7 @@ class StripeConnectRestClientTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         StripeConnectRestClient client = client(builder, "local-test-secret");
-        server.expect(requestTo(containsString("/v1/accounts/acct_test_double")))
+        server.expect(requestTo(containsString("/v2/core/accounts/acct_test_double")))
                 .andRespond(withStatus(BAD_REQUEST)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("{\"url\":\"https://connect.stripe.test/setup/hidden-link\"}"));
@@ -205,8 +188,8 @@ class StripeConnectRestClientTest {
     private static StripeConnectRestClient client(RestClient.Builder builder, String secretKey) {
         StripeConnectProperties properties = new StripeConnectProperties();
         properties.setSecretKey(secretKey);
-        properties.setReturnUrl("http://127.0.0.1:3000/mypage/accounts");
-        properties.setRefreshUrl("http://127.0.0.1:3000/mypage/accounts?stripe=refresh");
+        properties.setReturnUrl(RETURN_URL);
+        properties.setRefreshUrl(REFRESH_URL);
         properties.setApiBaseUrl("https://api.stripe.test");
         return new StripeConnectRestClient(properties, builder.build());
     }

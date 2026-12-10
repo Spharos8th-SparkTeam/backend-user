@@ -237,7 +237,7 @@
   ""expiresAt"": ""2030-01-01T00:05:00Z"",
   ""purpose"": ""ONBOARD"",
   ""linkType"": ""account_onboarding""
-}",201,연동은 payout-account와 payout-accounts만. 프론트 순서: ONBOARD 링크의 url 이동, 복귀 후 sync, GET payout-accounts. 완료 후 재등록 ONBOARD는 409/4019. 변경은 UPDATE. 본인 Bearer. Gateway X-Internal-Token의 sub와 경로 userId가 같아야 함. purpose는 ONBOARD 또는 UPDATE. ONBOARD이고 매핑이 없으면 acct 생성 후 account_onboarding. 응답에 acct_ 없음. 이 호출은 VERIFIED 행을 만들지 않음. 회원 없음 404/4200. 용도 오류 400/4000. 발급 실패 502/5020. 401/4103. 403/4300. POST/GET /account는 410/4018
+}",201,연동은 payout-account와 payout-accounts만. 프론트 순서: ONBOARD 링크의 url 이동, 복귀 후 sync, GET payout-accounts. 구매·정산 accountId는 sync 성공 후에만 생김. 링크와 복귀 URL만으로는 계좌 행이 없음. 완료 후 재등록 ONBOARD는 409/4019. 변경은 UPDATE. 본인 Bearer. Gateway X-Internal-Token의 sub와 경로 userId가 같아야 함. purpose는 ONBOARD 또는 UPDATE. ONBOARD이고 매핑이 없으면 acct 생성 후 account_onboarding. 응답에 acct_ 없음. 이 호출은 VERIFIED 행을 만들지 않음. 회원 없음 404/4200. 용도 오류 400/4000. 발급 실패 502/5020. 401/4103. 403/4300. POST/GET /account는 410/4018
 회원,정산 계좌 요약 동기화,POST,/api/v1,/users/{userId}/payout-account/sync,,,"ex)
 [
   {
@@ -252,7 +252,7 @@
     ""verificationStatus"": ""VERIFIED"",
     ""defaultAccount"": true
   }
-]",200,복귀 후 이 API만 ba_를 upsert. 같은 ba_는 한 행. VERIFIED는 detailsSubmitted와 payoutsEnabled이고 currentlyDue가 없을 때만. 미완료는 PENDING. 복귀만으로 VERIFIED 금지. 매핑 없음 404/4201. 회원 없음 404/4200. 실패 502/5020. 401/4103. 403/4300. 계좌번호 전체는 없음
+]",200,복귀 후 이 API가 성공할 때만 ba_를 upsert하고 accountId가 생김. 같은 ba_는 한 행. new는 PENDING. verification_failed 또는 errored는 FAILED. verified 또는 validated이고 수취 capability가 active이며 requirements 현재 제출분이 없을 때만 VERIFIED. 기본은 VERIFIED 중 default_for_currency. 없으면 첫 VERIFIED. PENDING은 기본 아님 409/4020. v2 응답에 은행 요약이 없으면 저장하지 않고 502/5020. 복귀만으로 VERIFIED 금지. 매핑 없음 404/4201. 회원 없음 404/4200. 실패 502/5020. 401/4103. 403/4300. 계좌번호 전체는 없음
 회원,정산 계좌 온보딩 상태,GET,/api/v1,/users/{userId}/payout-account/status,,"ex)
 {
   ""userId"": ""11111111-1111-4111-8111-111111111111"",

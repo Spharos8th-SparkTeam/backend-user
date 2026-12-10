@@ -34,6 +34,7 @@ import java.util.UUID;
 @Tag(
         name = "정산 계좌 온보딩",
         description = "연동 순서: ONBOARD 링크의 url로 이동하고, 복귀 후 sync, 그다음 payout-accounts 목록. "
+                + "구매·정산에 넘길 accountId는 sync가 성공할 때만 생긴다. "
                 + "완료 후 ONBOARD는 409/4019이고 변경은 UPDATE다. /account는 쓰지 않는다.")
 @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class PayoutOnboardingController {
@@ -50,7 +51,8 @@ public class PayoutOnboardingController {
                     + "ONBOARD이고 member_stripe_account가 없으면 Express 계정을 만든 뒤 account_onboarding 링크를 준다. "
                     + "이미 지급 가능한 계정에 ONBOARD를 내면 409/4019이며 account_onboarding을 다시 발급하지 않는다. "
                     + "UPDATE는 지급 가능한 계정에만 account_update 링크를 준다. "
-                    + "이 응답만으로 VERIFIED 행을 만들지 않는다. 복귀 후 sync를 호출한다. "
+                    + "링크 발급과 복귀 URL만으로는 계좌 행을 만들지 않는다. "
+                    + "구매·정산에 넘길 accountId는 복귀 후 sync가 성공할 때만 생긴다. "
                     + "회원 원장이 없으면 404/4200이다. Stripe 실패는 502/5020이다. "
                     + "Authorize에는 로그인 200의 Bearer만 넣는다.")
     @ApiResponses({
@@ -136,8 +138,12 @@ public class PayoutOnboardingController {
     @PostMapping("/sync")
     @Operation(
             summary = "정산 계좌 요약 동기화",
-            description = "url 이동 뒤 복귀하면 이 API를 호출한다. 화면 도착만으로는 저장하지 않는다. 이 API가 계정을 조회해 ba_ 행만 upsert한다. "
-                    + "VERIFIED는 detailsSubmitted, payoutsEnabled이고 currentlyDue가 없을 때만이다. "
+            description = "url 이동 뒤 복귀하면 이 API를 호출한다. 화면 도착만으로는 저장하지 않는다. "
+                    + "구매·정산에 넘길 accountId는 이 호출이 성공할 때만 생긴다. "
+                    + "은행 상태가 new이면 PENDING이다. verification_failed 또는 errored면 FAILED다. "
+                    + "verified 또는 validated이고 수취 capability가 active이며 requirements의 현재 제출분이 없을 때만 VERIFIED다. "
+                    + "기본 계좌는 VERIFIED 중 default_for_currency가 참인 계좌다. 없으면 첫 VERIFIED다. PENDING은 기본이 아니다. "
+                    + "v2 계정 응답에 은행 계좌 요약이 없으면 행을 저장하지 않고 502/5020이다. "
                     + "같은 ba_는 한 행이다. 매핑이 없으면 404/4201이며 Stripe를 호출하지 않는다. "
                     + "응답은 해당 회원의 삭제되지 않은 요약 목록이다.")
     @ApiResponses({
@@ -223,7 +229,7 @@ public class PayoutOnboardingController {
                                                     + "\"registrationStatus\":\"INCOMPLETE\"}"),
                                     @ExampleObject(
                                             name = "COMPLETE",
-                                            description = "detailsSubmitted, payoutsEnabled이고 currentlyDue가 없을 때다.",
+                                            description = "수취 capability가 active이고 requirements의 현재 제출분이 없을 때다.",
                                             value = "{\"userId\":\"11111111-1111-4111-8111-111111111111\","
                                                     + "\"registrationStatus\":\"COMPLETE\"}")
                             })),

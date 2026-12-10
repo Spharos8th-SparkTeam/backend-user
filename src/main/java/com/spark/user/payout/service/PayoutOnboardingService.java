@@ -23,10 +23,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -92,6 +93,9 @@ public class PayoutOnboardingService {
         MemberStripeAccount mapping = mappings().findByMemberUuid(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYOUT_ACCOUNT_NOT_REGISTERED));
         StripeConnectedAccount account = retrieve(mapping.getStripeAccountId());
+        if (!account.bankSummaryAvailable()) {
+            throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+        }
         Set<String> seen = new HashSet<>();
         for (StripeBankAccount bank : account.bankAccounts()) {
             String status = verificationStatus(account, bank);
@@ -123,7 +127,7 @@ public class PayoutOnboardingService {
                 payoutAccounts().saveAndFlush(existing);
             }
         }
-        ensureSingleVerifiedDefault(userId);
+        ensureSingleVerifiedDefault(userId, account.bankAccounts());
         return list(userId);
     }
 
@@ -192,30 +196,40 @@ public class PayoutOnboardingService {
                 .build();
     }
 
-    private void ensureSingleVerifiedDefault(UUID userId) {
-        List<MemberPayoutAccount> verifiedDefaults = new ArrayList<>();
+    private void ensureSingleVerifiedDefault(UUID userId, List<StripeBankAccount> banks) {
+        Map<String, Boolean> currencyDefault = new HashMap<>();
+        for (StripeBankAccount bank : banks) {
+            if (bank.id() != null) {
+                currencyDefault.put(bank.id(), bank.defaultForCurrency());
+            }
+        }
+        MemberPayoutAccount chosen = null;
         MemberPayoutAccount firstVerified = null;
-        for (MemberPayoutAccount row : active(userId)) {
+        List<MemberPayoutAccount> rows = active(userId);
+        for (MemberPayoutAccount row : rows) {
             if (!VERIFIED.equals(row.getVerificationStatus())) {
                 continue;
             }
             if (firstVerified == null) {
                 firstVerified = row;
             }
-            if (row.isDefaultAccount()) {
-                verifiedDefaults.add(row);
+            if (chosen == null && Boolean.TRUE.equals(currencyDefault.get(row.getExternalAccountId()))) {
+                chosen = row;
             }
         }
-        if (!verifiedDefaults.isEmpty()) {
-            for (int index = 1; index < verifiedDefaults.size(); index++) {
-                verifiedDefaults.get(index).clearDefault();
-                payoutAccounts().saveAndFlush(verifiedDefaults.get(index));
-            }
-            return;
+        if (chosen == null) {
+            chosen = firstVerified;
         }
-        if (firstVerified != null) {
-            firstVerified.markDefault();
-            payoutAccounts().saveAndFlush(firstVerified);
+        for (MemberPayoutAccount row : rows) {
+            boolean keep = chosen != null && row.getAccountUuid().equals(chosen.getAccountUuid());
+            if (!keep && row.isDefaultAccount()) {
+                row.clearDefault();
+                payoutAccounts().saveAndFlush(row);
+            }
+        }
+        if (chosen != null && !chosen.isDefaultAccount()) {
+            chosen.markDefault();
+            payoutAccounts().saveAndFlush(chosen);
         }
     }
 
@@ -235,7 +249,7 @@ public class PayoutOnboardingService {
         return account;
     }
 
-    // 복귀 URL은 저장하지 않는다. VERIFIED는 지급 가능한 Stripe 조회와 ba_가 있을 때만이다.
+    // 복귀 URL은 저장하지 않는다. new는 VERIFIED가 아니다.
     static String verificationStatus(StripeConnectedAccount account, StripeBankAccount bank) {
         if (bank == null || bank.id() == null || !bank.id().startsWith("ba_")) {
             return null;
@@ -243,7 +257,7 @@ public class PayoutOnboardingService {
         if ("verification_failed".equals(bank.status()) || "errored".equals(bank.status())) {
             return FAILED;
         }
-        if (isComplete(account)) {
+        if (("verified".equals(bank.status()) || "validated".equals(bank.status())) && isComplete(account)) {
             return VERIFIED;
         }
         return PENDING;
@@ -257,7 +271,7 @@ public class PayoutOnboardingService {
     }
 
     private static boolean isComplete(StripeConnectedAccount account) {
-        return account.detailsSubmitted() && account.payoutsEnabled() && !account.currentlyDue();
+        return account.recipientCapabilityActive() && !account.currentlyDue();
     }
 
     private static String purpose(PayoutOnboardingLinkRequestDto request) {

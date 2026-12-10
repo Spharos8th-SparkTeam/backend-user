@@ -5,8 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -14,8 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.format.DateTimeParseException;
 import java.util.UUID;
 
 public class StripeConnectRestClient implements StripeConnectClient {
@@ -42,6 +39,7 @@ public class StripeConnectRestClient implements StripeConnectClient {
         body.put("contact_email", contactEmail);
         body.put("display_name", displayName);
         body.put("dashboard", "express");
+        // 판매자 연결 계정 국가다. 배송지 country와 플랫폼 계정 국가는 복사하지 않는다.
         body.putObject("identity").put("country", properties.getCountry());
         body.putObject("configuration")
                 .putObject("recipient")
@@ -68,12 +66,14 @@ public class StripeConnectRestClient implements StripeConnectClient {
         if (isBlank(stripeAccountId) || (!LINK_ONBOARDING.equals(linkType) && !LINK_UPDATE.equals(linkType))) {
             throw new StripeConnectException();
         }
-        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("account", stripeAccountId);
-        form.add("type", linkType);
-        form.add("refresh_url", properties.getRefreshUrl());
-        form.add("return_url", properties.getReturnUrl());
-        return toLink(postForm("/v1/account_links", form));
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("account", stripeAccountId);
+        ObjectNode useCase = body.putObject("use_case");
+        useCase.put("type", linkType);
+        ObjectNode options = useCase.putObject(linkType);
+        options.put("return_url", properties.getReturnUrl());
+        options.put("refresh_url", properties.getRefreshUrl());
+        return toLink(postJson("/v2/core/account_links", body, null));
     }
 
     @Override
@@ -82,12 +82,16 @@ public class StripeConnectRestClient implements StripeConnectClient {
         if (isBlank(stripeAccountId)) {
             throw new StripeConnectException();
         }
-        URI uri = UriComponentsBuilder.fromPath("/v1/accounts/{accountId}")
-                .queryParam("expand[]", "external_accounts")
+        URI uri = UriComponentsBuilder.fromPath("/v2/core/accounts/{accountId}")
+                .queryParam("include[0]", "configuration.recipient")
+                .queryParam("include[1]", "requirements")
+                .queryParam("include[2]", "identity")
+                .queryParam("include[3]", "defaults")
                 .build(stripeAccountId);
         JsonNode body = restClient.get()
                 .uri(uri)
                 .header(HttpHeaders.AUTHORIZATION, authorization())
+                .header("Stripe-Version", properties.getApiVersion())
                 .exchange((request, response) -> read(response));
         return toAccount(body);
     }
@@ -95,28 +99,22 @@ public class StripeConnectRestClient implements StripeConnectClient {
     private JsonNode postJson(String path, ObjectNode body, String idempotencyKey) {
         try {
             String json = objectMapper.writeValueAsString(body);
-            return restClient.post()
+            RestClient.RequestBodySpec request = restClient.post()
                     .uri(path)
                     .header(HttpHeaders.AUTHORIZATION, authorization())
-                    .header("Stripe-Version", properties.getApiVersion())
-                    .header("Idempotency-Key", idempotencyKey)
+                    .header("Stripe-Version", properties.getApiVersion());
+            if (idempotencyKey != null) {
+                request = request.header("Idempotency-Key", idempotencyKey);
+            }
+            return request
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(json)
-                    .exchange((request, response) -> read(response));
+                    .exchange((ignored, response) -> read(response));
         } catch (StripeConnectException exception) {
             throw exception;
         } catch (IOException | RuntimeException exception) {
             throw new StripeConnectException();
         }
-    }
-
-    private JsonNode postForm(String path, MultiValueMap<String, String> form) {
-        return restClient.post()
-                .uri(path)
-                .header(HttpHeaders.AUTHORIZATION, authorization())
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body(form)
-                .exchange((request, response) -> read(response));
     }
 
     private JsonNode read(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response) {
@@ -153,47 +151,52 @@ public class StripeConnectRestClient implements StripeConnectClient {
     }
 
     private StripeAccountLink toLink(JsonNode body) {
-        JsonNode url = body.get("url");
+        String url = textOrNull(body, "url");
         JsonNode expiresAt = body.get("expires_at");
-        if (url == null || url.asText().isBlank() || expiresAt == null || !expiresAt.canConvertToLong()) {
+        if (url == null || expiresAt == null || !expiresAt.isTextual()) {
             throw new StripeConnectException();
         }
-        return new StripeAccountLink(url.asText(), Instant.ofEpochSecond(expiresAt.asLong()));
+        try {
+            return new StripeAccountLink(url, Instant.parse(expiresAt.asText()));
+        } catch (DateTimeParseException exception) {
+            throw new StripeConnectException();
+        }
     }
 
+    // 2026-11-18.preview 계정 조회의 configuration.recipient에는 ba_, 예금주, 은행명,
+    // last4, status, default_for_currency가 없다. 그 문서는 은행 계좌의 다른 v2 경로도
+    // 안내하지 않으므로 요약을 만들지 않는다.
     private static StripeConnectedAccount toAccount(JsonNode body) {
-        JsonNode due = body.path("requirements").path("currently_due");
-        return new StripeConnectedAccount(
-                body.path("details_submitted").asBoolean(false),
-                body.path("payouts_enabled").asBoolean(false),
-                due.isArray() && !due.isEmpty(),
-                bankAccounts(body.path("external_accounts").path("data")));
+        String capability = body.path("configuration")
+                .path("recipient")
+                .path("capabilities")
+                .path("stripe_balance")
+                .path("stripe_transfers")
+                .path("status")
+                .asText("");
+        return StripeConnectedAccount.withoutBankSummary(
+                "active".equals(capability),
+                currentlyDue(body.get("requirements")));
     }
 
-    // 은행 계좌의 ba_와 표시용 요약만 고른다. 카드와 계좌번호 필드는 읽지 않는다.
-    private static List<StripeBankAccount> bankAccounts(JsonNode data) {
-        if (!data.isArray()) {
-            return List.of();
+    private static boolean currentlyDue(JsonNode requirements) {
+        if (requirements == null || requirements.isNull() || !requirements.isObject()) {
+            return true;
         }
-        List<StripeBankAccount> banks = new ArrayList<>();
-        for (JsonNode item : data) {
-            if (!"bank_account".equals(item.path("object").asText())) {
-                continue;
-            }
-            String id = textOrNull(item, "id");
-            if (id == null || !id.startsWith("ba_")) {
-                continue;
-            }
-            banks.add(new StripeBankAccount(
-                    id,
-                    textOrNull(item, "account_holder_name"),
-                    textOrNull(item, "bank_name"),
-                    textOrNull(item, "routing_number"),
-                    textOrNull(item, "last4"),
-                    textOrNull(item, "status"),
-                    item.path("default_for_currency").asBoolean(false)));
+        JsonNode summaryStatus = requirements.path("summary").path("minimum_deadline").path("status");
+        if ("currently_due".equals(summaryStatus.asText())) {
+            return true;
         }
-        return banks;
+        JsonNode entries = requirements.get("entries");
+        if (entries != null && entries.isArray()) {
+            for (JsonNode entry : entries) {
+                String status = entry.path("minimum_deadline").path("status").asText();
+                if ("currently_due".equals(status)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static String textOrNull(JsonNode node, String field) {

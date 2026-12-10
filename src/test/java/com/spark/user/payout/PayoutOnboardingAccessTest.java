@@ -370,7 +370,7 @@ class PayoutOnboardingAccessTest {
                 .andExpect(jsonPath("$[0].defaultAccount").value(true))
                 .andExpect(jsonPath("$[1].defaultAccount").value(false))
                 .andExpect(jsonPath("$[0].accountNumber").doesNotExist())
-                .andExpect(jsonPath("$[1].verificationStatus").value("VERIFIED"));
+                .andExpect(jsonPath("$[1].verificationStatus").value("PENDING"));
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
@@ -395,7 +395,7 @@ class PayoutOnboardingAccessTest {
                 UUID.randomUUID(),
                 "acct_foreign",
                 "ba_foreign");
-        foreign.applyStripeSummary(bank("ba_foreign"), "VERIFIED");
+        foreign.applyStripeSummary(bank("ba_foreign", "verified", true), "VERIFIED");
         foreign.markDefault();
         storedAccounts.add(foreign);
 
@@ -432,6 +432,95 @@ class PayoutOnboardingAccessTest {
         verify(stripeConnectClient, never()).createAccountLink(any(), any());
         verify(stripeConnectClient, never()).retrieveAccount(any());
         verify(stripeConnectClient, never()).createExpressAccount(any(), any(), any());
+    }
+
+    @Test
+    void newStaysPendingAndCurrencyDefaultBeatsEarlierVerified() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(
+                StripeConnectedAccount.withBanks(true, false, List.of(
+                        bank("ba_new", "new", true),
+                        bank("ba_verified", "verified", false),
+                        bank("ba_validated", "validated", true),
+                        bank("ba_failed", "verification_failed", true),
+                        bank("ba_errored", "errored", false))));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(5)))
+                .andExpect(content().string(not(containsString("account_number"))));
+
+        assertThat(statusOf("ba_new")).isEqualTo("PENDING");
+        assertThat(statusOf("ba_verified")).isEqualTo("VERIFIED");
+        assertThat(statusOf("ba_validated")).isEqualTo("VERIFIED");
+        assertThat(statusOf("ba_failed")).isEqualTo("FAILED");
+        assertThat(statusOf("ba_errored")).isEqualTo("FAILED");
+        assertThat(storedAccounts).filteredOn(MemberPayoutAccount::isDefaultAccount)
+                .singleElement()
+                .extracting(MemberPayoutAccount::getExternalAccountId)
+                .isEqualTo("ba_validated");
+        assertThat(row("ba_new").isDefaultAccount()).isFalse();
+        assertThat(row("ba_verified").isDefaultAccount()).isFalse();
+    }
+
+    @Test
+    void firstVerifiedIsDefaultWhenNoneIsMarkedForCurrency() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(
+                StripeConnectedAccount.withBanks(true, false, List.of(
+                        bank("ba_first", "verified", false),
+                        bank("ba_second", "verified", false))));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
+
+        assertThat(row("ba_first").isDefaultAccount()).isTrue();
+        assertThat(row("ba_second").isDefaultAccount()).isFalse();
+        assertThat(statusOf("ba_first")).isEqualTo("VERIFIED");
+        assertThat(statusOf("ba_second")).isEqualTo("VERIFIED");
+    }
+
+    @Test
+    void verifiedWithoutActiveCapabilityStaysPending() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(
+                StripeConnectedAccount.withBanks(false, false, List.of(bank("ba_verified", "verified", true))));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].verificationStatus").value("PENDING"))
+                .andExpect(jsonPath("$[0].defaultAccount").value(false));
+        assertThat(storedAccounts).noneMatch(MemberPayoutAccount::isDefaultAccount);
+    }
+
+    @Test
+    void missingBankSummaryDoesNotStoreRows() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID))
+                .thenReturn(StripeConnectedAccount.withoutBankSummary(true, false));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-account/status")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registrationStatus").value("COMPLETE"));
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value(5020));
+        assertThat(storedAccounts).isEmpty();
+        verify(payoutAccountRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -487,21 +576,42 @@ class PayoutOnboardingAccessTest {
         storedAccounts.add(row);
     }
 
+    private String statusOf(String externalAccountId) {
+        return row(externalAccountId).getVerificationStatus();
+    }
+
+    private MemberPayoutAccount row(String externalAccountId) {
+        return storedAccounts.stream()
+                .filter(account -> externalAccountId.equals(account.getExternalAccountId()))
+                .findFirst()
+                .orElseThrow();
+    }
+
     private static StripeConnectedAccount incompleteAccount() {
-        return new StripeConnectedAccount(false, false, true, List.of(bank("ba_pending")));
+        return StripeConnectedAccount.withBanks(false, true, List.of(bank("ba_pending", "new", false)));
     }
 
     private static StripeConnectedAccount completeAccount(String externalAccountId) {
-        return new StripeConnectedAccount(true, true, false, List.of(bank(externalAccountId)));
+        return StripeConnectedAccount.withBanks(
+                true,
+                false,
+                List.of(bank(externalAccountId, "verified", true)));
     }
 
     private static StripeConnectedAccount completeAccounts() {
-        return new StripeConnectedAccount(true, true, false, List.of(
-                bank("ba_verified"),
-                new StripeBankAccount("ba_second", "홍길동", "다른은행", "088", "1234", "new", false)));
+        return StripeConnectedAccount.withBanks(true, false, List.of(
+                bank("ba_verified", "verified", true),
+                bank("ba_second", "new", false)));
     }
 
-    private static StripeBankAccount bank(String externalAccountId) {
-        return new StripeBankAccount(externalAccountId, "홍길동", "예시은행", "004", "6789", "new", true);
+    private static StripeBankAccount bank(String externalAccountId, String status, boolean defaultForCurrency) {
+        return new StripeBankAccount(
+                externalAccountId,
+                "홍길동",
+                "예시은행",
+                "004",
+                "6789",
+                status,
+                defaultForCurrency);
     }
 }
