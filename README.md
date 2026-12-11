@@ -2,7 +2,7 @@
 
 ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산 계좌, 프로필 카드, 신고, 월간 멤버십, 관리자 계정을 다룬다.
 
-로컬 확인은 기존 MySQL과 MySQL Workbench를 쓴다. 새 접속은 만들지 않는다. 빈 스키마는 `docs/sql/member-init.sql`을 최초 한 번만 적용한다. 옛 `member-schema.sql`만 적용해 `email_verification_limit`이 없는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 테이블이 있는 스키마에 `member-init.sql`을 다시 실행하지 않고, 공유 Dev·Prod에도 실행하지 않는다. 가입용·로그인용 시작 스크립트는 쓰지 않는다.
+로컬 확인은 기존 MySQL과 MySQL Workbench를 쓴다. 새 접속은 만들지 않는다. 빈 스키마는 `docs/sql/member-init.sql`을 최초 한 번만 적용한다. 옛 `member-schema.sql`만 적용해 `email_verification_limit`이 없는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 베이스 테이블이 하나라도 있는 스키마에는 `member-init.sql`을 실행하지 않는다. 테이블이 0개인 스키마는 이름이 `user`여도 한 번 실행한다. 이미 테이블이 있는 Dev `user`에는 다시 실행하지 않는다. 가입용·로그인용 시작 스크립트는 쓰지 않는다.
 
 로컬 확인은 두 절차로 나눈다. DB만 쓰는 기본 확인과 선택 SMTP·JWT는 [환경변수 입력](#환경변수-입력)에 있다. Eureka 등록은 [Eureka 등록까지 테스트](#eureka-등록까지-테스트)다.
 
@@ -22,7 +22,7 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 - 공개 이메일 인증은 `SIGNUP`, `SOCIAL_SIGNUP`, `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`를 처리한다. `SIGNUP`과 `SOCIAL_SIGNUP` 증표는 서로 쓸 수 없다. `verificationCode`는 확인 요청에만 넣는다. 확인 200은 용도별 일회용 `verificationToken`을 준다. 발송 201에는 없다.
 - 가입·재설정·변경의 새 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(`! ~ - * ^`) 중 3종류 이상이어야 한다. 규칙에 맞지 않으면 해시하기 전에 `400`/`4013`로 거절한다. UTF-8 기준 72바이트를 넘으면 해시하기 전에 `400`/`4011`로 거절한다. 로그인과 변경의 현재 비밀번호에는 이 규칙을 적용하지 않는다.
 
-제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 빈 회원 스키마에는 `docs/sql/member-init.sql`이 만든다. 옛 추출본만 있는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 테이블이 있는 스키마에 `member-init.sql`을 다시 적용하지 않고, 공유 Dev·Prod `user`에도 적용하지 않는다. 로그인 코드는 develop의 PR #7 머지를 이 브랜치에 반영했다. 일반 실행은 `bootRun`이다.
+제한에 걸리면 `429`이고 내부 코드는 `9000`(재발송 간격), `9001`(시간당 발송), `9002`(인증 시도)이다. 중복 이메일 `409`/`4009`는 409 코드 대역 합의 전 임시 번호다. 이메일 가입의 닉네임 충돌은 새 후보로 다시 저장한다. 한도 테이블은 `docs/ReSpark.sql`에 없다. 빈 회원 스키마에는 `docs/sql/member-init.sql`이 만든다. 옛 추출본만 있는 로컬 스키마는 `docs/sql/email-verification-limit.sql`로 그 테이블만 추가한다. 베이스 테이블이 하나라도 있는 스키마에는 `member-init.sql`을 적용하지 않는다. 테이블이 0개인 Prod `user`에는 한 번 적용하고, 이미 테이블이 있는 Dev `user`에는 적용하지 않는다. 로그인 코드는 develop의 PR #7 머지를 이 브랜치에 반영했다. 일반 실행은 `bootRun`이다.
 
 ## 주요 기능
 
@@ -83,7 +83,7 @@ src/main/java/com/spark/user/
 
 각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
-빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 다음에 `member_stripe_account`, `member_payout_account`도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다. 이미 있는 DB에는 `docs/sql/member-stripe-account.sql`만 사람이 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 이 엔티티가 있는 앱은 `ddl-auto: validate`라서 두 테이블이 없으면 기동이 실패한다. 배포 전에 그 파일만 적용한다. 워크플로는 SQL을 실행하지 않는다. 공유 Dev·Prod에서 이 SQL을 자동 실행하지 않는다. cipher `payout_account`는 만들지 않는다.
+빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 다음에 `member_stripe_account`, `member_payout_account`도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다. 베이스 테이블이 0개인 스키마는 이 파일 하나가 회원, 소셜, 배송지, Stripe 테이블과 약관 4건을 만든다. 이미 테이블이 있는 Dev `user`에는 `member-init.sql`과 `member-social-account.sql`을 다시 실행하지 않는다. 그 스키마에는 `docs/sql/shipping-address-region.sql`과 `docs/sql/member-stripe-account.sql`을 사람이 적용한다. 이 엔티티가 있는 앱은 `ddl-auto: validate`라서 지역 컬럼과 두 Stripe 테이블이 없으면 기동이 실패한다. 워크플로는 SQL을 실행하지 않는다. 공유 Dev·Prod에서 이 SQL을 자동 실행하지 않는다. cipher `payout_account`는 만들지 않는다.
 
 ## Stripe 온보딩 로컬 확인
 
@@ -96,7 +96,7 @@ src/main/java/com/spark/user/
 5. Stripe가 복귀 주소로 돌아오면 `status`만 믿지 말고 `sync`를 호출한다. 화면 도착만으로 계좌 행이나 `accountId`가 생기면 안 된다. 구매·정산에 넘길 `accountId`는 `sync` 성공 후에만 있다.
 6. 링크가 만료되면 같은 `purpose`로 4번을 다시 호출한다. 이미 지급 가능한 계정의 링크 재발급은 `UPDATE`다. 은행을 하나 더 붙일 때는 `btok_`를 `POST .../payout-accounts`로 보낸다.
 
-`scripts/link-stripe-account.ps1`은 격리 DB에 이미 있는 `acct_`를 수동으로 매핑할 때만 쓴다. 매핑이 없으면 `ONBOARD`가 계정을 만든다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`만 사람이 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 테이블이 없으면 `validate`로 기동이 실패한다. `member-social-account.sql`도 다시 실행하지 않는다. `Deploy-Dev`와 `Deploy-Prod`는 저장소 Secret `STRIPE_SECRET_KEY`를 컨테이너 환경변수 `STRIPE_SECRET_KEY`로 넘긴다. 별도 Prod 키 이름은 없다. SQL은 실행하지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다. 연결 계정은 `dashboard`가 `none`이다. 플랫폼이 요구 정보를 받는다. 첫 신원 인증은 `ONBOARD`다. 완료 계정의 은행 추가는 `POST .../payout-accounts`의 `btok_`다. `UPDATE`의 `account_update`는 기존 은행을 바꾼다. 복귀 후 `sync`가 `ba_`를 저장한다. 이미 만든 Express 계정은 대시보드 종류를 바꿀 수 없다. 플랫폼 Stripe 계정 국가와 판매자 연결 계정 국가는 다르다. 한국은 플랫폼 가입 국가가 아니다. 로컬 Sandbox에서 같은 테스트 회원의 은행 두 개가 Stripe 목록에 같이 남고, sync 뒤 회원 DB와 `GET payout-accounts`에서 `VERIFIED` 두 행으로 조회됐다. 다시 sync해도 행이 늘거나 줄지 않았다. 공유 Dev DB는 실행하지 않았다. 연동 계약은 위 순서와 `410`/`4018`로 문서에 확정한다.
+`scripts/link-stripe-account.ps1`은 격리 DB에 이미 있는 `acct_`를 수동으로 매핑할 때만 쓴다. 매핑이 없으면 `ONBOARD`가 계정을 만든다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/shipping-address-region.sql`과 `docs/sql/member-stripe-account.sql`을 사람이 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 테이블이 없으면 `validate`로 기동이 실패한다. `member-social-account.sql`도 다시 실행하지 않는다. `Deploy-Dev`와 `Deploy-Prod`는 저장소 Secret `STRIPE_SECRET_KEY`를 컨테이너 환경변수 `STRIPE_SECRET_KEY`로 넘긴다. 별도 Prod 키 이름은 없다. SQL은 실행하지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다. 연결 계정은 `dashboard`가 `none`이다. 플랫폼이 요구 정보를 받는다. 첫 신원 인증은 `ONBOARD`다. 완료 계정의 은행 추가는 `POST .../payout-accounts`의 `btok_`다. `UPDATE`의 `account_update`는 기존 은행을 바꾼다. 복귀 후 `sync`가 `ba_`를 저장한다. 이미 만든 Express 계정은 대시보드 종류를 바꿀 수 없다. 플랫폼 Stripe 계정 국가와 판매자 연결 계정 국가는 다르다. 한국은 플랫폼 가입 국가가 아니다. 로컬 Sandbox에서 같은 테스트 회원의 은행 두 개가 Stripe 목록에 같이 남고, sync 뒤 회원 DB와 `GET payout-accounts`에서 `VERIFIED` 두 행으로 조회됐다. 다시 sync해도 행이 늘거나 줄지 않았다. 공유 Dev DB는 실행하지 않았다. 연동 계약은 위 순서와 `410`/`4018`로 문서에 확정한다.
 
 ### 구매·프론트 요청과 응답
 
@@ -171,7 +171,7 @@ POST /api/v1/users/{userId}/payout-accounts
 | `stripe.connect.country` | `STRIPE_CONNECT_COUNTRY` | `us` |
 | `stripe.connect.currency` | `STRIPE_CONNECT_CURRENCY` | `usd` |
 
-`Deploy-Dev`와 `Deploy-Prod`는 저장소 Secret `STRIPE_SECRET_KEY` 하나를 컨테이너 환경변수 `STRIPE_SECRET_KEY`로 넘긴다. 별도 Prod 키 이름은 없다. Dev는 비어 있는 Stripe 값을 컨테이너에 넣지 않아 위 기본값을 지우지 않는다. 필수 시크릿 목록에는 넣지 않아, 비밀키가 없어도 로그인 배포는 중단되지 않는다. Prod는 SSH 액션 `env`, `with.envs`, 원격 `docker run -e STRIPE_SECRET_KEY`로 같은 값을 넘긴다. `application-prod.yml`의 `stripe.connect.secret-key`가 그 환경변수를 읽는다. 복귀·갱신 URL Secret은 Prod 잡에 넣지 않는다. 연결 계정 국가와 통화의 기본값은 `us`, `usd`이고 `STRIPE_CONNECT_COUNTRY`, `STRIPE_CONNECT_CURRENCY`로만 덮인다. 플랫폼 Stripe 계정 국가와 판매자 연결 계정 국가는 다르다. 한국은 플랫폼 가입 국가가 아니다. 배송지 country는 연결 계정 국가로 복사하지 않는다. 비밀키 값은 저장소, 워크플로, 로그에 적지 않는다. 상태 조회의 매핑 없음은 Stripe를 호출하지 않는다. 계정 생성, 링크, sync, 매핑이 있는 상태 조회는 설정이 없으면 `502`/`5020`이다. 배포 전에 사람이 `docs/sql/member-stripe-account.sql`만 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 테이블이 없으면 `validate`에서 기동이 실패한다. 워크플로는 SQL을 실행하지 않는다.
+`Deploy-Dev`와 `Deploy-Prod`는 저장소 Secret `STRIPE_SECRET_KEY` 하나를 컨테이너 환경변수 `STRIPE_SECRET_KEY`로 넘긴다. 별도 Prod 키 이름은 없다. Dev는 비어 있는 Stripe 값을 컨테이너에 넣지 않아 위 기본값을 지우지 않는다. 필수 시크릿 목록에는 넣지 않아, 비밀키가 없어도 로그인 배포는 중단되지 않는다. Prod는 SSH 액션 `env`, `with.envs`, 원격 `docker run -e STRIPE_SECRET_KEY`로 같은 값을 넘긴다. `application-prod.yml`의 `stripe.connect.secret-key`가 그 환경변수를 읽는다. 복귀·갱신 URL Secret은 Prod 잡에 넣지 않는다. 연결 계정 국가와 통화의 기본값은 `us`, `usd`이고 `STRIPE_CONNECT_COUNTRY`, `STRIPE_CONNECT_CURRENCY`로만 덮인다. 플랫폼 Stripe 계정 국가와 판매자 연결 계정 국가는 다르다. 한국은 플랫폼 가입 국가가 아니다. 배송지 country는 연결 계정 국가로 복사하지 않는다. 비밀키 값은 저장소, 워크플로, 로그에 적지 않는다. 상태 조회의 매핑 없음은 Stripe를 호출하지 않는다. 계정 생성, 링크, sync, 매핑이 있는 상태 조회는 설정이 없으면 `502`/`5020`이다. 이미 테이블이 있는 Dev에는 배포 전에 `docs/sql/shipping-address-region.sql`과 `docs/sql/member-stripe-account.sql`을 사람이 적용한다. `member-init.sql`은 다시 실행하지 않는다. 테이블이 0개인 Prod `user`는 `member-init.sql` 한 번으로 Stripe 테이블도 만든다. 테이블이 없으면 `validate`에서 기동이 실패한다. 워크플로는 SQL을 실행하지 않는다.
 
 ## HS256 로컬 테스트
 
@@ -258,17 +258,17 @@ CREATE DATABASE member
   DEFAULT COLLATE utf8mb4_0900_ai_ci;
 ```
 
-이미 쓰는 빈 스키마 이름이 있으면 그 이름을 쓰고, `DB_URL`의 데이터베이스 이름과 같게 한다. 로컬 예시 이름은 `member`다. Dev·Prod 데이터베이스 이름은 `user`다. 공유 Dev·Prod에는 이 단계와 다음 초기 SQL을 적용하지 않는다.
+이미 쓰는 빈 스키마 이름이 있으면 그 이름을 쓰고, `DB_URL`의 데이터베이스 이름과 같게 한다. 로컬 예시 이름은 `member`다. Dev·Prod 데이터베이스 이름은 `user`다. 이미 테이블이 있는 Dev `user`에는 이 단계와 `member-init.sql`을 적용하지 않는다. 테이블이 0개인 Prod `user`에는 `member-init.sql`을 한 번 적용한다.
 
 `USE member`, `CREATE DATABASE`, `member_query`가 들어 있는 `docs/sql/member-schema.sql`은 설계 추출본이라 실행하지 않는다. `member_query.profile_card`는 현재 회원 앱이 읽지 않는다. 나중에 그 스키마가 필요하면 DBA가 `member_query`를 따로 만들고, 앱 DB 사용자에게 그 스키마 권한을 준다.
 
 ### 2. 초기 SQL
 
-빈 스키마와 이미 테이블이 있는 로컬 스키마는 다른 파일을 쓴다. 공유 Dev·Prod `user`에는 둘 다 실행하지 않는다.
+빈 스키마와 이미 테이블이 있는 스키마는 다른 파일을 쓴다. 판단 기준은 스키마 이름이 아니라 베이스 테이블 수다. 0개면 `member-init.sql` 한 번이고, 1개 이상이면 그 파일을 실행하지 않는다.
 
 #### 빈 스키마
 
-Workbench에서 1번의 빈 스키마를 선택한 뒤 `docs/sql/member-init.sql` 전체를 실행한다. 파일에는 `USE`가 없다. 선택한 스키마에 회원, 자격 증명, 약관, 약관 동의, 이메일 인증, 인증 제한, 배송지 테이블과 약관 4건을 만든다. 스키마를 선택하지 않았거나 베이스 테이블이 하나라도 있으면 실행은 중단된다. 같은 파일은 다시 실행하지 않는다.
+Workbench에서 1번의 빈 스키마를 선택한 뒤 `docs/sql/member-init.sql` 전체를 실행한다. 파일에는 `USE`가 없다. 선택한 스키마에 회원, 자격 증명, 소셜 연결, 약관, 약관 동의, 이메일 인증, 인증 제한, 배송지, `member_stripe_account`, `member_payout_account`와 약관 4건을 만든다. 더미 회원, 더미 배송지, Stripe 연결 ID는 넣지 않는다. 스키마를 선택하지 않았거나 베이스 테이블이 하나라도 있으면 실행은 중단된다. 같은 파일은 다시 실행하지 않는다.
 
 mysql 클라이언트를 쓸 때는 데이터베이스 인자로 그 스키마를 지정한다.
 
@@ -316,7 +316,7 @@ mysql -u DB_USERNAME -p --default-character-set=utf8mb4 member --execute "source
 
 #### 이미 있는 배송지 테이블의 지역 컬럼
 
-`shipping_address`가 있고 `city`, `admin_area`, `country`가 없으면 사람이 `docs/sql/shipping-address-region.sql`을 실행한다. 파일에는 `USE`와 `CREATE DATABASE`가 없다. `address_detail`은 NULL을 허용하게 바꾸고, 그 세 컬럼이 없을 때만 추가한다. 배송지 행이 있으면 도시나 국가를 채우지 않고 ALTER가 멈춘다. `member-init.sql`은 빈 스키마 정의라 다시 실행하지 않는다. 워크플로는 이 파일을 실행하지 않는다. 회원, 소셜, 정산 테이블은 바꾸지 않는다. 공유 Dev에는 이 파일만 사람이 적용한다.
+`shipping_address`가 있고 `city`, `admin_area`, `country`가 없으면 사람이 `docs/sql/shipping-address-region.sql`을 실행한다. 파일에는 `USE`와 `CREATE DATABASE`가 없다. `address_detail`은 NULL을 허용하게 바꾸고, 그 세 컬럼이 없을 때만 추가한다. 배송지 행이 있으면 도시나 국가를 채우지 않고, 행을 지우지 않고, NOT NULL 추가 전에 신호만 내고 끝낸다. 그 경우 기존 행의 `city`, `admin_area`, `country`를 사람이 정한 뒤에만 다시 실행할 수 있다. `member-init.sql`은 다시 실행하지 않는다. 워크플로는 이 파일을 실행하지 않는다. 회원, 소셜, 정산 테이블은 바꾸지 않는다. 이미 테이블이 있는 Dev `user`에는 이 파일과 `docs/sql/member-stripe-account.sql`을 사람이 적용한다. `member-init.sql`과 `member-social-account.sql`은 다시 실행하지 않는다. 배송지 더미 행은 이 지역 SQL이 끝난 뒤 별도 스크립트로 넣는다.
 
 앱 계정은 대상 스키마에 `SELECT`, `INSERT`, `UPDATE`, `DELETE`가 필요하다. Hibernate는 `ddl-auto: validate`만 하므로 앱 기동은 테이블을 만들거나 고치지 않는다.
 
@@ -550,11 +550,11 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱�
 
 ## 배포
 
-가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. `Deploy-Dev`는 활성이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하지 않는다. `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, 메일 계정·발신 주소·앱 비밀번호, `JWT_SECRET_BASE64`, `GATEWAY_INTERNAL_TOKEN_SECRET`, `GOOGLE_CLIENT_ID`를 넣는다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 `application-dev.yml`에 있다. Stripe 비밀키는 비어 있지 않을 때만 넘긴다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
+가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. `Deploy-Dev`는 활성이다. 배포 잡은 SQL을 실행하지 않는다. 이미 테이블이 있는 Dev `user`에는 `member-init.sql`을 다시 적용하지 않는다. `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, 메일 계정·발신 주소·앱 비밀번호, `JWT_SECRET_BASE64`, `GATEWAY_INTERNAL_TOKEN_SECRET`, `GOOGLE_CLIENT_ID`를 넣는다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 `application-dev.yml`에 있다. Stripe 비밀키는 비어 있지 않을 때만 넘긴다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
 
 `Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. Eureka 등록은 `application-prod.yml`에 있고, 스크립트는 그 값을 환경변수로 다시 넣지 않는다. 성공 판정은 컨테이너가 실행 중인지다. Gateway `GET /api/v1/terms` 확인은 이 스크립트에 없다. 현재 스크립트는 `MAIL_USERNAME`, `MAIL_PASSWORD`, `JWT_SECRET_BASE64`, `GOOGLE_CLIENT_ID`, `STRIPE_SECRET_KEY`를 넘긴다. `MAIL_FROM`, `MAIL_HOST`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`, `GATEWAY_INTERNAL_TOKEN_SECRET`은 넘기지 않는다.
 
-`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 빈 로컬 DB는 `docs/sql/member-init.sql`을 한 번 실행한다. 테이블이 있는 로컬 DB는 `docs/sql/member-social-account.sql`만 실행한다. 공유 Dev `user`에는 `docs/sql/member-social-account.sql`이 이미 적용되어 `member_social_account` 테이블과 이메일 용도 `SOCIAL_SIGNUP`이 있다. 그 파일과 `docs/sql/member-init.sql`은 공유 Dev에서 다시 실행하지 않는다. 정산 테이블은 배포 전에 사람이 `docs/sql/member-stripe-account.sql`만 적용한다. 배포 잡은 그 SQL을 실행하지 않는다. 이미 적용된 환경은 재실행이 필요 없고, 이번 CHECK 교체는 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다. Prod에 이 엔티티가 들어가기 전에는 `docs/sql/member-social-account.sql`만 한 번 필요하고, `docs/sql/member-init.sql`은 실행하지 않는다. 배포 잡은 SQL을 실행하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
+`docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 빈 로컬 DB는 `docs/sql/member-init.sql`을 한 번 실행한다. 테이블이 있는 로컬 DB는 `docs/sql/member-social-account.sql`만 실행한다. 공유 Dev `user`에는 `docs/sql/member-social-account.sql`이 이미 적용되어 `member_social_account` 테이블과 이메일 용도 `SOCIAL_SIGNUP`이 있다. 그 파일과 `docs/sql/member-init.sql`은 공유 Dev에서 다시 실행하지 않는다. 이미 테이블이 있는 Dev의 정산 테이블은 배포 전에 사람이 `docs/sql/member-stripe-account.sql`을 적용한다. 배송지 지역 컬럼은 `shipping-address-region.sql`이다. 배포 잡은 그 SQL을 실행하지 않는다. 이미 적용된 환경은 재실행이 필요 없고, 이번 CHECK 교체는 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다. 테이블이 0개인 Prod `user`에는 `docs/sql/member-init.sql`만 한 번 적용한다. 그 파일이 회원, 소셜, 배송지, Stripe 테이블과 약관 4건을 만든다. `member-social-account.sql`을 Prod에 따로 실행하지 않는다. 이미 테이블이 있는 Dev `user`에는 `member-init.sql`과 `member-social-account.sql`을 다시 실행하지 않는다. 배포 잡은 SQL을 실행하지 않는다. 더미 회원과 배송지 행은 초기 SQL에 넣지 않는다. 배송지 더미가 필요하면 Dev에서 `shipping-address-region.sql`이 끝난 뒤에 별도 스크립트로 넣는다.
 
 이미지는 `user-service`다. 이 저장소에는 Config Server 클라이언트가 없고, 위 Secret을 `docker run -e`로 전달한다.
 

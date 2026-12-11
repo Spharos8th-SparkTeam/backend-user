@@ -664,3 +664,9 @@
 - `Deploy-Dev`와 `Deploy-Prod`는 저장소 Secret `STRIPE_SECRET_KEY`를 컨테이너 환경변수 `STRIPE_SECRET_KEY`로 넘긴다. Prod는 SSH `env`, `with.envs`, `docker run -e`까지 연결하고 `application-prod.yml`이 그 값을 읽는다. 별도 Prod 키 이름은 없다. URL Secret은 Prod 잡에 넣지 않는다.
 - `./gradlew.bat test --offline` 25개 스위트, 180건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 문제 없다. `localMysqlTest`, `stripeLocalTest`, 공유 Dev·Prod 실호출, SQL 실행, 배포, 머지는 하지 않았다. Gateway와 다른 레포는 바꾸지 않았다.
 - Prod 잡의 메일 호스트·발신 주소, JWT 발급자·대상·유효 시간, Gateway 내부 토큰, Base64 길이 검사, Gateway terms 확인은 이번 변경에서 넣지 않았다. README에 현재 스크립트 기준으로 적었다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42. `member-init.sql` 주석을 프로시저 검사와 맞췄다. 베이스 테이블이 0개면 스키마 이름이 `user`여도 한 번 적용한다. 빈 Prod `user`가 이 경우다. 테이블이 있으면 멈추고, 이미 테이블이 있는 Dev `user`에는 `member-init.sql`과 `member-social-account.sql`을 다시 실행하지 않는다.
+- 격리 MySQL 8.0 `127.0.0.1:33079`. develop 초기 SQL의 배송지 1행에 지역 컬럼이 없으면 `shipping-address-region.sql`은 `45000`으로 멈추고 행과 컬럼은 그대로다. 행이 0이면 `city`, `admin_area`, `country`가 생기고 `address_detail`은 NULL이다. 그 다음 `member-stripe-account.sql`을 적용한 스키마와, 빈 `user`에 `member-init.sql`을 적용한 스키마는 둘 다 `local` 프로필 `ddl-auto: validate`로 기동했다. `user`는 베이스 테이블 10개, 약관 4건, 프로시저 없음이다.
+- `./gradlew.bat cleanTest test --offline` 25개 스위트, 180건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 통과했다. 이번 턴의 Sandbox 호출은 없다. 같은 판매자 은행 두 개가 남은 기록은 이전 Sandbox 기록이다. 구매배송 계좌 선택과 실제 지급은 확인하지 않았다. 공유 Dev·Prod SQL, Secret, 머지, 배포는 하지 않았다.

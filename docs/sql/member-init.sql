@@ -1,11 +1,13 @@
--- 빈 회원 스키마에 최초 한 번만 적용한다.
+-- 베이스 테이블이 0개인 스키마에 최초 한 번만 적용한다.
 -- Workbench에서는 대상 스키마를 선택한 뒤 이 파일 전체를 실행한다.
 -- mysql 클라이언트는 데이터베이스 이름으로 스키마를 지정한다.
 -- USE 와 CREATE DATABASE 는 없다. 선택한 스키마만 바꾼다.
--- Dev/Prod 의 user 스키마와, 테이블이 있는 스키마에는 실행하지 않는다.
--- 빈 스키마에는 member_stripe_account, member_payout_account도 만든다.
--- 이미 있는 DB는 docs/sql/member-stripe-account.sql만 사람이 적용한다. Dev에서 이 파일을 다시 실행하지 않는다.
--- member_query 와 더미 회원은 넣지 않는다.
+-- 스키마 이름이 user여도 베이스 테이블이 0개면 적용한다. 빈 Prod user가 이 경우다.
+-- 베이스 테이블이 하나라도 있으면 프로시저가 멈추고 테이블을 만들지 않는다. 이미 테이블이 있는 Dev user가 이 경우다.
+-- Dev user에는 이 파일과 member-social-account.sql을 다시 실행하지 않는다.
+-- 그 Dev 스키마의 배송지 컬럼은 shipping-address-region.sql, Stripe 테이블은 member-stripe-account.sql이다.
+-- 빈 스키마에는 회원, 소셜, 배송지, member_stripe_account, member_payout_account와 약관 4건을 만든다.
+-- member_query, 더미 회원, 더미 배송지, Stripe 연결 ID는 넣지 않는다.
 
 SET NAMES utf8mb4;
 
@@ -26,6 +28,7 @@ BEGIN
      WHERE table_schema = DATABASE()
        AND table_type = 'BASE TABLE';
 
+    -- 스키마 이름은 보지 않는다. 베이스 테이블이 있으면 빈 Prod user와 달리 멈춘다.
     IF base_table_count > 0 THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = '테이블이 있는 스키마에는 초기 SQL을 적용하지 않는다';

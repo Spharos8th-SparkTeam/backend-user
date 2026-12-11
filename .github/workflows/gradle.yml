@@ -29,7 +29,8 @@ jobs:
           docker push "${{ secrets.DOCKER_USERNAME }}/user-service:${{ github.run_number }}"
 
   # develop 머지 후 Deploy-Dev가 실행된다. 컨테이너는 스키마 SQL을 적용하지 않는다.
-  # 공유 user 스키마에는 초기 SQL을 실행하지 않는다.
+  # 이미 테이블이 있는 Dev user에는 member-init.sql을 다시 적용하지 않는다.
+  # 테이블이 0개인 Prod user는 사람이 member-init.sql을 한 번 적용한다.
   Deploy-Dev:
     needs: CI-CD
     # if: github.event_name == 'push'
