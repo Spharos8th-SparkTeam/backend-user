@@ -157,6 +157,12 @@
   ""status"": ""ACTIVE"",
   ""emailVerifiedAt"": ""2026-11-27T07:40:00""
 }",200,우선순위. userId는 member_uuid 기준
+회원,판매자 공개 프로필 조회,GET,/api/v1,/users/{userId}/public-profile,,"ex)
+{
+  ""userId"": ""11111111-1111-4111-8111-111111111111"",
+  ""nickname"": ""respark"",
+  ""profileImageKey"": null
+}",200,로그인과 요청 본문 없이 조회. ACTIVE만 200. 사진이 없으면 profileImageKey는 null. 없는 회원과 정지 회원과 탈퇴 회원은 같은 404/4200이며 메시지는 회원 정보를 찾을 수 없습니다. 이메일과 상점 소개와 거래 건수와 평점과 후기는 없음
 회원,배송지 등록,POST,/api/v1,/users/{userId}/address,"ex)
 {
   ""recipientName"": ""홍길동"",

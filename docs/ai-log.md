@@ -520,6 +520,13 @@
 - 격리 MySQL 8.0.46 `127.0.0.1:33078`의 빈 `member_pr28`에 `member-init.sql`을 한 번 적용했다. 테이블 7개, 약관 4건. `WithdrawLocalMysqlTest` 1건 통과. `SIGNUP`과 `PASSWORD_RESET` 증표는 `400`/`4004`이고 탈퇴하지 않는다. 틀린 현재 비밀번호는 `401`/`4100`이고 증표는 남는다. 성공 `204` 뒤 `status`는 `WITHDRAWN`이고 `withdrawn_at`이 있으며 증표는 소비된다. 탈퇴 전 토큰의 본인 조회는 `401`/`4102`다. 확인 후 행은 0건이고 컨테이너는 지웠다.
 - 공유 DB, Gateway, Secret, 워크플로, 배포, 머지는 하지 않았다.
 
+## 2026-12-08
+
+- 이슈 #37, `feature/37-publicProfile`. `origin/develop` `33364e2`에서 시작했다. `GET /api/v1/users/{userId}/public-profile`은 로그인과 본문 없이 ACTIVE 회원의 `userId`, `nickname`, `profileImageKey`만 반환한다. 사진이 없으면 null이다. 없는 회원, 정지, 탈퇴는 같은 `404`/`4200`이다.
+- 본인 조회, 수정, 탈퇴의 인증은 그대로다. 스키마와 Secret은 바꾸지 않았다.
+- `./gradlew.bat test`는 DB 없이 20개 스위트, 116건 통과, 실패 0, 건너뜀 0이다. `git diff --check`는 통과했다.
+- Gateway `127.0.0.1:8000`, 회원 앱, Eureka는 떠 있지 않아 Gateway 경유 비교는 하지 않았다. 기존 `user-signup-mysql` `127.0.0.1:13306`은 시작하거나 바꾸지 않았다.
+
 ## 2026-12-09
 
 - 이슈 #31, PR #32, `feature/31-googleSocialAuth`. 소셜 전용 탈퇴는 WITHDRAW 증표와 Google idToken 재인증이다. 이메일 회원은 currentPassword를 유지한다. 소셜 전용 회원은 비밀번호 재설정·변경 대상이 아니고 401/4100이다.
@@ -533,3 +540,10 @@
 - Google 인증서 조회 실패는 503/5030이다. 서명·만료·issuer·audience 등 토큰 검증 실패는 401/4107이다.
 - `docs/sql/member-social-account.sql`의 이메일 용도 CHECK는 테이블마다 ALTER 한 번이다. 제약이 있으면 DROP+ADD, 없으면 ADD만 한다. `member-init.sql`은 CREATE에 이미 SOCIAL_SIGNUP이 있어 바꾸지 않았다. 이미 적용된 공유 Dev는 재실행이 필요 없다. 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다.
 - `./gradlew.bat test --offline` 23개 스위트, 139건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `local-mysql`은 이 태스크에서 빠진다. PR 코멘트와 머지는 하지 않았다.
+
+## 2026-12-11
+
+- 이슈 #37, PR #38, `feature/37-publicProfile`. `origin/develop` `6f00d76`을 일반 merge했다. Google 소셜 로그인, 기존 회원 인증, Dev 배포의 `GATEWAY_INTERNAL_TOKEN_SECRET_DEV` 전달을 남겼다.
+- `GET /api/v1/users/{userId}/public-profile`은 토큰과 본문 없이 ACTIVE 회원의 `userId`, `nickname`, `profileImageKey`만 반환한다. 로그인 이메일과 회원 상태는 넣지 않는다. DB 변경은 없다.
+- `./gradlew.bat test --offline` 23개 스위트, 142건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 통과했다.
+- Gateway PR #13은 `main`에 머지되어 `GET /api/v1/users/{uuid}/public-profile`만 공개다. 로컬 Gateway 경유 200과 401 비교는 하지 않았다. 공유 DB, Secret, 배포, 이 PR 머지는 하지 않았다.
