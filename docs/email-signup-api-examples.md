@@ -16,7 +16,7 @@
 
 `MAIL_HOST`가 있으면 `SmtpEmailSender`가 SMTP로 인증번호를 보낸다. 없으면 `UnconfiguredEmailSender`가 실패하고 챌린지는 롤백된다. 계정을 쓰는 SMTP는 `smtp.gmail.com:587`과 `MAIL_SMTP_STARTTLS=true`다. 발신 계정, 발신 주소, 앱 비밀번호는 환경마다 주입한다. 이 저장소에는 Config Server 클라이언트가 없고, 배포 값은 GitHub Actions Secret을 컨테이너 환경변수로 넣는다.
 
-가입·재설정·변경의 새 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(`! ~ - * ^`) 중 3종류 이상이어야 한다. 규칙에 맞지 않으면 해시하기 전에 `400` / `4013`이다. UTF-8 기준 72바이트를 넘으면 해시하기 전에 `400` / `4011`이다. 로그인과 변경의 현재 비밀번호에는 이 규칙을 적용하지 않는다. 공개 이메일 인증은 `SIGNUP`, `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`를 처리한다.
+가입·재설정·변경의 새 비밀번호는 10~20자이며 숫자, 영문 대문자, 영문 소문자, 특수문자(`! ~ - * ^`) 중 3종류 이상이어야 한다. 규칙에 맞지 않으면 해시하기 전에 `400` / `4013`이다. UTF-8 기준 72바이트를 넘으면 해시하기 전에 `400` / `4011`이다. 로그인과 변경의 현재 비밀번호에는 이 규칙을 적용하지 않는다. 공개 이메일 인증은 `SIGNUP`, `SOCIAL_SIGNUP`, `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`를 처리한다. `SIGNUP`과 `SOCIAL_SIGNUP` 증표는 서로 쓸 수 없다.
 
 확인과 가입은 앞뒤 공백을 뺀 요청 이메일이 발송 때 저장한 주소와 같을 때만 받는다. DB가 대소문자를 같게 보아도 다른 철자는 거절한다. 이메일을 전부 소문자로 바꾸거나 collation을 바꾸지 않는다. 회원 중복 검사와 저장은 그 발송 주소를 쓴다.
 
@@ -132,7 +132,7 @@
 
 어느 단계인지 먼저 본다. 공통 필드는 `timestamp`, `status`, `code`, `message`다. `429`도 이 형식이다.
 
-- `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`도 같은 발송 201과 확인 200을 쓴다. 확인 요청에만 `verificationCode`가 있고, 확인 200에만 `verificationToken`이 있다. 그 증표는 그 용도로만 한 번 쓸 수 있다. `SIGNUP` 증표를 재설정이나 변경에 쓰면 `400` / `4004`다. `PASSWORD_RESET`과 `PASSWORD_CHANGE`를 서로 바꿔 써도 `400` / `4004`다. 가입 요청 예시는 `SIGNUP`이고, 재설정·변경 Swagger 순서는 `docs/email-login-access.md`에 있다.
+- `SOCIAL_SIGNUP`, `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`도 같은 발송 201과 확인 200을 쓴다. 확인 요청에만 `verificationCode`가 있고, 확인 200에만 `verificationToken`이 있다. 그 증표는 그 용도로만 한 번 쓸 수 있다. `SIGNUP`과 `SOCIAL_SIGNUP` 증표는 서로 쓸 수 없다. `SIGNUP` 증표를 재설정이나 변경에 쓰면 `400` / `4004`다. `PASSWORD_RESET`과 `PASSWORD_CHANGE`를 서로 바꿔 써도 `400` / `4004`다. 가입 요청 예시는 `SIGNUP`이고, 재설정·변경 Swagger 순서는 `docs/email-login-access.md`에 있다.
 - 2번에서 `verificationCode`가 빈 문자열이나 공백: `400` / `4007`. 메일을 보내지 않고 새 챌린지를 만들지 않는다. 기존 챌린지와 이미 발급한 가입 증표는 그대로다.
 - 2번에서 발송 이력 없는 주소, 또는 발송 주소와 철자가 다른 주소: `400` / `4008`. 증표를 주지 않는다. 제한 행과 챌린지 행을 새로 만들지 않는다.
 - 3번에서 증표 누락·불일치, 발송 주소와 다른 이메일: `400` / `4004`. 회원을 만들지 않고 증표를 소비하지 않는다.
@@ -157,7 +157,7 @@
 - 비밀번호가 10~20자가 아니거나, 숫자·영문 대문자·영문 소문자·특수문자 중 3종류 미만이거나, `! ~ - * ^` 이외의 문자가 있으면 `400` / `4013`. 회원은 저장되지 않는다.
 - 비밀번호 UTF-8 길이가 72바이트를 넘으면 `400` / `4011`. 회원은 저장되지 않는다. ASCII 73자와 한글 25자(75바이트)가 이 경우에 해당한다.
 - `agreements`에 `null` 요소가 있으면 `400`이다. 회원은 저장되지 않는다.
-- 지원하지 않는 `purpose`는 `400` / `4012`이고 메일을 보내지 않는다. `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`는 여기 해당하지 않는다.
+- 지원하지 않는 `purpose`는 `400` / `4012`이고 메일을 보내지 않는다. `SIGNUP`, `SOCIAL_SIGNUP`, `PASSWORD_RESET`, `PASSWORD_CHANGE`, `WITHDRAW`는 여기 해당하지 않는다.
 
 시도 제한 `429`
 

@@ -24,7 +24,8 @@ public class SwaggerConfig {
                                 + "토큰은 POST /api/v1/auth/login 200의 Authorization 헤더다. "
                                 + "Authorize에는 Bearer를 뺀 토큰 문자열만 넣는다. "
                                 + "회원 탈퇴는 이메일 인증의 WITHDRAW 발송 201, 확인 200의 verificationToken, "
-                                + "본인 Bearer, currentPassword를 DELETE /api/v1/users/{userId}에 넣어 204를 받는다. "
+                                + "본인 Bearer를 DELETE /api/v1/users/{userId}에 넣어 204를 받는다. "
+                                + "이메일 회원은 currentPassword, Google 소셜 전용은 idToken이 필요하다. "
                                 + "자동 로그인, 갱신, 로그아웃은 연결하지 않았다.")
                         .version("v1"))
                 .components(new Components().addSecuritySchemes(

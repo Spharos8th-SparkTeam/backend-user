@@ -1,6 +1,8 @@
 package com.spark.user.user.service;
 
 import com.spark.user.auth.CurrentMember;
+import com.spark.user.auth.google.GoogleIdTokenVerifier;
+import com.spark.user.auth.google.GoogleIdentity;
 import com.spark.user.common.crypto.OneWayHasher;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
@@ -8,8 +10,10 @@ import com.spark.user.email.entity.EmailChallenge;
 import com.spark.user.email.service.EmailVerificationService;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.entity.MemberCredential;
+import com.spark.user.member.entity.MemberSocialAccount;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.member.repository.MemberSocialAccountRepository;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
 import com.spark.user.user.dto.request.UserWithdrawRequestDto;
 import com.spark.user.user.dto.response.PublicProfileResponseDto;
@@ -22,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -29,9 +35,13 @@ public class UserService {
 
     private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
 
+    private static final String GOOGLE = "GOOGLE";
+
     private final CurrentMember currentMember;
     private final ObjectProvider<MemberRepository> memberRepository;
     private final ObjectProvider<MemberCredentialRepository> memberCredentialRepository;
+    private final ObjectProvider<MemberSocialAccountRepository> socialAccounts;
+    private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final EmailVerificationService emailVerificationService;
     private final OneWayHasher oneWayHasher;
     private final Clock clock;
@@ -40,12 +50,16 @@ public class UserService {
             CurrentMember currentMember,
             ObjectProvider<MemberRepository> memberRepository,
             ObjectProvider<MemberCredentialRepository> memberCredentialRepository,
+            ObjectProvider<MemberSocialAccountRepository> socialAccounts,
+            GoogleIdTokenVerifier googleIdTokenVerifier,
             EmailVerificationService emailVerificationService,
             OneWayHasher oneWayHasher,
             Clock clock) {
         this.currentMember = currentMember;
         this.memberRepository = memberRepository;
         this.memberCredentialRepository = memberCredentialRepository;
+        this.socialAccounts = socialAccounts;
+        this.googleIdTokenVerifier = googleIdTokenVerifier;
         this.emailVerificationService = emailVerificationService;
         this.oneWayHasher = oneWayHasher;
         this.clock = clock;
@@ -94,21 +108,49 @@ public class UserService {
         if (request == null || request.getVerificationToken() == null || request.getVerificationToken().isBlank()) {
             throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
-        rejectPasswordOverBcryptLimit(request.getCurrentPassword());
         Member member = requireMemberForUpdate(userId);
         rejectInactive(member);
         EmailChallenge proof = emailVerificationService.requireConsumableProof(
                 member.getEmail(),
                 "WITHDRAW",
                 request.getVerificationToken());
-        MemberCredential credential = credentials().findById(member.getMemberUuid())
-                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD));
-        if (!oneWayHasher.matches(request.getCurrentPassword(), credential.getPasswordHash())) {
-            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
-        }
+        confirmWithdrawal(member, request);
         member.withdraw(LocalDateTime.now(clock));
         members().saveAndFlush(member);
         emailVerificationService.consumeSignupProof(proof, member.getMemberUuid());
+    }
+
+    // 비밀번호 행이 있으면 현재 비밀번호만 본다. 소셜 전용은 Google sub가 연결 값과 같아야 한다.
+    private void confirmWithdrawal(Member member, UserWithdrawRequestDto request) {
+        Optional<MemberCredential> credential = credentials().findById(member.getMemberUuid());
+        if (credential.isPresent()) {
+            confirmPassword(request.getCurrentPassword(), credential.get());
+            return;
+        }
+        confirmGoogleReauthentication(member.getMemberUuid(), request.getIdToken());
+    }
+
+    private void confirmPassword(String currentPassword, MemberCredential credential) {
+        if (currentPassword == null || currentPassword.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        }
+        rejectPasswordOverBcryptLimit(currentPassword);
+        if (!oneWayHasher.matches(currentPassword, credential.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        }
+    }
+
+    private void confirmGoogleReauthentication(UUID memberUuid, String idToken) {
+        if (idToken == null || idToken.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        }
+        GoogleIdentity identity = googleIdTokenVerifier.verify(idToken);
+        MemberSocialAccount account = socialAccountRepository()
+                .findByMemberUuidAndProvider(memberUuid, GOOGLE)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_GOOGLE_ID_TOKEN));
+        if (!Objects.equals(account.getProviderUserId(), identity.getSubject())) {
+            throw new BusinessException(ErrorCode.INVALID_GOOGLE_ID_TOKEN);
+        }
     }
 
     private Member requireMember(UUID userId) {
@@ -176,6 +218,14 @@ public class UserService {
         if (password == null || password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_PASSWORD_BYTES) {
             throw new BusinessException(ErrorCode.PASSWORD_TOO_LONG);
         }
+    }
+
+    private MemberSocialAccountRepository socialAccountRepository() {
+        MemberSocialAccountRepository repository = socialAccounts.getIfAvailable();
+        if (repository == null) {
+            throw new IllegalStateException("소셜 계정 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
+        }
+        return repository;
     }
 
     private MemberCredentialRepository credentials() {

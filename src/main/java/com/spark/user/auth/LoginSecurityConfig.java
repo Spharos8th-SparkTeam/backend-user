@@ -44,6 +44,7 @@ public class LoginSecurityConfig {
     }
 
     // 승인된 공개 경로는 이 매처에 넣지 않는다. /api/v1/auth/** 전체를 열지 않기 위해서다.
+    // 소셜 가입·로그인과 비밀번호 재설정은 로그인 전에 연다. 비밀번호 변경은 Bearer가 필요하다.
     // GET /api/v1/users/{userId}/public-profile 은 구간이 둘이라 한 구간 패턴에 맞지 않는다.
     // 비로그인 공개 조회라 여기 넣지 않는다. /api/v1/users/** 로 넓히면 본인 조회까지 열린다.
     // GET만 두면 같은 핸들러의 HEAD가 Bearer 필터를 건너뛴다.
@@ -66,8 +67,6 @@ public class LoginSecurityConfig {
                 paths.matcher(HttpMethod.POST, "/api/v1/users/*/account"),
                 paths.matcher(HttpMethod.GET, "/api/v1/admin/*"),
                 paths.matcher(HttpMethod.HEAD, "/api/v1/admin/*"),
-                paths.matcher(HttpMethod.POST, "/api/v1/auth/social/signup"),
-                paths.matcher(HttpMethod.POST, "/api/v1/auth/social/login"),
                 paths.matcher(HttpMethod.PATCH, "/api/v1/auth/password"));
     }
 

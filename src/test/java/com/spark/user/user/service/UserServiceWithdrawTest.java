@@ -1,6 +1,8 @@
 package com.spark.user.user.service;
 
 import com.spark.user.auth.CurrentMember;
+import com.spark.user.auth.google.GoogleIdTokenVerifier;
+import com.spark.user.auth.google.GoogleIdentity;
 import com.spark.user.common.crypto.BCryptOneWayHasher;
 import com.spark.user.common.crypto.OneWayHasher;
 import com.spark.user.common.error.BusinessException;
@@ -9,8 +11,10 @@ import com.spark.user.email.entity.EmailChallenge;
 import com.spark.user.email.service.EmailVerificationService;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.entity.MemberCredential;
+import com.spark.user.member.entity.MemberSocialAccount;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.member.repository.MemberSocialAccountRepository;
 import com.spark.user.user.dto.request.UserWithdrawRequestDto;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +45,8 @@ class UserServiceWithdrawTest {
 
     private final MemberRepository memberRepository = mock(MemberRepository.class);
     private final MemberCredentialRepository credentialRepository = mock(MemberCredentialRepository.class);
+    private final MemberSocialAccountRepository socialAccounts = mock(MemberSocialAccountRepository.class);
+    private final GoogleIdTokenVerifier googleIdTokenVerifier = mock(GoogleIdTokenVerifier.class);
     private final EmailVerificationService emailVerificationService = mock(EmailVerificationService.class);
     private final OneWayHasher hasher = new BCryptOneWayHasher();
     private UserService userService;
@@ -59,6 +65,8 @@ class UserServiceWithdrawTest {
                 new CurrentMember(providerOf(memberRepository)),
                 providerOf(memberRepository),
                 providerOf(credentialRepository),
+                providerOf(socialAccounts),
+                googleIdTokenVerifier,
                 emailVerificationService,
                 hasher,
                 Clock.systemUTC());
@@ -124,6 +132,84 @@ class UserServiceWithdrawTest {
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.MEMBER_WITHDRAWN);
         assertThat(hasher.matches(PASSWORD, credential.getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void socialOnlyWithdrawsWithWithdrawProofAndMatchingGoogleSubject() {
+        withoutCredential();
+        linkGoogle("google-sub");
+        EmailChallenge proof = proof();
+        when(emailVerificationService.requireConsumableProof(EMAIL, "WITHDRAW", "good-token"))
+                .thenReturn(proof);
+        when(googleIdTokenVerifier.verify("example-google-id-token"))
+                .thenReturn(new GoogleIdentity("google-sub", EMAIL, true));
+
+        userService.deleteUser(
+                member.getMemberUuid(),
+                new UserWithdrawRequestDto(null, "good-token", "example-google-id-token"));
+
+        assertThat(member.getStatus()).isEqualTo("WITHDRAWN");
+        assertThat(member.getWithdrawnAt()).isNotNull();
+        verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        verify(memberRepository).saveAndFlush(member);
+    }
+
+    @Test
+    void socialOnlyPasswordWithoutGoogleTokenDoesNotWithdraw() {
+        withoutCredential();
+        EmailChallenge proof = proof();
+        when(emailVerificationService.requireConsumableProof(EMAIL, "WITHDRAW", "good-token"))
+                .thenReturn(proof);
+
+        assertThatThrownBy(() -> userService.deleteUser(
+                member.getMemberUuid(),
+                new UserWithdrawRequestDto(PASSWORD, "good-token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+
+        assertThat(member.getStatus()).isEqualTo("ACTIVE");
+        assertThat(member.getWithdrawnAt()).isNull();
+        verify(googleIdTokenVerifier, never()).verify(any());
+        verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        verify(memberRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void wrongGoogleTokenOrSubjectKeepsSocialAccount() {
+        withoutCredential();
+        linkGoogle("google-sub");
+        when(emailVerificationService.requireConsumableProof(EMAIL, "WITHDRAW", "good-token"))
+                .thenReturn(proof());
+        when(googleIdTokenVerifier.verify("bad-google-token"))
+                .thenThrow(new BusinessException(ErrorCode.INVALID_GOOGLE_ID_TOKEN));
+        when(googleIdTokenVerifier.verify("other-google-token"))
+                .thenReturn(new GoogleIdentity("other-sub", EMAIL, true));
+
+        assertThatThrownBy(() -> userService.deleteUser(
+                member.getMemberUuid(),
+                new UserWithdrawRequestDto(null, "good-token", "bad-google-token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_GOOGLE_ID_TOKEN);
+        assertThatThrownBy(() -> userService.deleteUser(
+                member.getMemberUuid(),
+                new UserWithdrawRequestDto(null, "good-token", "other-google-token")))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_GOOGLE_ID_TOKEN);
+
+        assertThat(member.getStatus()).isEqualTo("ACTIVE");
+        assertThat(member.getWithdrawnAt()).isNull();
+        verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        verify(memberRepository, never()).saveAndFlush(any());
+        assertThat(userService.getUser(member.getMemberUuid()).getStatus()).isEqualTo("ACTIVE");
+    }
+
+    private void withoutCredential() {
+        when(credentialRepository.findById(member.getMemberUuid())).thenReturn(Optional.empty());
+    }
+
+    private void linkGoogle(String subject) {
+        when(socialAccounts.findByMemberUuidAndProvider(member.getMemberUuid(), "GOOGLE"))
+                .thenReturn(Optional.of(MemberSocialAccount.link(member.getMemberUuid(), "GOOGLE", subject)));
     }
 
     private static EmailChallenge proof() {

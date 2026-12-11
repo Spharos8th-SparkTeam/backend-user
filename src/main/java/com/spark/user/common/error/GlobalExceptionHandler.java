@@ -1,6 +1,7 @@
 package com.spark.user.common.error;
 
 import lombok.extern.slf4j.Slf4j;
+import com.spark.user.auth.dto.response.SocialSignupRequiredResponseDto;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -17,5 +18,12 @@ public class GlobalExceptionHandler {
         }
         ErrorResponseDto body = new ErrorResponseDto(errorCode);
         return ResponseEntity.status(errorCode.getHttpStatus()).body(body);
+    }
+
+    @ExceptionHandler(SocialSignupRequiredException.class)
+    public ResponseEntity<SocialSignupRequiredResponseDto> handleSocialSignupRequired(
+            SocialSignupRequiredException exception) {
+        return ResponseEntity.status(ErrorCode.SOCIAL_SIGNUP_REQUIRED.getHttpStatus())
+                .body(new SocialSignupRequiredResponseDto(exception));
     }
 }

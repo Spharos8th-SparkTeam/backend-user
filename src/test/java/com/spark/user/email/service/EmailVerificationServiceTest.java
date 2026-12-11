@@ -477,6 +477,34 @@ class EmailVerificationServiceTest {
                 .isEqualTo(ErrorCode.EMAIL_VERIFICATION_ALREADY_USED);
     }
 
+    @Test
+    void socialSignupProofCannotBeUsedForEmailSignup() {
+        EmailChallenge challenge = EmailChallenge.issue(
+                "user@example.com",
+                "SOCIAL_SIGNUP",
+                hasher.hash("123456"),
+                NOW.plusMinutes(5));
+        when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc("user@example.com", "SOCIAL_SIGNUP"))
+                .thenReturn(Optional.of(challenge));
+
+        var response = service.createEmailVerification(new EmailVerificationRequestDto(
+                "user@example.com",
+                "SOCIAL_SIGNUP",
+                "123456"));
+
+        assertThat(response.getVerificationToken()).isNotBlank();
+        assertThat(service.requireConsumableSocialSignupProof(
+                "user@example.com",
+                response.getVerificationToken())).isSameAs(challenge);
+        when(repository.findFirstByEmailAndPurposeOrderByChallengeIdDesc("user@example.com", "SIGNUP"))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.requireConsumableSignupProof(
+                "user@example.com",
+                response.getVerificationToken()))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
+    }
+
     private static <T> ObjectProvider<T> providerOf(T value) {
         @SuppressWarnings("unchecked")
         ObjectProvider<T> provider = mock(ObjectProvider.class);

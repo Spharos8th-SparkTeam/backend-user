@@ -9,15 +9,20 @@ import com.spark.user.auth.dto.request.AuthSignupRequestDto;
 import com.spark.user.auth.dto.request.AuthSocialLoginRequestDto;
 import com.spark.user.auth.dto.request.AuthSocialSignupRequestDto;
 import com.spark.user.auth.dto.request.TermsAgreementRequestDto;
+import com.spark.user.auth.google.GoogleIdTokenVerifier;
+import com.spark.user.auth.google.GoogleIdentity;
 import com.spark.user.common.crypto.OneWayHasher;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
+import com.spark.user.common.error.SocialSignupRequiredException;
 import com.spark.user.email.entity.EmailChallenge;
 import com.spark.user.email.service.EmailVerificationService;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.entity.MemberCredential;
+import com.spark.user.member.entity.MemberSocialAccount;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.member.repository.MemberSocialAccountRepository;
 import com.spark.user.terms.entity.MemberTermsAgreement;
 import com.spark.user.terms.entity.TermsDocument;
 import com.spark.user.terms.repository.MemberTermsAgreementRepository;
@@ -35,6 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -63,6 +69,8 @@ public class AuthService {
 
     static final int MAX_NICKNAME_ATTEMPTS = 5;
 
+    private static final String GOOGLE = "GOOGLE";
+
     private final ObjectProvider<MemberRepository> memberRepository;
     private final ObjectProvider<MemberCredentialRepository> memberCredentialRepository;
     private final ObjectProvider<MemberTermsAgreementRepository> memberTermsAgreementRepository;
@@ -74,6 +82,8 @@ public class AuthService {
     private final ObjectProvider<PlatformTransactionManager> transactionManager;
     private final ObjectProvider<LoginAccessToken> loginAccessToken;
     private final CurrentMember currentMember;
+    private final ObjectProvider<MemberSocialAccountRepository> socialAccounts;
+    private final GoogleIdTokenVerifier googleIdTokenVerifier;
 
     public AuthService(
             ObjectProvider<MemberRepository> memberRepository,
@@ -86,7 +96,9 @@ public class AuthService {
             SignupNicknameGenerator nicknameGenerator,
             ObjectProvider<PlatformTransactionManager> transactionManager,
             ObjectProvider<LoginAccessToken> loginAccessToken,
-            CurrentMember currentMember) {
+            CurrentMember currentMember,
+            ObjectProvider<MemberSocialAccountRepository> socialAccounts,
+            GoogleIdTokenVerifier googleIdTokenVerifier) {
         this.memberRepository = memberRepository;
         this.memberCredentialRepository = memberCredentialRepository;
         this.memberTermsAgreementRepository = memberTermsAgreementRepository;
@@ -98,6 +110,8 @@ public class AuthService {
         this.transactionManager = transactionManager;
         this.loginAccessToken = loginAccessToken;
         this.currentMember = currentMember;
+        this.socialAccounts = socialAccounts;
+        this.googleIdTokenVerifier = googleIdTokenVerifier;
     }
 
     public UserResponseDto signup(AuthSignupRequestDto request) {
@@ -209,6 +223,130 @@ public class AuthService {
     @Transactional(readOnly = true)
     public IssuedLogin login(AuthLoginRequestDto request) {
         Member member = authenticateEmailLogin(request);
+        IssuedLogin issued = issueAccessToken(member);
+        log.info("이메일 로그인 완료. memberUuid={}", member.getMemberUuid());
+        return issued;
+    }
+
+    public UserResponseDto signupWithSocial(AuthSocialSignupRequestDto request) {
+        GoogleIdentity identity = verifiedGoogle(request.getProvider(), request.getIdToken());
+        for (int attempt = 1; attempt <= MAX_NICKNAME_ATTEMPTS; attempt++) {
+            String nickname = nicknameGenerator.next();
+            if (!acceptableNickname(nickname)) {
+                continue;
+            }
+            try {
+                return inNewTransaction(() -> registerSocial(request, identity, nickname));
+            } catch (NicknameCollisionException exception) {
+                // 실패한 저장은 그 트랜잭션을 롤백 대상으로 표시한 뒤 끝난다.
+            }
+        }
+        log.error("소셜 회원가입 닉네임 생성에 실패했습니다. attempts={}", MAX_NICKNAME_ATTEMPTS);
+        throw new IllegalStateException("닉네임을 생성하지 못했습니다.");
+    }
+
+    @Transactional(readOnly = true)
+    public IssuedLogin loginWithSocial(AuthSocialLoginRequestDto request) {
+        GoogleIdentity identity = verifiedGoogle(request.getProvider(), request.getIdToken());
+        MemberSocialAccount account = socialAccountRepository()
+                .findByProviderAndProviderUserId(GOOGLE, identity.getSubject())
+                .orElse(null);
+        if (account == null) {
+            throw SocialSignupRequiredException.from(identity);
+        }
+        Member member = members().findByMemberUuid(account.getMemberUuid())
+                .orElseThrow(() -> new IllegalStateException("소셜 연결의 회원을 찾을 수 없습니다."));
+        if (member.isSuspended()) {
+            throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
+        }
+        if (member.isWithdrawn()) {
+            throw new BusinessException(ErrorCode.MEMBER_WITHDRAWN);
+        }
+        if (!member.isActive()) {
+            throw new IllegalStateException("로그인할 수 없는 회원 상태입니다.");
+        }
+        IssuedLogin issued = issueAccessToken(member);
+        log.info("소셜 로그인 완료. memberUuid={}", member.getMemberUuid());
+        return issued;
+    }
+
+    private UserResponseDto registerSocial(
+            AuthSocialSignupRequestDto request,
+            GoogleIdentity identity,
+            String nickname) {
+        if (identity.isEmailTrusted()) {
+            return registerTrustedSocial(request, identity, nickname);
+        }
+        return registerVerifiedSocial(request, identity, nickname);
+    }
+
+    // 신뢰된 Google 이메일은 토큰을 다시 검증한 주소만 저장한다. ReSpark 인증번호는 받지 않는다.
+    private UserResponseDto registerTrustedSocial(
+            AuthSocialSignupRequestDto request,
+            GoogleIdentity identity,
+            String nickname) {
+        String storedEmail = identity.getEmail();
+        rejectMismatchedGoogleEmail(storedEmail, request.getEmail());
+        return saveSocialMember(request, identity, nickname, storedEmail, LocalDateTime.now(), null);
+    }
+
+    // 이메일이 없거나 자체 확인이 필요하면 SOCIAL_SIGNUP 증표가 확인한 주소를 저장한다.
+    private UserResponseDto registerVerifiedSocial(
+            AuthSocialSignupRequestDto request,
+            GoogleIdentity identity,
+            String nickname) {
+        if (request.getEmail() == null || request.getEmail().isBlank()) {
+            throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED);
+        }
+        EmailChallenge proof = emailVerificationService.requireConsumableSocialSignupProof(
+                request.getEmail().trim(),
+                request.getVerificationToken());
+        String storedEmail = proof.getEmail();
+        rejectMismatchedGoogleEmail(identity.getEmail(), storedEmail);
+        return saveSocialMember(request, identity, nickname, storedEmail, proof.getConsumedAt(), proof);
+    }
+
+    private UserResponseDto saveSocialMember(
+            AuthSocialSignupRequestDto request,
+            GoogleIdentity identity,
+            String nickname,
+            String storedEmail,
+            LocalDateTime emailVerifiedAt,
+            EmailChallenge proof) {
+        if (socialAccountRepository().existsByProviderAndProviderUserId(GOOGLE, identity.getSubject())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_SOCIAL_ACCOUNT);
+        }
+        if (members().existsByEmail(storedEmail)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+        }
+        Member member = Member.createForSignup(storedEmail, nickname, request.getPreferredLanguage());
+        member.markEmailVerified(emailVerifiedAt);
+        List<MemberTermsAgreement> agreements = agreementsFor(member.getMemberUuid(), request.getAgreements());
+        try {
+            members().saveAndFlush(member);
+            socialAccountRepository().saveAndFlush(
+                    MemberSocialAccount.link(member.getMemberUuid(), GOOGLE, identity.getSubject()));
+            for (MemberTermsAgreement agreement : agreements) {
+                agreementRepository().saveAndFlush(agreement);
+            }
+            if (proof != null) {
+                emailVerificationService.consumeSignupProof(proof, member.getMemberUuid());
+            }
+        } catch (DataIntegrityViolationException exception) {
+            throw mapDuplicate(exception);
+        }
+        log.info("소셜 회원가입 완료. memberUuid={}", member.getMemberUuid());
+        return toResponse(member);
+    }
+
+    private GoogleIdentity verifiedGoogle(String provider, String idToken) {
+        if (!GOOGLE.equals(provider)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        return googleIdTokenVerifier.verify(idToken);
+    }
+
+    private IssuedLogin issueAccessToken(Member member) {
         LoginAccessToken accessToken = loginAccessToken.getIfAvailable();
         if (accessToken == null) {
             throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
@@ -217,29 +355,20 @@ public class AuthService {
         if (token == null || token.isBlank()) {
             throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
         }
-        log.info("이메일 로그인 완료. memberUuid={}", member.getMemberUuid());
         return new IssuedLogin(toResponse(member), token);
     }
 
-    // TODO: 소셜 회원 가입 구현. 공급자 증표가 생기기 전에는 로그인 없이 열지 않는다.
-    public UserResponseDto signupWithSocial(AuthSocialSignupRequestDto request) {
-        currentMember.requireMemberUuid();
-        return UserResponseDto.builder()
-                .userId(UUID.randomUUID())
-                .email(request.getEmail())
-                .nickname(request.getNickname())
-                .preferredLanguage(request.getPreferredLanguage())
-                .status("ACTIVE")
-                .build();
+    private static void rejectMismatchedGoogleEmail(String googleEmail, String requestedEmail) {
+        if (googleEmail == null || requestedEmail == null || requestedEmail.isBlank()) {
+            return;
+        }
+        if (!normalizeEmail(googleEmail).equals(normalizeEmail(requestedEmail))) {
+            throw new BusinessException(ErrorCode.GOOGLE_EMAIL_MISMATCH);
+        }
     }
 
-    // TODO: 소셜 로그인 구현. 공급자 증표가 생기기 전에는 로그인 없이 열지 않는다.
-    public UserResponseDto loginWithSocial(AuthSocialLoginRequestDto request) {
-        currentMember.requireMemberUuid();
-        return UserResponseDto.builder()
-                .userId(UUID.randomUUID())
-                .status("ACTIVE")
-                .build();
+    private static String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     // TODO: 로그아웃 구현
@@ -430,11 +559,15 @@ public class AuthService {
 
     private RuntimeException mapDuplicate(DataIntegrityViolationException exception) {
         String message = exception.getMostSpecificCause().getMessage();
-        if (message != null && message.contains("uk_member_email")) {
+        String lowered = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        if (lowered.contains("uk_member_email")) {
             return new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
-        if (message != null && message.contains("uk_member_nickname")) {
+        if (lowered.contains("uk_member_nickname")) {
             return new NicknameCollisionException();
+        }
+        if (lowered.contains("uk_social_provider_user")) {
+            return new BusinessException(ErrorCode.DUPLICATE_SOCIAL_ACCOUNT);
         }
         return exception;
     }
@@ -455,6 +588,14 @@ public class AuthService {
         MemberRepository repository = memberRepository.getIfAvailable();
         if (repository == null) {
             throw new IllegalStateException("회원 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
+        }
+        return repository;
+    }
+
+    private MemberSocialAccountRepository socialAccountRepository() {
+        MemberSocialAccountRepository repository = socialAccounts.getIfAvailable();
+        if (repository == null) {
+            throw new IllegalStateException("소셜 계정 저장소가 없습니다. local 또는 dev 프로필이 필요합니다.");
         }
         return repository;
     }
