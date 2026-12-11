@@ -689,3 +689,14 @@
 - 충돌 파일은 `README.md`, `docs/ai-log.md`다. `ErrorCode`, Swagger, `docs/api-specification-fixed.csv`는 자동 병합 뒤 두 계약이 있는지 확인했다.
 - `./gradlew.bat cleanTest test --offline` 25개 스위트, 183건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. 공개 프로필 무토큰 200, 본인 조회와 계좌 조회 무토큰 401, 다른 회원 계좌 조회 403이 그 테스트에 있다. `git diff --check`는 통과했다.
 - 이번 턴은 Sandbox를 호출하지 않았다. 같은 판매자 은행 두 개가 남은 기록은 이전 Sandbox 기록이다. 공유 Dev·Prod SQL, 머지, 배포는 하지 않았다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42. 같은 판매자 은행 두 개가 남은 Sandbox는 `account_update`가 아니었다. 그 창은 기존 은행을 바꿨다. 두 개가 남은 호출은 임시 스크립트가 Stripe 토큰 API로 `btok_`를 만들고, 로컬 회원 `POST /payout-accounts`에 그 토큰만 보낸 뒤 sync한 것이다. `scripts/.local/stripe-bank-token`은 그 뒤에 만든 자체 입력이고, 그 화면으로는 계좌 추가 POST를 하지 않았다.
+- 같은 연결 계정의 `account_update`를 다시 열었다. 요약은 기본 계좌와 추가 계좌를 보여 주고, 계좌 메뉴는 Edit, Set as default, Remove다. Edit는 지급 계좌를 하나 고르는 화면이다. Save는 누르지 않았다. 화면을 보는 동안 Stripe 목록이 4개가 되어, 그때 늘어난 중복 끝자리 `6789`만 삭제했다. 삭제한 뒤 Stripe는 3개다. 회원 sync와 회원 API 추가는 호출하지 않았다. 프론트 수정, 푸시, 배포는 하지 않았다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42. 같은 Sandbox 연결 계정에서 Account Management를 페이지 안에 넣었다. Account Session은 `account_management`이고 `external_account_collection`과 `disable_stripe_user_authentication`을 켰다. 컴포넌트는 열렸다.
+- 조작 전 Stripe 은행은 `ba_1UlKSnFwmrHza2ncTIft3yTp`(3210, 기본), `ba_1UlKMSFwmrHza2nckwnFGtYp`(6789), `ba_1UlJa5FwmrHza2ncKNXU3YzL`(6789)이다. 지급 목록에 추가 버튼은 없고 메뉴는 수정과 제거다. 수정의 직접 입력으로 Stripe 테스트 계좌를 제출했고 성공 화면이 나왔다.
+- 완료 뒤 목록은 `ba_1UlOnyFwmrHza2ncOsAHbvs6`(6789, 기본)가 새로 생기고 기존 기본 `ba_1UlKSnFwmrHza2ncTIft3yTp`는 없다. 나머지 두 `ba_`는 그대로다. 기존 ID가 모두 남지 않아 추가 성공이 아니다. 프론트 진입 방식과 sync 시점은 넘기지 않는다. 회원 sync와 회원 API는 호출하지 않았다.
