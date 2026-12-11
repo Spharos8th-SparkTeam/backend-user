@@ -16,6 +16,7 @@ import com.spark.user.member.repository.MemberRepository;
 import com.spark.user.member.repository.MemberSocialAccountRepository;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
 import com.spark.user.user.dto.request.UserWithdrawRequestDto;
+import com.spark.user.user.dto.response.PublicProfileResponseDto;
 import com.spark.user.user.dto.response.UserResponseDto;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -68,6 +69,19 @@ public class UserService {
     public UserResponseDto getUser(UUID userId) {
         currentMember.requireOwnUser(userId);
         return toResponse(requireMember(userId));
+    }
+
+    // 방문자 조회라 로그인 회원을 확인하지 않는다. 정지와 탈퇴는 없는 회원과 같은 404다.
+    @Transactional(readOnly = true)
+    public PublicProfileResponseDto getPublicProfile(UUID userId) {
+        Member member = members().findByMemberUuid(userId)
+                .filter(Member::isActive)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+        return PublicProfileResponseDto.builder()
+                .userId(member.getMemberUuid())
+                .nickname(member.getNickname())
+                .profileImageKey(member.getProfileImageKey())
+                .build();
     }
 
     @Transactional

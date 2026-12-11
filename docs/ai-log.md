@@ -562,6 +562,11 @@
 
 ## 2026-12-08
 
+- 이슈 #37, `feature/37-publicProfile`. `origin/develop` `33364e2`에서 시작했다. `GET /api/v1/users/{userId}/public-profile`은 로그인과 본문 없이 ACTIVE 회원의 `userId`, `nickname`, `profileImageKey`만 반환한다. 사진이 없으면 null이다. 없는 회원, 정지, 탈퇴는 같은 `404`/`4200`이다.
+- 본인 조회, 수정, 탈퇴의 인증은 그대로다. 스키마와 Secret은 바꾸지 않았다.
+- `./gradlew.bat test`는 DB 없이 20개 스위트, 116건 통과, 실패 0, 건너뜀 0이다. `git diff --check`는 통과했다.
+- Gateway `127.0.0.1:8000`, 회원 앱, Eureka는 떠 있지 않아 Gateway 경유 비교는 하지 않았다. 기존 `user-signup-mysql` `127.0.0.1:13306`은 시작하거나 바꾸지 않았다.
+
 - 이슈 #35, `feature/35-stripeConnectOnboarding`. `origin/develop` `8bcc0bf`(#40 포함)를 일반 merge했다. 정산 온보딩만 남기고 Google 소셜 구현은 넣지 않았다. 비밀번호 재설정과 탈퇴 동작은 develop과 같다.
 - `./gradlew.bat test --offline`는 22개 스위트, 123건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 기존 로컬 DB를 바꾸지 않으려고 실행하지 않았다. `git diff --check`는 충돌 표시와 공백 오류가 없다.
 - 푸시, PR 머지, 배포는 하지 않았다.
@@ -670,3 +675,17 @@
 - 이슈 #41, PR #42. `member-init.sql` 주석을 프로시저 검사와 맞췄다. 베이스 테이블이 0개면 스키마 이름이 `user`여도 한 번 적용한다. 빈 Prod `user`가 이 경우다. 테이블이 있으면 멈추고, 이미 테이블이 있는 Dev `user`에는 `member-init.sql`과 `member-social-account.sql`을 다시 실행하지 않는다.
 - 격리 MySQL 8.0 `127.0.0.1:33079`. develop 초기 SQL의 배송지 1행에 지역 컬럼이 없으면 `shipping-address-region.sql`은 `45000`으로 멈추고 행과 컬럼은 그대로다. 행이 0이면 `city`, `admin_area`, `country`가 생기고 `address_detail`은 NULL이다. 그 다음 `member-stripe-account.sql`을 적용한 스키마와, 빈 `user`에 `member-init.sql`을 적용한 스키마는 둘 다 `local` 프로필 `ddl-auto: validate`로 기동했다. `user`는 베이스 테이블 10개, 약관 4건, 프로시저 없음이다.
 - `./gradlew.bat cleanTest test --offline` 25개 스위트, 180건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 통과했다. 이번 턴의 Sandbox 호출은 없다. 같은 판매자 은행 두 개가 남은 기록은 이전 Sandbox 기록이다. 구매배송 계좌 선택과 실제 지급은 확인하지 않았다. 공유 Dev·Prod SQL, Secret, 머지, 배포는 하지 않았다.
+
+## 2026-12-11
+
+- 이슈 #37, PR #38, `feature/37-publicProfile`. `origin/develop` `6f00d76`을 일반 merge했다. Google 소셜 로그인, 기존 회원 인증, Dev 배포의 `GATEWAY_INTERNAL_TOKEN_SECRET_DEV` 전달을 남겼다.
+- `GET /api/v1/users/{userId}/public-profile`은 토큰과 본문 없이 ACTIVE 회원의 `userId`, `nickname`, `profileImageKey`만 반환한다. 로그인 이메일과 회원 상태는 넣지 않는다. DB 변경은 없다.
+- `./gradlew.bat test --offline` 23개 스위트, 142건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 통과했다.
+- Gateway PR #13은 `main`에 머지되어 `GET /api/v1/users/{uuid}/public-profile`만 공개다. 로컬 Gateway 경유 200과 401 비교는 하지 않았다. 공유 DB, Secret, 배포, 이 PR 머지는 하지 않았다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. `origin/develop` `0fa9952`(PR #38 공개 프로필)를 일반 merge했다. 공개 프로필과 배송지·Stripe를 같이 남겼다. `LoginSecurityConfig`의 payout 보호 매처도 남겼다.
+- 충돌 파일은 `README.md`, `docs/ai-log.md`다. `ErrorCode`, Swagger, `docs/api-specification-fixed.csv`는 자동 병합 뒤 두 계약이 있는지 확인했다.
+- `./gradlew.bat cleanTest test --offline` 25개 스위트, 183건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. 공개 프로필 무토큰 200, 본인 조회와 계좌 조회 무토큰 401, 다른 회원 계좌 조회 403이 그 테스트에 있다. `git diff --check`는 통과했다.
+- 이번 턴은 Sandbox를 호출하지 않았다. 같은 판매자 은행 두 개가 남은 기록은 이전 Sandbox 기록이다. 공유 Dev·Prod SQL, 머지, 배포는 하지 않았다.
