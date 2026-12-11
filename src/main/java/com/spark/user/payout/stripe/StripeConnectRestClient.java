@@ -12,6 +12,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -150,6 +152,27 @@ public class StripeConnectRestClient implements StripeConnectClient {
     }
 
     @Override
+    public StripeBankAccount createExternalBankAccount(String stripeAccountId, String bankAccountToken) {
+        requireConfigured();
+        if (isBlank(stripeAccountId)
+                || !stripeAccountId.startsWith("acct_")
+                || isBlank(bankAccountToken)
+                || !bankAccountToken.matches("btok_[A-Za-z0-9]+")) {
+            throw new StripeConnectException();
+        }
+        // false를 보내면 Stripe가 같은 통화의 추가 계좌를 거절한다. 필드를 빼면 기존 기본 계좌는 남는다.
+        String form = "external_account=" + URLEncoder.encode(bankAccountToken, StandardCharsets.UTF_8);
+        JsonNode response = postForm(
+                "/v1/accounts/" + stripeAccountId + "/external_accounts",
+                form);
+        StripeBankAccount bank = toBankAccount(response);
+        if (bank == null) {
+            throw new StripeConnectException();
+        }
+        return bank;
+    }
+
+    @Override
     public void deleteExternalBankAccount(String stripeAccountId, String externalAccountId) {
         requireConfigured();
         if (isBlank(stripeAccountId)
@@ -212,6 +235,22 @@ public class StripeConnectRestClient implements StripeConnectClient {
                     .header(HttpHeaders.AUTHORIZATION, authorization())
                     .header("Stripe-Version", properties.getApiVersion())
                     .exchange((request, response) -> read(response));
+        } catch (StripeConnectException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            throw new StripeConnectException();
+        }
+    }
+
+    private JsonNode postForm(String path, String body) {
+        try {
+            return restClient.post()
+                    .uri(path)
+                    .header(HttpHeaders.AUTHORIZATION, authorization())
+                    .header("Stripe-Version", properties.getApiVersion())
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .body(body)
+                    .exchange((ignored, response) -> read(response));
         } catch (StripeConnectException exception) {
             throw exception;
         } catch (RuntimeException exception) {

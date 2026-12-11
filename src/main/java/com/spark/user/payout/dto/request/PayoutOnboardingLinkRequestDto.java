@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class PayoutOnboardingLinkRequestDto {
 
-    @Schema(description = "ONBOARD는 미완료 계정의 account_onboarding. UPDATE는 완료 계정의 account_update.",
+    @Schema(description = "ONBOARD는 미완료 계정의 account_onboarding. UPDATE는 계좌 교체용 account_update.",
             allowableValues = {"ONBOARD", "UPDATE"},
             example = "ONBOARD")
     private String purpose;

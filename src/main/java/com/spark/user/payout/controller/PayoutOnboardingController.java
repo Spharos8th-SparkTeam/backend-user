@@ -35,7 +35,8 @@ import java.util.UUID;
         name = "정산 계좌 온보딩",
         description = "연동 순서: ONBOARD 링크의 url로 이동하고, 복귀 후 sync, 그다음 payout-accounts 목록. "
                 + "구매·정산에 넘길 accountId는 sync가 성공할 때만 생긴다. "
-                + "완료 후 ONBOARD는 409/4019이고 변경은 UPDATE다. /account는 쓰지 않는다.")
+                + "완료 후 ONBOARD는 409/4019다. 은행을 하나 더 붙일 때는 payout-accounts에 btok_를 POST한다. "
+                + "UPDATE는 계좌 교체용이며 두 번째 은행을 추가하지 않는다. /account는 쓰지 않는다.")
 @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
 public class PayoutOnboardingController {
 
@@ -50,7 +51,9 @@ public class PayoutOnboardingController {
                     + "예금주와 계좌번호를 받는 본문은 없다. purpose는 ONBOARD 또는 UPDATE다. "
                     + "ONBOARD이고 member_stripe_account가 없으면 대시보드 없는 연결 계정을 만든 뒤 account_onboarding 링크를 준다. "
                     + "이미 지급 가능한 계정에 ONBOARD를 내면 409/4019이며 account_onboarding을 다시 발급하지 않는다. "
-                    + "UPDATE는 지급 가능한 계정에만 주고 account_update 창을 연다. "
+                    + "UPDATE는 계좌 교체용이다. 지급 가능한 계정에만 주고 account_update 창을 연다. "
+                    + "그 창은 기존 은행을 바꾸며 두 번째 은행을 추가하지 않는다. "
+                    + "추가 은행은 POST payout-accounts의 btok_다. "
                     + "링크 발급과 복귀 URL만으로는 계좌 행을 만들지 않는다. "
                     + "구매·정산에 넘길 accountId는 복귀 후 sync가 성공할 때만 생긴다. "
                     + "회원 원장이 없으면 404/4200이다. Stripe 실패는 502/5020이다. "
@@ -72,8 +75,8 @@ public class PayoutOnboardingController {
                                                     + "\"purpose\":\"ONBOARD\",\"linkType\":\"account_onboarding\"}"),
                                     @ExampleObject(
                                             name = "UPDATE",
-                                            summary = "완료 계정의 정보 수정",
-                                            description = "대시보드 없는 완료 계정의 account_update 창이다.",
+                                            summary = "계좌 교체",
+                                            description = "계좌 교체용 account_update 창이다. 기존 은행을 바꾸며 두 번째 은행을 추가하지 않는다.",
                                             value = "{\"url\":\"https://connect.stripe.com/setup/s/example\","
                                                     + "\"expiresAt\":\"2030-01-01T00:05:00Z\","
                                                     + "\"purpose\":\"UPDATE\",\"linkType\":\"account_update\"}")
@@ -131,6 +134,22 @@ public class PayoutOnboardingController {
     })
     public PayoutOnboardingLinkResponseDto createOnboardingLink(
             @PathVariable UUID userId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = PayoutOnboardingLinkRequestDto.class),
+                            examples = {
+                                    @ExampleObject(
+                                            name = "ONBOARD",
+                                            summary = "첫 신원 인증",
+                                            value = "{\"purpose\":\"ONBOARD\"}"),
+                                    @ExampleObject(
+                                            name = "UPDATE",
+                                            summary = "계좌 교체",
+                                            description = "완료 계정의 기존 은행을 바꾸는 링크다. 은행을 하나 더 붙이지 않는다.",
+                                            value = "{\"purpose\":\"UPDATE\"}")
+                            }))
             @RequestBody PayoutOnboardingLinkRequestDto request) {
         return payoutOnboardingService.createOnboardingLink(userId, request);
     }
@@ -141,10 +160,11 @@ public class PayoutOnboardingController {
             description = "url 이동 뒤 복귀하면 이 API를 호출한다. 화면 도착만으로는 저장하지 않는다. "
                     + "구매·정산에 넘길 accountId는 이 호출이 성공할 때만 생긴다. "
                     + "은행 목록은 GET /v1/accounts/{acct}/external_accounts 이고 object=bank_account 다. "
-                    + "status가 new이고 수취 capability가 active이며 requirements의 현재 제출분이 없을 때만 VERIFIED다. "
+                    + "status가 new, verified, validated이고 수취 capability가 active이며 "
+                    + "requirements의 현재 제출분이 없을 때만 VERIFIED다. "
                     + "verification_failed 또는 errored면 FAILED다. "
                     + "tokenized_account_number_deactivated와 그 외 미완료는 PENDING이다. "
-                    + "Stripe status 문자열 verified와 validated는 저장하지 않는다. "
+                    + "FAILED와 PENDING은 기본이 아니다. "
                     + "기본 계좌는 VERIFIED 중 default_for_currency가 참인 계좌다. 없으면 첫 VERIFIED다. PENDING은 기본이 아니다. "
                     + "목록 호출이 실패하거나 항목은 있는데 ba_가 없으면 행을 지우지 않고 502/5020이다. "
                     + "목록이 비어 있으면 같은 Stripe 계정의 활성 행을 소프트 삭제하고 삭제되지 않은 목록을 반환한다. "

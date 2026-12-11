@@ -67,6 +67,7 @@ public class LoginSecurityConfig {
                 paths.matcher(HttpMethod.HEAD, "/api/v1/users/*/payout-account/status"),
                 paths.matcher(HttpMethod.POST, "/api/v1/users/*/payout-account/onboarding-link"),
                 paths.matcher(HttpMethod.POST, "/api/v1/users/*/payout-account/sync"),
+                paths.matcher(HttpMethod.POST, "/api/v1/users/*/payout-accounts"),
                 paths.matcher(HttpMethod.GET, "/api/v1/users/*/payout-accounts"),
                 paths.matcher(HttpMethod.HEAD, "/api/v1/users/*/payout-accounts"),
                 paths.matcher(HttpMethod.GET, "/api/v1/users/*/payout-accounts/*"),

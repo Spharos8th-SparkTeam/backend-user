@@ -137,6 +137,11 @@ class PayoutOnboardingAccessTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bankAccountToken\":\"btok_added\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4103));
         mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts/" + accountId))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(put("/api/v1/users/" + userId + "/payout-accounts/" + accountId + "/default"))
@@ -146,6 +151,7 @@ class PayoutOnboardingAccessTest {
         verify(stripeConnectClient, never()).createExpressAccount(any(), any(), any());
         verify(stripeConnectClient, never()).createAccountLink(any(), any());
         verify(stripeConnectClient, never()).retrieveAccount(any());
+        verify(stripeConnectClient, never()).createExternalBankAccount(any(), any());
     }
 
     @Test
@@ -170,6 +176,12 @@ class PayoutOnboardingAccessTest {
         mockMvc.perform(get("/api/v1/users/" + otherUserId + "/payout-accounts")
                         .header("Authorization", authorization))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/users/" + otherUserId + "/payout-accounts")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bankAccountToken\":\"btok_added\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4300));
         mockMvc.perform(get("/api/v1/users/" + otherUserId + "/payout-accounts/" + accountId)
                         .header("Authorization", authorization))
                 .andExpect(status().isForbidden());
@@ -181,6 +193,7 @@ class PayoutOnboardingAccessTest {
                 .andExpect(status().isForbidden());
         verify(stripeConnectClient, never()).createAccountLink(any(), any());
         verify(stripeConnectClient, never()).retrieveAccount(any());
+        verify(stripeConnectClient, never()).createExternalBankAccount(any(), any());
     }
 
     @Test
@@ -459,14 +472,15 @@ class PayoutOnboardingAccessTest {
                 bank("ba_failed", "verification_failed", true),
                 bank("ba_errored", "errored", true),
                 bank("ba_token", "tokenized_account_number_deactivated", true),
-                bank("ba_other", "verified", true)));
+                bank("ba_other", "verified", true),
+                bank("ba_validated", "validated", false)));
         String userId = member.getMemberUuid().toString();
         String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
 
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(6)))
+                .andExpect(jsonPath("$", hasSize(7)))
                 .andExpect(content().string(not(containsString("account_number"))))
                 .andExpect(content().string(not(containsString("\"verified\""))))
                 .andExpect(content().string(not(containsString("\"validated\""))));
@@ -476,7 +490,8 @@ class PayoutOnboardingAccessTest {
         assertThat(statusOf("ba_failed")).isEqualTo("FAILED");
         assertThat(statusOf("ba_errored")).isEqualTo("FAILED");
         assertThat(statusOf("ba_token")).isEqualTo("PENDING");
-        assertThat(statusOf("ba_other")).isEqualTo("PENDING");
+        assertThat(statusOf("ba_other")).isEqualTo("VERIFIED");
+        assertThat(statusOf("ba_validated")).isEqualTo("VERIFIED");
         assertThat(storedAccounts).allSatisfy(row -> assertThat(row.getVerificationStatus())
                 .isIn("PENDING", "VERIFIED", "FAILED"));
         MemberPayoutAccount currency = row("ba_currency");
@@ -491,6 +506,12 @@ class PayoutOnboardingAccessTest {
         assertThat(row("ba_errored").isDefaultAccount()).isFalse();
         assertThat(row("ba_token").isDefaultAccount()).isFalse();
         assertThat(row("ba_other").isDefaultAccount()).isFalse();
+        assertThat(row("ba_validated").isDefaultAccount()).isFalse();
+        mockMvc.perform(put("/api/v1/users/" + userId + "/payout-accounts/"
+                        + row("ba_failed").getAccountUuid() + "/default")
+                        .header("Authorization", authorization))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4020));
         verify(stripeConnectClient).listExternalBankAccounts(MAPPED_ACCOUNT_ID);
     }
 
@@ -531,12 +552,155 @@ class PayoutOnboardingAccessTest {
                 .andExpect(jsonPath("$[0].defaultAccount").value(false));
 
         when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, true));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenReturn(List.of(bank("ba_pending", "verified", true)));
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].verificationStatus").value("PENDING"))
+                .andExpect(jsonPath("$[0].defaultAccount").value(false));
+
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(false, false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID))
+                .thenReturn(List.of(bank("ba_pending", "validated", true)));
         mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
                         .header("Authorization", authorization))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].verificationStatus").value("PENDING"))
                 .andExpect(jsonPath("$[0].defaultAccount").value(false));
         assertThat(storedAccounts).noneMatch(MemberPayoutAccount::isDefaultAccount);
+    }
+
+    @Test
+    void tokenAddsSecondBankAndLaterSyncKeepsBoth() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        when(stripeConnectClient.createExternalBankAccount(MAPPED_ACCOUNT_ID, "btok_added"))
+                .thenReturn(new StripeBankAccount(
+                        "ba_added",
+                        "홍길동",
+                        "예시은행",
+                        "110000000",
+                        "9991",
+                        "verified",
+                        false));
+        when(stripeConnectClient.listExternalBankAccounts(MAPPED_ACCOUNT_ID)).thenReturn(List.of(
+                bank("ba_verified", "new", true),
+                new StripeBankAccount(
+                        "ba_added",
+                        "홍길동",
+                        "예시은행",
+                        "110000000",
+                        "9991",
+                        "verified",
+                        false)));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+        String rawNumber = "000123456789";
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bankAccountToken\":\"btok_added\",\"accountNumber\":\"" + rawNumber + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.externalAccountId").value("ba_added"))
+                .andExpect(jsonPath("$.verificationStatus").value("VERIFIED"))
+                .andExpect(jsonPath("$.defaultAccount").value(false))
+                .andExpect(jsonPath("$.last4").value("9991"))
+                .andExpect(jsonPath("$.accountNumber").doesNotExist())
+                .andExpect(content().string(not(containsString(rawNumber))))
+                .andExpect(content().string(not(containsString("btok_added"))));
+
+        UUID firstId = row("ba_verified").getAccountUuid();
+        UUID secondId = row("ba_added").getAccountUuid();
+        assertThat(firstId).isNotEqualTo(secondId);
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(content().string(not(containsString(rawNumber))));
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts/" + firstId)
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.externalAccountId").value("ba_verified"))
+                .andExpect(jsonPath("$.verificationStatus").value("VERIFIED"));
+        mockMvc.perform(get("/api/v1/users/" + userId + "/payout-accounts/" + secondId)
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.externalAccountId").value("ba_added"))
+                .andExpect(jsonPath("$.verificationStatus").value("VERIFIED"));
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-account/sync")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
+        assertThat(row("ba_verified").getAccountUuid()).isEqualTo(firstId);
+        assertThat(row("ba_added").getAccountUuid()).isEqualTo(secondId);
+        assertThat(row("ba_verified").getDeletedAt()).isNull();
+        assertThat(row("ba_added").getDeletedAt()).isNull();
+        assertThat(storedAccounts).hasSize(2);
+        verify(stripeConnectClient).createExternalBankAccount(MAPPED_ACCOUNT_ID, "btok_added");
+    }
+
+    @Test
+    void rawAccountNumberIsNotSentToStripe() throws Exception {
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bankAccountToken\":\"000123456789\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4000));
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4000));
+
+        verify(stripeConnectClient, never()).createExternalBankAccount(any(), any());
+        verify(stripeConnectClient, never()).listExternalBankAccounts(any());
+        assertThat(storedAccounts).isEmpty();
+    }
+
+    @Test
+    void addBankRequiresCompletedMapping() throws Exception {
+        String userId = member.getMemberUuid().toString();
+        String authorization = LoginJwtTestSupport.bearer(member.getMemberUuid());
+
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bankAccountToken\":\"btok_added\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(4201));
+
+        stubMapping();
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, true));
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bankAccountToken\":\"btok_added\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4019));
+
+        when(stripeConnectClient.retrieveAccount(MAPPED_ACCOUNT_ID)).thenReturn(accountState(true, false));
+        when(stripeConnectClient.createExternalBankAccount(MAPPED_ACCOUNT_ID, "btok_added"))
+                .thenThrow(new StripeConnectException());
+        mockMvc.perform(post("/api/v1/users/" + userId + "/payout-accounts")
+                        .header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bankAccountToken\":\"btok_added\"}"))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value(5020))
+                .andExpect(content().string(not(containsString("btok_added"))));
+
+        verify(stripeConnectClient, never()).listExternalBankAccounts(any());
+        assertThat(storedAccounts).isEmpty();
     }
 
     @Test

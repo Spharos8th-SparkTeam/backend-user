@@ -324,6 +324,50 @@ class StripeConnectRestClientTest {
         server.verify();
     }
 
+    @Test
+    void createsExternalBankAccountFromTokenWithoutAccountNumber() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        StripeConnectRestClient client = client(builder, "local-test-secret");
+        server.expect(requestTo(
+                        "https://api.stripe.test/v1/accounts/acct_test_double/external_accounts"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Stripe-Version", "2026-11-18.preview"))
+                .andExpect(content().contentType("application/x-www-form-urlencoded"))
+                .andExpect(content().string("external_account=btok_testtoken"))
+                .andExpect(content().string(not(containsString("default_for_currency"))))
+                .andExpect(content().string(not(containsString("account_number"))))
+                .andRespond(withSuccess(
+                        "{\"id\":\"ba_added\",\"object\":\"bank_account\","
+                                + "\"account_holder_name\":\"Jane Austen\","
+                                + "\"bank_name\":\"STRIPE TEST BANK\","
+                                + "\"routing_number\":\"110000000\",\"last4\":\"9991\","
+                                + "\"status\":\"verified\",\"default_for_currency\":false,"
+                                + "\"account_number\":\"000999999991\"}",
+                        MediaType.APPLICATION_JSON));
+
+        StripeBankAccount bank = client.createExternalBankAccount("acct_test_double", "btok_testtoken");
+
+        assertThat(bank.id()).isEqualTo("ba_added");
+        assertThat(bank.last4()).isEqualTo("9991");
+        assertThat(bank.status()).isEqualTo("verified");
+        assertThat(bank.defaultForCurrency()).isFalse();
+        assertThat(bank.toString()).doesNotContain("000999999991");
+        server.verify();
+    }
+
+    @Test
+    void rejectsRawAccountNumberBeforeCallingStripe() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.stripe.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        StripeConnectRestClient client = client(builder, "local-test-secret");
+
+        assertThatThrownBy(() -> client.createExternalBankAccount("acct_test_double", "000123456789"))
+                .isInstanceOf(StripeConnectException.class)
+                .hasMessage("stripe connect request failed");
+        server.verify();
+    }
+
     private static StripeConnectRestClient client(RestClient.Builder builder, String secretKey) {
         StripeConnectProperties properties = new StripeConnectProperties();
         properties.setSecretKey(secretKey);

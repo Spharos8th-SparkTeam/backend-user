@@ -252,7 +252,7 @@
   ""expiresAt"": ""2030-01-01T00:05:00Z"",
   ""purpose"": ""ONBOARD"",
   ""linkType"": ""account_onboarding""
-}",201,연동은 payout-account와 payout-accounts만. 프론트 순서: ONBOARD 링크의 url 이동, 복귀 후 sync, GET payout-accounts. 구매·정산 accountId는 sync 성공 후에만 생김. 링크와 복귀 URL만으로는 계좌 행이 없음. 완료 후 재등록 ONBOARD는 409/4019. 추가 계좌는 UPDATE의 account_update다. 연결 계정 dashboard는 none이다. 복귀 후 sync한다. 본인 Bearer. Gateway X-Internal-Token의 sub와 경로 userId가 같아야 함. purpose는 ONBOARD 또는 UPDATE. ONBOARD이고 매핑이 없으면 acct 생성 후 account_onboarding. 응답에 acct_ 없음. 이 호출은 VERIFIED 행을 만들지 않음. 회원 없음 404/4200. 용도 오류 400/4000. 발급 실패 502/5020. 401/4103. 403/4300. POST/GET /account는 410/4018
+}",201,연동은 payout-account와 payout-accounts만. 프론트 순서: ONBOARD 링크의 url 이동, 복귀 후 sync, GET payout-accounts. 구매·정산 accountId는 sync 성공 후에만 생김. 링크와 복귀 URL만으로는 계좌 행이 없음. 완료 후 재등록 ONBOARD는 409/4019. 추가 은행은 POST /users/{userId}/payout-accounts의 btok_다. UPDATE는 계좌 교체용 account_update이며 기존 은행을 바꾼다. 연결 계정 dashboard는 none이다. 복귀 후 sync한다. 본인 Bearer. Gateway X-Internal-Token의 sub와 경로 userId가 같아야 함. purpose는 ONBOARD 또는 UPDATE. ONBOARD이고 매핑이 없으면 acct 생성 후 account_onboarding. 응답에 acct_ 없음. 이 호출은 VERIFIED 행을 만들지 않음. 회원 없음 404/4200. 용도 오류 400/4000. 발급 실패 502/5020. 401/4103. 403/4300. POST/GET /account는 410/4018
 회원,정산 계좌 요약 동기화,POST,/api/v1,/users/{userId}/payout-account/sync,,,"ex)
 [
   {
@@ -267,12 +267,28 @@
     ""verificationStatus"": ""VERIFIED"",
     ""defaultAccount"": true
   }
-]",200,복귀 후 이 API가 성공할 때만 ba_를 upsert하고 accountId가 생김. 같은 ba_는 한 행. 은행 목록은 GET /v1/accounts/{acct}/external_accounts object=bank_account. status new이고 수취 capability가 active이며 requirements 현재 제출분이 없을 때만 VERIFIED. verification_failed 또는 errored는 FAILED. tokenized_account_number_deactivated와 그 외 미완료는 PENDING. verified와 validated 문자열은 저장하지 않음. 기본은 VERIFIED 중 default_for_currency. 없으면 첫 VERIFIED. PENDING은 기본 아님 409/4020. 목록 실패나 ba_가 없으면 행을 만들지 않고 502/5020. 목록에 없는 기존 ba_는 소프트 삭제. 복귀만으로 VERIFIED 금지. 매핑 없음 404/4201. 회원 없음 404/4200. 실패 502/5020. 401/4103. 403/4300. 계좌번호 전체는 없음
+]",200,복귀 후 이 API가 성공할 때만 ba_를 upsert하고 accountId가 생김. 같은 ba_는 한 행. 은행 목록은 GET /v1/accounts/{acct}/external_accounts object=bank_account. status가 new, verified, validated이고 수취 capability가 active이며 requirements 현재 제출분이 없을 때만 VERIFIED. verification_failed 또는 errored는 FAILED. tokenized_account_number_deactivated와 그 외 미완료는 PENDING. FAILED와 PENDING은 선택할 수 없음. 기본은 VERIFIED 중 default_for_currency. 없으면 첫 VERIFIED. PENDING은 기본 아님 409/4020. 목록 실패나 ba_가 없으면 행을 만들지 않고 502/5020. 목록에 없는 기존 ba_는 소프트 삭제. 복귀만으로 VERIFIED 금지. 매핑 없음 404/4201. 회원 없음 404/4200. 실패 502/5020. 401/4103. 403/4300. 계좌번호 전체는 없음
 회원,정산 계좌 온보딩 상태,GET,/api/v1,/users/{userId}/payout-account/status,,"ex)
 {
   ""userId"": ""11111111-1111-4111-8111-111111111111"",
   ""registrationStatus"": ""INCOMPLETE""
 }",200,매핑 없음은 200 UNREGISTERED. INCOMPLETE와 COMPLETE는 Stripe 조회 결과. 이 API는 요약 행을 쓰지 않음. 복귀만으로 COMPLETE가 되지 않음. 회원 없음 404/4200. 조회 실패 502/5020. 401/4103. 403/4300. 상태 응답에는 acct_를 넣지 않음. 매핑 없음은 4201이 아님
+회원,정산 은행 계좌 추가,POST,/api/v1,/users/{userId}/payout-accounts,"ex)
+{
+  ""bankAccountToken"": ""btok_...""
+}","ex)
+{
+  ""accountId"": ""44444444-4444-4444-8444-444444444444"",
+  ""userId"": ""11111111-1111-4111-8111-111111111111"",
+  ""stripeAccountId"": ""acct_example"",
+  ""externalAccountId"": ""ba_example_2"",
+  ""holderName"": ""홍길동"",
+  ""bankName"": ""예시은행"",
+  ""bankCode"": ""110000000"",
+  ""last4"": ""6789"",
+  ""verificationStatus"": ""VERIFIED"",
+  ""defaultAccount"": false
+}",201,첫 신원 인증은 ONBOARD. 이 호출은 Stripe.js가 발급한 btok_만 받는다. 원본 계좌번호는 받지 않고 저장하지 않음. 회원 서버는 external_account=btok_만 보내고 default_for_currency는 보내지 않는다. 같은 통화의 첫 계좌가 기본으로 남고 나중 계좌는 기존 계좌를 지우지 않음. 추가 뒤 sync. UPDATE는 두 번째 은행을 추가하지 않음. btok_가 아니면 400/4000이고 Stripe를 호출하지 않음. 매핑 없음 404/4201. 수취 미완료 또는 현재 제출분 있음 409/4019. Stripe 실패 502/5020이고 행을 만들지 않음. 구매는 VERIFIED만 선택. 401/4103. 403/4300
 회원,정산 계좌 요약 목록,GET,/api/v1,/users/{userId}/payout-accounts,,"ex)
 [
   {
@@ -287,7 +303,7 @@
     ""verificationStatus"": ""VERIFIED"",
     ""defaultAccount"": true
   }
-]",200,DB 요약만. Stripe를 호출하지 않음. 없으면 빈 배열. 구매는 accountId를 선택. 정산 전달 필드는 stripeAccountId와 externalAccountId. 401/4103. 403/4300. POST/GET /account는 사용하지 말 것. 410/4018
+]",200,DB 요약만. Stripe를 호출하지 않음. 없으면 빈 배열. 구매는 verificationStatus가 VERIFIED인 accountId만 선택. FAILED와 PENDING은 기본이 될 수 없음. 정산 전달 필드는 stripeAccountId와 externalAccountId. 401/4103. 403/4300. POST/GET /account는 사용하지 말 것. 410/4018
 회원,정산 계좌 요약 단건,GET,/api/v1,/users/{userId}/payout-accounts/{accountId},,"ex)
 {
   ""accountId"": ""33333333-3333-4333-8333-333333333333"",
@@ -300,7 +316,7 @@
   ""last4"": ""6789"",
   ""verificationStatus"": ""VERIFIED"",
   ""defaultAccount"": true
-}",200,본인 요약. 없거나 삭제 404/4201. 다른 회원 요약 403/4300
+}",200,본인 요약. 구매배송은 서비스 토큰 없이 이 본인 단건을 조회한다. 없거나 삭제 404/4201. 다른 회원 요약 403/4300
 회원,기본 정산 계좌 지정,PUT,/api/v1,/users/{userId}/payout-accounts/{accountId}/default,,"ex)
 {
   ""accountId"": ""33333333-3333-4333-8333-333333333333"",

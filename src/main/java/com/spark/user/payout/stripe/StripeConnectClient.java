@@ -13,5 +13,7 @@ public interface StripeConnectClient {
 
     List<StripeBankAccount> listExternalBankAccounts(String stripeAccountId);
 
+    StripeBankAccount createExternalBankAccount(String stripeAccountId, String bankAccountToken);
+
     void deleteExternalBankAccount(String stripeAccountId, String externalAccountId);
 }

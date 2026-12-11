@@ -176,12 +176,14 @@ jobs:
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD_PROD }}
           JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64_PROD }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          # Dev와 같은 저장소 Secret이다. 별도 PROD 키 이름은 두지 않는다.
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
         with:
           host: ${{ secrets.HOST_EC2 }}
           username: ubuntu
           key: ${{ secrets.EC2_KEY }}
           port: 22
-          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,JWT_SECRET_BASE64,GOOGLE_CLIENT_ID
+          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,JWT_SECRET_BASE64,GOOGLE_CLIENT_ID,STRIPE_SECRET_KEY
           script: |
             set -eu
             IMAGE="$DOCKER_USERNAME/user-service:$IMAGE_TAG"
@@ -210,6 +212,7 @@ jobs:
               -e MAIL_PASSWORD \
               -e JWT_SECRET_BASE64 \
               -e GOOGLE_CLIENT_ID \
+              -e STRIPE_SECRET_KEY \
               "$IMAGE"
             test "$(docker inspect -f '{{.State.Running}}' user-service)" = true
             docker ps --filter "name=^/user-service$"

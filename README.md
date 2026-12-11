@@ -33,14 +33,14 @@ ReSpark 회원 서비스다. 회원, 이메일 인증, 약관, 배송지, 정산
 - `POST /api/v1/users/{userId}/payout-account/onboarding-link`
 - `POST /api/v1/users/{userId}/payout-account/sync`
 - `GET /api/v1/users/{userId}/payout-account/status`
-- `GET /api/v1/users/{userId}/payout-accounts`, `GET /payout-accounts/{accountId}`, `PUT /payout-accounts/{accountId}/default`, `DELETE /payout-accounts/{accountId}`
+- `POST /api/v1/users/{userId}/payout-accounts`, `GET /api/v1/users/{userId}/payout-accounts`, `GET /payout-accounts/{accountId}`, `PUT /payout-accounts/{accountId}/default`, `DELETE /payout-accounts/{accountId}`
 - `GET /api/v1/terms`, `GET /api/v1/admin/{userId}`
 
-프론트·구매 연동은 `payout-account`와 `payout-accounts`만 쓴다. `POST`/`GET /api/v1/users/{userId}/account`는 사용하지 않는다. 본문을 받아도 `member_payout_account`에 넣지 않고 Stripe를 호출하지 않으며, 본인 호출은 `410`/`4018`이다. 계좌번호는 읽지 않는다. 프론트 순서는 `ONBOARD` 링크의 `url`로 이동하고, 복귀 후 `sync`, 그다음 `GET .../payout-accounts`다. 구매·정산에 넘길 `accountId`는 `sync`가 성공할 때만 생긴다. 링크 발급과 복귀 URL만으로는 계좌 행이 없다. 완료 후 다시 `ONBOARD`하면 `409`/`4019`이고, 변경은 `UPDATE`다. 예금주·계좌번호를 받아 인증을 요청하는 API는 없다. 로그인한 본인만 호출한다. 브라우저 Bearer를 받고, Gateway가 `X-Internal-Token`을 붙이면 그 `sub`와 경로 `userId`가 같아야 한다. 헤더가 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. `X-Service-Token`과 서비스 전용 조회 API는 없다.
+프론트·구매 연동은 `payout-account`와 `payout-accounts`만 쓴다. `POST`/`GET /api/v1/users/{userId}/account`는 사용하지 않는다. 본문을 받아도 `member_payout_account`에 넣지 않고 Stripe를 호출하지 않으며, 본인 호출은 `410`/`4018`이다. 계좌번호는 읽지 않는다. 프론트 순서는 `ONBOARD` 링크의 `url`로 이동하고, 복귀 후 `sync`, 그다음 `GET .../payout-accounts`다. 구매·정산에 넘길 `accountId`는 `sync`가 성공할 때만 생긴다. 링크 발급과 복귀 URL만으로는 계좌 행이 없다. 완료 후 다시 `ONBOARD`하면 `409`/`4019`다. 은행을 하나 더 붙일 때는 Stripe.js가 발급한 `btok_`만 `POST .../payout-accounts`로 보낸다. 회원 서버는 원본 계좌번호를 받지 않는다. `UPDATE`는 계좌 교체용이며 두 번째 은행을 추가하지 않는다. 예금주·계좌번호를 받아 인증을 요청하는 API는 없다. 로그인한 본인만 호출한다. 브라우저 Bearer를 받고, Gateway가 `X-Internal-Token`을 붙이면 그 `sub`와 경로 `userId`가 같아야 한다. 헤더가 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. `X-Service-Token`과 서비스 전용 조회 API는 없다. 구매배송은 로그인한 본인의 `GET /api/v1/users/{userId}/payout-accounts/{accountId}`로 계좌 상세를 조회한다.
 
 `purpose`가 `ONBOARD`이고 `member_stripe_account`가 없으면 대시보드 없는 연결 계정을 만든 뒤 `account_onboarding` 링크를 준다. 매핑이 있고 Stripe 조회가 미완료면 같은 타입의 링크만 다시 준다. 이미 지급 가능한 계정에 `ONBOARD`를 내면 `409`/`4019`이며 그 purpose로는 링크를 다시 발급하지 않는다. `UPDATE`는 지급 가능한 계정에만 주고 `account_update` 창을 연다. 링크 응답은 `url`, `expiresAt`, `purpose`, `linkType`이고 `acct_`는 넣지 않는다.
 
-복귀 화면 도착만으로는 저장하지 않는다. `POST .../payout-account/sync`가 성공할 때만 `ba_` 행을 upsert하고, 그때 구매·정산에 넘길 `accountId`가 생긴다. 은행 목록은 `Stripe-Version: 2026-11-18.preview`의 `GET /v1/accounts/{acct}/external_accounts?object=bank_account`다. `id`는 `external_account_id`, `last4`는 끝 4자리, `routing_number`가 20자 이하면 `bank_code`다. 외부 계좌 status `new`이고 수취 capability가 `active`이며 `requirements`의 현재 제출분이 없을 때만 `VERIFIED`다. `verification_failed` 또는 `errored`는 `FAILED`다. `tokenized_account_number_deactivated`와 그 외 미완료는 `PENDING`이다. Stripe의 `verified`, `validated` 문자열은 저장하지 않는다. 기본 계좌는 `VERIFIED` 가운데 `default_for_currency`가 참인 계좌다. 없으면 첫 `VERIFIED`다. `PENDING`은 기본이 아니고, 그 지정은 `409`/`4020`이다. 목록 호출이 실패하거나 `ba_`가 없으면 행을 만들지 않고 sync는 `502`/`5020`이다. Stripe 목록에 없는 기존 `ba_`는 소프트 삭제한다. 삭제는 `DELETE /api/v1/users/{userId}/payout-accounts/{accountId}`다. 본인만 호출하고, Stripe `DELETE /v1/accounts/{acct}/external_accounts/{ba}`가 성공한 뒤에만 로컬 행을 소프트 삭제한다. Stripe가 거절하면 로컬 행은 유지하고 `502`/`5020`이다. 같은 `ba_`는 한 행이다. 상태 조회는 요약 행을 쓰지 않는다. `registrationStatus`의 `COMPLETE`는 수취 capability가 `active`이고 현재 제출분이 없을 때만이며, 응답에 `acct_`를 넣지 않는다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 sync는 `404`/`4201`이다. 회원 원장이 없으면 `404`/`4200`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 `VERIFIED`로 두지 않는다. 다른 회원은 `403`/`4300`이다. `4019`와 `4020`은 409 대역 합의 전이다. 소셜 `400`/`4016`, `409`/`4017`과 겹치지 않는다. `4200`, `4201`, `5020`도 대역 합의 전이고 기존 코드 값과 겹치지 않는다.
+복귀 화면 도착만으로는 저장하지 않는다. `POST .../payout-account/sync`가 성공할 때만 `ba_` 행을 upsert하고, 그때 구매·정산에 넘길 `accountId`가 생긴다. 은행 목록은 `Stripe-Version: 2026-11-18.preview`의 `GET /v1/accounts/{acct}/external_accounts?object=bank_account`다. `id`는 `external_account_id`, `last4`는 끝 4자리, `routing_number`가 20자 이하면 `bank_code`다. 외부 계좌 status가 `new`, `verified`, `validated`이고 수취 capability가 `active`이며 `requirements`의 현재 제출분이 없을 때만 `VERIFIED`다. `verification_failed` 또는 `errored`는 `FAILED`다. `tokenized_account_number_deactivated`와 그 외 미완료는 `PENDING`이다. `FAILED`와 `PENDING`은 기본이 될 수 없다. 기본 계좌는 `VERIFIED` 가운데 `default_for_currency`가 참인 계좌다. 없으면 첫 `VERIFIED`다. `PENDING`은 기본이 아니고, 그 지정은 `409`/`4020`이다. 목록 호출이 실패하거나 `ba_`가 없으면 행을 만들지 않고 sync는 `502`/`5020`이다. Stripe 목록에 없는 기존 `ba_`는 소프트 삭제한다. 삭제는 `DELETE /api/v1/users/{userId}/payout-accounts/{accountId}`다. 본인만 호출하고, Stripe `DELETE /v1/accounts/{acct}/external_accounts/{ba}`가 성공한 뒤에만 로컬 행을 소프트 삭제한다. Stripe가 거절하면 로컬 행은 유지하고 `502`/`5020`이다. 같은 `ba_`는 한 행이다. 상태 조회는 요약 행을 쓰지 않는다. `registrationStatus`의 `COMPLETE`는 수취 capability가 `active`이고 현재 제출분이 없을 때만이며, 응답에 `acct_`를 넣지 않는다. 매핑이 없으면 상태는 `200`/`UNREGISTERED`이고 sync는 `404`/`4201`이다. 회원 원장이 없으면 `404`/`4200`이다. Stripe 호출에 실패하거나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 `VERIFIED`로 두지 않는다. 다른 회원은 `403`/`4300`이다. `4019`와 `4020`은 409 대역 합의 전이다. 소셜 `400`/`4016`, `409`/`4017`과 겹치지 않는다. `4200`, `4201`, `5020`도 대역 합의 전이고 기존 코드 값과 겹치지 않는다.
 
 목록·단건은 DB 요약이다. 구매는 `accountId`를 고른다. 정산 전달 필드는 `stripeAccountId`와 `externalAccountId`다. 전체 계좌번호는 응답에 없다. `VERIFIED`만 `PUT .../default`로 기본이 된다. 아니면 `409`/`4020`이다.
 
@@ -94,13 +94,13 @@ src/main/java/com/spark/user/
 3. 테스트 회원으로 `POST /api/v1/auth/login`하고 응답 헤더 `Authorization`을 저장한다.
 4. 본인 `userId`로 아래 `ONBOARD`를 호출하고, 응답 `url`로 브라우저를 연다. URL 전체를 로그나 채팅에 남기지 않는다.
 5. Stripe가 복귀 주소로 돌아오면 `status`만 믿지 말고 `sync`를 호출한다. 화면 도착만으로 계좌 행이나 `accountId`가 생기면 안 된다. 구매·정산에 넘길 `accountId`는 `sync` 성공 후에만 있다.
-6. 링크가 만료되면 같은 `purpose`로 4번을 다시 호출한다. 이미 지급 가능한 계정은 `ONBOARD`가 아니라 `UPDATE`다.
+6. 링크가 만료되면 같은 `purpose`로 4번을 다시 호출한다. 이미 지급 가능한 계정의 링크 재발급은 `UPDATE`다. 은행을 하나 더 붙일 때는 `btok_`를 `POST .../payout-accounts`로 보낸다.
 
-`scripts/link-stripe-account.ps1`은 격리 DB에 이미 있는 `acct_`를 수동으로 매핑할 때만 쓴다. 매핑이 없으면 `ONBOARD`가 계정을 만든다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`만 사람이 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 테이블이 없으면 `validate`로 기동이 실패한다. `member-social-account.sql`도 다시 실행하지 않는다. `Deploy-Dev`는 Stripe 환경변수를 넘기되 SQL은 실행하지 않는다. `Deploy-Prod`는 Stripe 환경변수를 넘기지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다. 연결 계정은 `dashboard`가 `none`이다. 플랫폼이 요구 정보를 받고, 완료 계정의 추가 등록은 `UPDATE`의 `account_update`다. 복귀 후 `sync`가 `ba_`를 저장한다. 이미 만든 Express 계정은 대시보드 종류를 바꿀 수 없다. 플랫폼 Stripe 계정 국가와 판매자 연결 계정 국가는 다르다. 한국은 플랫폼 가입 국가가 아니다. Sandbox 미실행. 이 거절과 ONBOARD 뒤 VERIFIED 목록은 이번에도 Sandbox로 확인하지 않았다. 연동 계약은 위 순서와 `410`/`4018`로 문서에 확정한다.
+`scripts/link-stripe-account.ps1`은 격리 DB에 이미 있는 `acct_`를 수동으로 매핑할 때만 쓴다. 매핑이 없으면 `ONBOARD`가 계정을 만든다. 공유 Dev에 배포하려면 대상 DB에 `docs/sql/member-stripe-account.sql`만 사람이 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 테이블이 없으면 `validate`로 기동이 실패한다. `member-social-account.sql`도 다시 실행하지 않는다. `Deploy-Dev`와 `Deploy-Prod`는 저장소 Secret `STRIPE_SECRET_KEY`를 컨테이너 환경변수 `STRIPE_SECRET_KEY`로 넘긴다. 별도 Prod 키 이름은 없다. SQL은 실행하지 않는다. 계정 ID와 비밀키는 저장소에 적지 않는다. 연결 계정은 `dashboard`가 `none`이다. 플랫폼이 요구 정보를 받는다. 첫 신원 인증은 `ONBOARD`다. 완료 계정의 은행 추가는 `POST .../payout-accounts`의 `btok_`다. `UPDATE`의 `account_update`는 기존 은행을 바꾼다. 복귀 후 `sync`가 `ba_`를 저장한다. 이미 만든 Express 계정은 대시보드 종류를 바꿀 수 없다. 플랫폼 Stripe 계정 국가와 판매자 연결 계정 국가는 다르다. 한국은 플랫폼 가입 국가가 아니다. 로컬 Sandbox에서 같은 테스트 회원의 은행 두 개가 Stripe 목록에 같이 남고, sync 뒤 회원 DB와 `GET payout-accounts`에서 `VERIFIED` 두 행으로 조회됐다. 다시 sync해도 행이 늘거나 줄지 않았다. 공유 Dev DB는 실행하지 않았다. 연동 계약은 위 순서와 `410`/`4018`로 문서에 확정한다.
 
 ### 구매·프론트 요청과 응답
 
-연동은 `payout-account`와 `payout-accounts`만 쓴다. 순서는 `ONBOARD` 링크, `url` 이동, 복귀 후 `sync`, `GET payout-accounts`다. 구매·정산에 넘길 `accountId`는 `sync` 성공 후에만 있다. `POST`/`GET /account`는 호출하지 않는다. 인증은 로그인 Bearer다. Gateway를 통하면 `X-Internal-Token`의 `sub`가 경로 `userId`와 같아야 한다. 계좌번호는 요청에 넣지 않는다.
+연동은 `payout-account`와 `payout-accounts`만 쓴다. 순서는 `ONBOARD` 링크, `url` 이동, 복귀 후 `sync`, `GET payout-accounts`다. 은행을 하나 더 붙일 때는 플랫폼 publishable key로 `stripe.createToken("bank_account", ...)`를 호출하고, 응답 `btok_`만 `POST /api/v1/users/{userId}/payout-accounts`에 넣는다. 토큰의 국가와 통화는 연결 계정과 같아야 한다. 구매·정산에 넘길 `accountId`는 `sync` 성공 후에만 있다. 구매는 `verificationStatus`가 `VERIFIED`인 행만 고른다. `POST`/`GET /account`는 호출하지 않는다. 인증은 로그인 Bearer다. Gateway를 통하면 `X-Internal-Token`의 `sub`가 경로 `userId`와 같아야 한다. 원본 계좌번호는 요청에 넣지 않는다.
 
 `ONBOARD` 요청:
 
@@ -120,7 +120,14 @@ POST /api/v1/users/{userId}/payout-account/onboarding-link
 }
 ```
 
-완료된 계정의 추가 등록은 `{"purpose":"UPDATE"}`이고 `linkType`은 `account_update`이다. 그 창에서 은행을 바꾼 뒤 `sync`를 호출한다. 완료 계정에 `ONBOARD`를 내면 `409`/`4019`이다.
+완료된 계정의 계좌 교체는 `{"purpose":"UPDATE"}`이고 `linkType`은 `account_update`이다. 그 창은 기존 은행을 바꾼다. 두 번째 은행은 아래처럼 `btok_`만 보낸다. 완료 계정에 `ONBOARD`를 내면 `409`/`4019`이다.
+
+```json
+POST /api/v1/users/{userId}/payout-accounts
+{"bankAccountToken":"btok_..."}
+```
+
+`201`은 추가된 요약 한 건이다. `btok_`가 아니면 `400`/`4000`이다. 매핑이 없으면 `404`/`4201`이다. 수취가 끝나지 않았으면 `409`/`4019`이다. Stripe가 거절하면 `502`/`5020`이고 행을 만들지 않는다.
 
 복귀 후 `POST /api/v1/users/{userId}/payout-account/sync`가 성공해야 아래 `accountId`가 생긴다. 구매는 그 `accountId`를 고르고, 지급 전달에 `stripeAccountId`와 `externalAccountId`를 쓴다. 링크 응답과 복귀 URL만으로는 이 행이 없다.
 
@@ -143,23 +150,28 @@ POST /api/v1/users/{userId}/payout-account/onboarding-link
 
 `GET /api/v1/users/{userId}/payout-account/status`는 요약이 아니다. 매핑이 없으면 `{"userId":"...","registrationStatus":"UNREGISTERED"}`다. 지급 가능하면 `registrationStatus`만 `COMPLETE`다.
 
-목록은 `GET /api/v1/users/{userId}/payout-accounts`, 단건은 `GET .../payout-accounts/{accountId}`다. 기본 지정은 `PUT .../payout-accounts/{accountId}/default`이고 본문이 없다. `PENDING`이면 `409`/`4020`이다. 삭제는 `DELETE .../payout-accounts/{accountId}`다. 성공은 `204`이고, Stripe 삭제가 성공한 뒤에만 소프트 삭제한다. Stripe가 거절하면 `502`/`5020`이고 행은 남는다.
+목록은 `GET /api/v1/users/{userId}/payout-accounts`, 단건은 `GET .../payout-accounts/{accountId}`다. 구매배송도 이 본인 단건을 조회한다. 서비스 전용 API는 없다. 기본 지정은 `PUT .../payout-accounts/{accountId}/default`이고 본문이 없다. `VERIFIED`만 기본이 된다. `FAILED`와 `PENDING`은 `409`/`4020`이다. 삭제는 `DELETE .../payout-accounts/{accountId}`다. 성공은 `204`이고, Stripe 삭제가 성공한 뒤에만 소프트 삭제한다. Stripe가 거절하면 `502`/`5020`이고 행은 남는다.
 
 ## Stripe 설정 이름
 
-`local`의 `application-local.yml`과 `dev`의 `application-dev.yml`이 같은 환경변수 이름을 읽는다. 기본값은 비어 있거나 아래 표와 같다. 값이 없어도 회원 서비스는 기동하고, 온보딩 호출만 `502`/`5020`이다. `application-dev.yml`에는 localhost 주소를 적지 않는다. `.env.stripe.local`은 `local`이 추가로 가져오고 Git에는 올리지 않는다. `application-prod.yml`과 `Deploy-Prod`는 이 설정을 넣지 않는다.
+`local`, `dev`, `prod`가 같은 환경변수 이름을 읽는다. `local`의 복귀·갱신 주소 기본값은 비어 있다. `dev`와 `prod`는 아래 주소로 동작하고, 같은 이름의 환경변수가 있으면 덮어쓴다. URL Secret은 필수가 아니다. 비밀키가 없어도 회원 서비스는 기동하고, 온보딩 호출만 `502`/`5020`이다. `application-dev.yml`에는 localhost 주소를 적지 않는다. `.env.stripe.local`은 `local`이 추가로 가져오고 Git에는 올리지 않는다.
+
+| 프로필 | 복귀 기본값 | 갱신 기본값 |
+|---|---|---|
+| `dev` | `https://dev-frontend-user-lemon.vercel.app/mypage/accounts` | 복귀 주소 뒤에 `?stripe=refresh` |
+| `prod` | `https://www.respark.shop/mypage/accounts` | 복귀 주소 뒤에 `?stripe=refresh` |
 
 | 프로퍼티 | 환경변수 | 비었을 때 |
 |---|---|---|
 | `stripe.connect.secret-key` | `STRIPE_SECRET_KEY` | 온보딩 호출이 `502`/`5020` |
-| `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` | 온보딩 호출이 `502`/`5020` |
-| `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` | 온보딩 호출이 `502`/`5020` |
+| `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` | `local`은 온보딩 호출이 `502`/`5020`. `dev`·`prod`는 위 기본 URL |
+| `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` | `local`은 온보딩 호출이 `502`/`5020`. `dev`·`prod`는 위 기본 URL |
 | `stripe.connect.api-base-url` | `STRIPE_API_BASE_URL` | `https://api.stripe.com` |
 | `stripe.connect.api-version` | `STRIPE_API_VERSION` | `2026-11-18.preview` |
 | `stripe.connect.country` | `STRIPE_CONNECT_COUNTRY` | `us` |
 | `stripe.connect.currency` | `STRIPE_CONNECT_CURRENCY` | `usd` |
 
-`Deploy-Dev`만 이 환경변수를 `GOOGLE_CLIENT_ID`와 같이 Actions Secret에서 컨테이너로 넘긴다. 필수 시크릿 목록에는 넣지 않는다. Secret이 없어도 로그인 배포는 중단되지 않는다. 비어 있는 값은 컨테이너에 넣지 않아 위 기본값을 지우지 않는다. 연결 계정 국가와 통화의 기본값은 `us`, `usd`이고 `STRIPE_CONNECT_COUNTRY`, `STRIPE_CONNECT_CURRENCY`로만 덮인다. 플랫폼 Stripe 계정 국가와 판매자 연결 계정 국가는 다르다. 한국은 플랫폼 가입 국가가 아니다. 배송지 country는 연결 계정 국가로 복사하지 않는다. Dev 온보딩에는 `STRIPE_SECRET_KEY`, `STRIPE_CONNECT_RETURN_URL`, `STRIPE_CONNECT_REFRESH_URL` 세 Secret이 필요하다. 복귀·갱신 주소는 실제 프론트 주소여야 한다. 값은 저장소, 워크플로, 로그에 적지 않는다. 상태 조회의 매핑 없음은 Stripe를 호출하지 않는다. 계정 생성, 링크, sync, 매핑이 있는 상태 조회는 설정이 없으면 `502`/`5020`이다. 배포 전에 사람이 `docs/sql/member-stripe-account.sql`만 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 테이블이 없으면 `validate`에서 기동이 실패한다. 워크플로는 SQL을 실행하지 않는다.
+`Deploy-Dev`와 `Deploy-Prod`는 저장소 Secret `STRIPE_SECRET_KEY` 하나를 컨테이너 환경변수 `STRIPE_SECRET_KEY`로 넘긴다. 별도 Prod 키 이름은 없다. Dev는 비어 있는 Stripe 값을 컨테이너에 넣지 않아 위 기본값을 지우지 않는다. 필수 시크릿 목록에는 넣지 않아, 비밀키가 없어도 로그인 배포는 중단되지 않는다. Prod는 SSH 액션 `env`, `with.envs`, 원격 `docker run -e STRIPE_SECRET_KEY`로 같은 값을 넘긴다. `application-prod.yml`의 `stripe.connect.secret-key`가 그 환경변수를 읽는다. 복귀·갱신 URL Secret은 Prod 잡에 넣지 않는다. 연결 계정 국가와 통화의 기본값은 `us`, `usd`이고 `STRIPE_CONNECT_COUNTRY`, `STRIPE_CONNECT_CURRENCY`로만 덮인다. 플랫폼 Stripe 계정 국가와 판매자 연결 계정 국가는 다르다. 한국은 플랫폼 가입 국가가 아니다. 배송지 country는 연결 계정 국가로 복사하지 않는다. 비밀키 값은 저장소, 워크플로, 로그에 적지 않는다. 상태 조회의 매핑 없음은 Stripe를 호출하지 않는다. 계정 생성, 링크, sync, 매핑이 있는 상태 조회는 설정이 없으면 `502`/`5020`이다. 배포 전에 사람이 `docs/sql/member-stripe-account.sql`만 적용한다. Dev에서 `member-init.sql`을 다시 실행하지 않는다. 테이블이 없으면 `validate`에서 기동이 실패한다. 워크플로는 SQL을 실행하지 않는다.
 
 ## HS256 로컬 테스트
 
@@ -475,7 +487,7 @@ Write-Output ("JWT 설정 파일: " + (Join-Path $jwtDir "jwt.env"))
 | 확인함 | `server.port: 0`, `forward-headers-strategy: framework`, springdoc 경로. 개인 `.env`는 유지하고 DB 접속값만 넣은 별도 실행. 접속 URL에 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 붙였다. 프로필 `local`, Eureka 꺼짐, `127.0.0.1:13306`의 `member_boot_check`. Tomcat `51963`에서 Swagger `200`, `/v3/api-docs` `200`, swagger-config의 `persistAuthorization`은 true. `GET /api/v1/terms` `200`, 약관 4건(SERVICE, PRIVACY, PAYMENT, MARKETING). 브라우저에서 토큰이 유지되는지는 확인하지 않았다. SQL은 다시 적용하지 않았다 |
 | 이전 검증 | 기존 가입 계정 로그인 `200`, `Authorization: Bearer` 발급, 같은 토큰으로 본인 조회 `200`. `./gradlew test` 62건 통과, 실패 0, 건너뜀 0. 관련 코드 변경이 없어 반복하지 않았다 |
 | 미검증 | 신규 가입 `201`, 브라우저에서 Swagger 토큰 유지, 팀원 PC 재현, 이번 변경 뒤의 세 프로필 기동, 실제 Dev·Prod 배포, Prod Eureka 등록, Gateway 호출. Dev·Prod Secret 값 |
-| 배포 담당자 | 이 PR에 이미 포함된 `.github/workflows/gradle.yml` 차이. 주석인 Deploy-Dev와 활성 Deploy-Prod의 MAIL·JWT Secret 요구다. 이 문서 작업에서 워크플로는 바꾸지 않았다 |
+| 배포 담당자 | 당시 문서 작업의 기록이다. 현재 `Deploy-Dev`와 `Deploy-Prod`는 모두 활성이다 |
 
 ### 5. Eureka 등록까지 테스트
 
@@ -502,11 +514,11 @@ DB 없는 기존 테스트는 `standalone` 프로필로 유지한다. `./gradlew
 
 ## 환경변수
 
-local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml`, `application-dev.yml`, `application-prod.yml`은 이 포트를 다시 정하지 않는다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `http://eureka:8761/eureka/`에 등록하고 조회하며, 인스턴스 IP를 우선한다. Deploy-Prod는 같은 등록 설정을 컨테이너에 넣는다.
+local·dev·prod 포트는 공통 `server.port: 0`이다. `application-local.yml`, `application-dev.yml`, `application-prod.yml`은 이 포트를 다시 정하지 않는다. `.env`의 `SERVER_PORT`는 이 포트를 바꾸지 않는다. 프로세스 환경변수 `SERVER_PORT`가 있으면 그 포트를 쓴다. 활성 `Deploy-Prod`는 `SERVER_PORT`를 넘기지 않는다. 로컬 Eureka 등록은 `EUREKA_CLIENT_ENABLED=true`일 때만 하고, 주소 기본값은 `http://localhost:8761/eureka/`다. Dev 프로필의 기본 주소는 배포가 주입하는 `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE`이고, 값이 없으면 `http://eureka:8761/eureka/`다. `local`은 `dev` 프로필을 켜지 않아 공유 Dev Eureka로 등록하지 않는다. Prod는 `http://eureka:8761/eureka/`에 등록하고 조회하며, 인스턴스 IP를 우선한다. 그 등록 설정은 `application-prod.yml`에 있다. Deploy-Prod 스크립트는 Eureka 환경변수를 다시 넣지 않는다.
 
-로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급한다. 검증은 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`가 있을 때 Spring Security가 HS256만 허용한다. `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64이고 기본 비밀값은 없다. 형식이 아니거나 32바이트보다 짧으면 기동하지 않으며 값은 로그에 남지 않는다. 발급 설정이 하나라도 없으면 로그인 성공으로 응답하지 않는다. 비밀값이나 발급자, 대상이 없으면 보호 API는 401이다. 비어 있지 않은 `JWT_SECRET_BASE64`는 issuer, audience가 없어도 기동 때 형식과 디코딩 후 32바이트를 검사한다. 값이 비어 있으면 그 검사에서 기동을 막지 않는다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 화면에는 JWT가 필요 없다. 이미 받은 RS256 토큰은 거절되므로 다시 로그인한다. 주석인 `Deploy-Dev`는 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. 그 job은 주석이라 실행되지 않는다. 활성 `Deploy-Prod`는 Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. job 환경변수, SSH `envs`, 필수값 검사, `docker run -e` 네 곳을 바꿨다. 필수값 검사 다음에 `Hs256Secret`과 같은 형식·길이 검사를 둔다. 공백뿐이거나 표준 Base64 디코딩에 실패하면 길이 결과와 관계없이 멈춘다. 디코딩한 길이가 32바이트보다 짧아도 멈춘다. 키 원문과 디코딩 결과는 로그에 남기지 않는다. 두 검사 모두 `docker rm -f user-service`보다 먼저다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`과 Prod Secret `JWT_ISSUER_PROD`, `JWT_AUDIENCE_PROD`, `JWT_ACCESS_TOKEN_TTL_PROD` 전달은 유지한다. GitHub Secret 등록과 Dev·Prod 배포는 하지 않았다. Secret이 없거나 표준 Base64가 아니거나 디코딩한 길이가 32바이트보다 짧으면 `main` 머지는 운영 배포 검사에서 실패하고, 그때 기존 컨테이너는 지우지 않는다.
+로컬 `local`/`dev`는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 읽는다. 워크플로 환경변수 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`가 있으면 그 값이 우선한다. `DB_URL`이 없을 때 local·dev 기본값은 `jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이고, 사용자 기본값은 `root`다. 비밀번호 기본값은 없다. `prod`는 URL 기본값이 없어서 비밀값이 없으면 기동하지 않는다. 로그인 JWT는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`이 모두 있을 때만 발급한다. 검증은 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`가 있을 때 Spring Security가 HS256만 허용한다. `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64이고 기본 비밀값은 없다. 형식이 아니거나 32바이트보다 짧으면 기동하지 않으며 값은 로그에 남지 않는다. 발급 설정이 하나라도 없으면 로그인 성공으로 응답하지 않는다. 비밀값이나 발급자, 대상이 없으면 보호 API는 401이다. 비어 있지 않은 `JWT_SECRET_BASE64`는 issuer, audience가 없어도 기동 때 형식과 디코딩 후 32바이트를 검사한다. 값이 비어 있으면 그 검사에서 기동을 막지 않는다. 만료 시간은 `JWT_ACCESS_TOKEN_TTL`이다. 로컬 예시와 `.env.example`은 `PT1H`다. Dev·Prod도 1시간을 쓰려면 배포용 TTL 값 `JWT_ACCESS_TOKEN_TTL`, `JWT_ACCESS_TOKEN_TTL_PROD`에 `PT1H`를 넣는다. 발급되면 로그인 200의 `Authorization` 응답 헤더로 전달한다. 약관 조회와 Swagger 화면에는 JWT가 필요 없다. 이미 받은 RS256 토큰은 거절되므로 다시 로그인한다. 활성 `Deploy-Dev`는 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. 발급자, 대상, 유효 시간은 `application-dev.yml`에 있다. 활성 `Deploy-Prod`는 Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. 연결은 job 환경변수, SSH `envs`, 비어 있음 검사, `docker run -e`다. 비어 있음 검사는 `docker login`보다 먼저다. 현재 Prod 스크립트에는 형식·길이 검사가 없고, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`도 넘기지 않는다. GitHub Secret 등록과 Dev·Prod 배포는 하지 않았다. Secret이 없으면 `main` 머지의 운영 배포는 기존 컨테이너를 지우기 전에 실패한다. 형식만 잘못된 값은 그 검사에서 걸리지 않는다.
 
-SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정이 있으면 `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. 배포는 `smtp.gmail.com`, `587`, `true`를 컨테이너에 넣고, 계정·발신 주소·앱 비밀번호만 Secret으로 둔다.
+SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_STARTTLS`를 읽는다. 호스트가 없으면 메일을 보내지 않는다. 계정이 있으면 `MAIL_SMTP_STARTTLS=true`가 아니면 기동하지 않는다. `Deploy-Dev`는 `application-dev.yml`의 `smtp.gmail.com`, `587`, `true`를 쓰고, 계정·발신 주소·앱 비밀번호를 Secret으로 넣는다. `Deploy-Prod`는 `MAIL_USERNAME`과 `MAIL_PASSWORD`만 넘긴다. `MAIL_HOST`, `MAIL_PORT`, `MAIL_SMTP_STARTTLS`, `MAIL_FROM`은 prod 프로필과 그 잡에 없다. 호스트가 없으면 prod는 메일을 보내지 않고 기동한다.
 
 `JWT_SECRET_BASE64`는 회원 서비스 컨테이너에 전달한다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값, `JWT_ISSUER`, `JWT_AUDIENCE`가 필요하다. 이 저장소는 Gateway 설정과 배포 Secret을 바꾸지 않는다.
 
@@ -528,19 +540,19 @@ Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 | 유효 시간 | `JWT_ACCESS_TOKEN_TTL` | `JWT_ACCESS_TOKEN_TTL_PROD` |
 | Gateway 내부 토큰 | `GATEWAY_INTERNAL_TOKEN_SECRET` | 이번 변경에서 전달하지 않음 |
 | Google Client ID | `GOOGLE_CLIENT_ID` | `GOOGLE_CLIENT_ID` |
-| Stripe 비밀키 | `STRIPE_SECRET_KEY` | 이번 변경에서 전달하지 않음 |
-| Stripe 복귀 주소 | `STRIPE_CONNECT_RETURN_URL` | 이번 변경에서 전달하지 않음 |
-| Stripe 갱신 주소 | `STRIPE_CONNECT_REFRESH_URL` | 이번 변경에서 전달하지 않음 |
+| Stripe 비밀키 | `STRIPE_SECRET_KEY` | `STRIPE_SECRET_KEY` (같은 저장소 Secret) |
+| Stripe 복귀 주소 | 선택 `STRIPE_CONNECT_RETURN_URL`. 없으면 dev 기본 URL | yml 기본 URL. URL Secret은 넘기지 않음 |
+| Stripe 갱신 주소 | 선택 `STRIPE_CONNECT_REFRESH_URL`. 없으면 복귀 URL + `?stripe=refresh` | yml 기본 URL. URL Secret은 넘기지 않음 |
 
 Google ID 토큰 audience는 로컬, Dev, Prod가 모두 환경변수 `GOOGLE_CLIENT_ID`를 읽는다. 저장소 Secret `GOOGLE_CLIENT_ID`는 이미 등록되어 있고, `Deploy-Dev`와 `Deploy-Prod`가 그 값을 컨테이너 환경변수 `GOOGLE_CLIENT_ID`로 넣는다. `_DEV`, `_PROD`로 나누지 않고 `vars.*`도 쓰지 않는다. 프론트 `AUTH_GOOGLE_ID`는 그 값과 같아야 한다. Client Secret은 회원 서비스와 Gateway에 넣지 않는다. 로컬은 저장소 루트 `.env`의 `GOOGLE_CLIENT_ID`를 쓴다. 로컬 값이 없으면 앱과 이메일 가입·로그인은 기동하고, Google 인증은 성공으로 처리하지 않는다. 값은 저장소, 로그, 문서에 적지 않는다.
 
-DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱은 외부에서 주입한 전체 JDBC URL을 쓴다. Dev·Prod Secret에는 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 포함한 전체 URL을 넣는다. Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 이 예시를 워크플로 파일에 적지 않는다. 주석인 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 주소는 `http://eureka:8761/eureka/`이고, Deploy-Prod가 등록, 조회, IP 우선을 컨테이너 환경변수로 넣는다.
+DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱은 외부에서 주입한 전체 JDBC URL을 쓴다. Dev·Prod Secret에는 `serverTimezone=Asia/Seoul&characterEncoding=UTF-8`을 포함한 전체 URL을 넣는다. Dev 예시는 `jdbc:mysql://mysql/user?serverTimezone=Asia/Seoul&characterEncoding=UTF-8`이다. 이 예시를 워크플로 파일에 적지 않는다. 활성 Dev 잡은 `SPRING_DATASOURCE_URL`, 활성 Prod 잡은 `DB_URL_PROD`다. Docker Hub와 Prod SSH는 Organization Secret `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HOST_EC2`, `EC2_KEY`를 쓴다. Kafka Secret은 넣지 않는다. Prod Eureka 주소는 `application-prod.yml`의 `http://eureka:8761/eureka/`다. Deploy-Prod 스크립트는 그 주소를 컨테이너 환경변수로 다시 넣지 않는다.
 
 ## 배포
 
-가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. 이 저장소의 `Deploy-Dev` job은 아직 주석이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하거나 이 job을 켜지 않는다. 주석 안의 `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, Gmail SMTP, Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 유지한다. 활성 `Deploy-Prod`는 Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. RSA 키 이름은 뺐다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
+가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. `Deploy-Dev`는 활성이다. 공유 Dev의 `user` 스키마에 초기 SQL을 적용하지 않는다. `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, 메일 계정·발신 주소·앱 비밀번호, `JWT_SECRET_BASE64`, `GATEWAY_INTERNAL_TOKEN_SECRET`, `GOOGLE_CLIENT_ID`를 넣는다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 `application-dev.yml`에 있다. Stripe 비밀키는 비어 있지 않을 때만 넘긴다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
 
-`Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. 같은 잡은 `EUREKA_CLIENT_ENABLED=true`, 등록·조회, `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/`, `EUREKA_INSTANCE_PREFER_IP_ADDRESS=true`를 넣는다. 컨테이너가 실행 중이면 Gateway `127.0.0.1:8000`의 `GET /api/v1/terms`와 discovery locator 경로 `GET /user-service/api/v1/terms`를 5초 간격으로 최대 3분 확인한다. 둘 중 하나가 `200`이면 배포가 성공한다. 현재 팀 Gateway에는 `/api/v1/terms` 직접 라우트가 없고, locator가 소문자 서비스 이름 `user-service`를 앞에 붙인다. 운영 서버에서 이 호출은 이번 변경으로 실행하지 않았다.
+`Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. Eureka 등록은 `application-prod.yml`에 있고, 스크립트는 그 값을 환경변수로 다시 넣지 않는다. 성공 판정은 컨테이너가 실행 중인지다. Gateway `GET /api/v1/terms` 확인은 이 스크립트에 없다. 현재 스크립트는 `MAIL_USERNAME`, `MAIL_PASSWORD`, `JWT_SECRET_BASE64`, `GOOGLE_CLIENT_ID`, `STRIPE_SECRET_KEY`를 넘긴다. `MAIL_FROM`, `MAIL_HOST`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`, `GATEWAY_INTERNAL_TOKEN_SECRET`은 넘기지 않는다.
 
 `docs/sql/member-init.sql`은 배포 잡이 실행하지 않는다. `USE`가 없고, 실행 전에 선택한 빈 스키마에만 적용한다. `docs/sql/email-verification-limit.sql`도 배포 잡이 실행하지 않는다. `USE member`가 있는 `docs/sql/member-schema.sql`은 Dev·Prod의 `user` 데이터베이스에 실행하지 않는다. 빈 로컬 DB는 `docs/sql/member-init.sql`을 한 번 실행한다. 테이블이 있는 로컬 DB는 `docs/sql/member-social-account.sql`만 실행한다. 공유 Dev `user`에는 `docs/sql/member-social-account.sql`이 이미 적용되어 `member_social_account` 테이블과 이메일 용도 `SOCIAL_SIGNUP`이 있다. 그 파일과 `docs/sql/member-init.sql`은 공유 Dev에서 다시 실행하지 않는다. 정산 테이블은 배포 전에 사람이 `docs/sql/member-stripe-account.sql`만 적용한다. 배포 잡은 그 SQL을 실행하지 않는다. 이미 적용된 환경은 재실행이 필요 없고, 이번 CHECK 교체는 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다. Prod에 이 엔티티가 들어가기 전에는 `docs/sql/member-social-account.sql`만 한 번 필요하고, `docs/sql/member-init.sql`은 실행하지 않는다. 배포 잡은 SQL을 실행하지 않는다. 첫 배포 전에 운영 `user` 스키마에 `email_verification_limit`을 포함한 매핑 테이블이 있는지 확인한다.
 
@@ -548,21 +560,15 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱�
 
 ### HS256 배포
 
-워크플로 변경은 활성 `Deploy-Prod`에 반영했다. RSA 키 검사와 전달을 빼고, Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`과 Prod Secret `JWT_ISSUER_PROD`, `JWT_AUDIENCE_PROD`, `JWT_ACCESS_TOKEN_TTL_PROD`는 그대로다. 반영한 네 곳은 아래다.
+활성 `Deploy-Prod`는 Prod Secret `JWT_SECRET_BASE64_PROD`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. 연결은 job 환경변수, SSH `envs`, `: "${JWT_SECRET_BASE64:?JWT secret missing}"`, `docker run -e JWT_SECRET_BASE64`다. 이 필수값 검사는 `docker login`보다 먼저다. Secret이 없으면 잡은 실패하고 기존 컨테이너는 지우지 않는다. 현재 스크립트에는 Base64 형식·길이 검사가 없다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`과 `JWT_ISSUER_PROD`, `JWT_AUDIENCE_PROD`, `JWT_ACCESS_TOKEN_TTL_PROD`도 넘기지 않는다. `application-prod.yml`에도 그 세 값이 없다. 발급과 검증 빈은 비밀값·발급자·대상이 모두 있을 때만 생긴다.
 
-- job 환경변수: `JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64_PROD }}`
-- SSH `envs`: `JWT_SECRET_BASE64`
-- 필수값 검사: `: "${JWT_SECRET_BASE64:?JWT secret missing}"`. 이 검사는 `docker login`, `docker pull`, `docker rm -f user-service`보다 먼저다. Secret이 없으면 잡은 실패하고 기존 컨테이너는 지우지 않는다.
-- 형식·길이 검사: 필수값 다음에 `Hs256Secret`과 같이 앞뒤 공백을 뺀 표준 Base64인지 보고, 디코딩한 길이가 32바이트 이상인지 본다. 공백뿐이거나 디코딩에 실패하면 `JWT secret format invalid`로 멈추고 길이 검사는 하지 않는다. 32바이트보다 짧으면 `JWT secret too short`로 멈춘다. 키 원문과 디코딩 결과는 출력하지 않는다. 이 검사도 `docker login`, `docker pull`, `docker rm -f user-service`, `docker run`보다 먼저다.
-- `docker run -e JWT_SECRET_BASE64`
-
-주석인 `Deploy-Dev`는 켜지 않았다. 이번 형식·길이 검사는 넣지 않았다. 주석 안에 Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 매핑하는 job 환경변수, 빈 값 검사, `docker run -e`가 있다. issuer, audience, TTL도 있다.
+`Deploy-Dev`는 활성이다. Dev Secret `JWT_SECRET_BASE64`를 컨테이너 환경변수 `JWT_SECRET_BASE64`로 넣는다. 발급자, 대상, 유효 시간은 `application-dev.yml`에 있다.
 
 Secret 등록과 배포 검증은 하지 않았다.
 
 - GitHub Secret `JWT_SECRET_BASE64`, `JWT_SECRET_BASE64_PROD`는 등록하지 않았다. 값은 32바이트 이상 키의 표준 Base64다. 로컬 `.env`의 키와 분리한다. 저장소와 이 문서에는 값을 적지 않는다.
 - Dev 잡 활성화, Dev 배포, Prod 배포, Gateway 경유 호출, 머지는 하지 않았다. 이 항목은 미검증이다.
-- `JWT_SECRET_BASE64_PROD`가 없거나, 표준 Base64가 아니거나, 디코딩한 길이가 32바이트보다 짧으면 다음 `main` 머지의 Deploy-Prod는 기존 컨테이너를 지우기 전에 실패한다.
+- `JWT_SECRET_BASE64_PROD`가 없으면 다음 `main` 머지의 Deploy-Prod는 `docker login` 전에 실패하고 기존 컨테이너를 지우지 않는다. 현재 스크립트는 표준 Base64와 32바이트 길이를 검사하지 않는다. 형식만 잘못된 값이 있으면 검사는 통과하고 컨테이너를 바꾼 뒤 기동에서 실패할 수 있다.
 - Secret을 컨테이너에 넣기 전에는 그 환경의 로그인 발급이 연결되지 않고 보호 API는 401이다.
 - Gateway가 토큰을 직접 검증하면 같은 환경의 HS256 비밀값, issuer, audience가 필요하다. Gateway 저장소와 배포 Secret은 바꾸지 않았다. 강사 예제 필터가 요구하는 `type=access`, `jti`, `loginId`, Redis 폐기 조회, 내부 토큰은 이 토큰에 없다.
 - 기존 RS256 토큰은 거절된다. 사용자는 다시 로그인한다.
@@ -576,5 +582,5 @@ Secret 등록과 배포 검증은 하지 않았다.
 | 로컬 MySQL | 기존 `user-signup-mysql` `127.0.0.1:13306`의 `member_boot_check`를 다시 시작했다. 새 컨테이너와 초기 SQL은 없다. 이번 라운드에서 `protectedResourcesRejectAnonymousOtherMembersAndAdmin`은 반복하지 않았다. 이전 확인은 PATCH `200` 뒤 GET 닉네임 `changed`, 미인증 `401`/`4103`, 타인 `403`/`4300`이다 |
 | HS256 로그인 | 같은 DB에서 `loginWithStoredHashReadsOwnProfile` 1건 통과, 실패 0, 건너뜀 0. 로그인 `200`, 응답 헤더 `Authorization`은 `Bearer`, 본문에 토큰 없음, 헤더 `alg`는 HS256, 본인 조회 `200`. 픽스처 삭제 후 `login-access-it-` 회원은 0건이다. 확인 후 기존 컨테이너는 멈췄다 |
 | 로컬 절차 | macOS는 `bash ./gradlew bootRun`, Windows PowerShell은 `.\gradlew.bat bootRun`이다. 키 생성은 [로컬 JWT 비밀값](#로컬-jwt-비밀값)의 macOS `openssl`과 Windows PowerShell이다. 이번 라운드에서 `bootRun`과 Swagger는 반복하지 않았다 |
-| 배포 전 키 검사 | 활성 `Deploy-Prod` 스크립트를 로컬 bash와 mawk 1.3.4로 실행했다. 임시 값만 썼고 운영 Secret과 운영 컨테이너는 쓰지 않았다. 빈 키는 종료 코드 1, `JWT secret missing`이고 `docker`는 호출되지 않았다. `not-base64!!!`와 디코딩에 실패하는 긴 문자열은 종료 코드 1, `JWT secret format invalid`이며 `JWT secret too short`는 나오지 않았고 `docker rm`·`docker run`에 도달하지 않았다. 31바이트 표준 Base64는 종료 코드 1, `JWT secret too short`이고 `docker rm`·`docker run`에 도달하지 않았다. 32바이트 표준 Base64는 검사를 통과해 종료 코드 0이었다. 통과 확인은 `docker` 호출 앞에서 멈췄다. stderr에 키 원문과 디코딩 결과는 없었다. 같은 스크립트의 판정은 Java `Base64.getDecoder()`와 `Hs256Secret`의 공백, 표준 Base64, 디코딩 후 32바이트 규칙과 맞았다 |
-| 미검증 | 프론트 서버의 HS256 대응과 종단 간 로그인. 실제 운영 Secret `JWT_SECRET_BASE64_PROD` 등록과 운영 배포 검증. Dev 잡 활성화, Dev 배포, Gateway 경유 호출, 머지 |
+| 배포 전 키 검사 | 현재 `Deploy-Prod` 스크립트는 값이 비었는지만 본다. 표준 Base64와 32바이트 길이 검사는 없다. 이전 스크립트에서 빈 값, 잘못된 Base64, 31바이트를 거절한 기록은 이 파일에 남아 있지 않다 |
+| 미검증 | 프론트 서버의 HS256 대응과 종단 간 로그인. 실제 운영 Secret 등록과 Dev·Prod 배포. Gateway 경유 호출, 머지 |

@@ -5,6 +5,7 @@ import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
 import com.spark.user.member.entity.Member;
 import com.spark.user.member.repository.MemberRepository;
+import com.spark.user.payout.dto.request.PayoutBankAccountCreateRequestDto;
 import com.spark.user.payout.dto.request.PayoutOnboardingLinkRequestDto;
 import com.spark.user.payout.dto.response.PayoutAccountResponseDto;
 import com.spark.user.payout.dto.response.PayoutAccountStatusResponseDto;
@@ -84,6 +85,27 @@ public class PayoutOnboardingService {
             return onboard(member, mapping);
         }
         return update(mapping);
+    }
+
+    @Transactional
+    public PayoutAccountResponseDto addBankAccount(UUID userId, PayoutBankAccountCreateRequestDto request) {
+        currentMember.requireOwnUser(userId);
+        lockMember(userId);
+        String token = bankAccountToken(request);
+        MemberStripeAccount mapping = mappings().findByMemberUuid(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYOUT_ACCOUNT_NOT_REGISTERED));
+        if (!isComplete(retrieve(mapping.getStripeAccountId()))) {
+            throw new BusinessException(ErrorCode.PAYOUT_LINK_PURPOSE_REJECTED);
+        }
+        StripeBankAccount created = createBank(mapping.getStripeAccountId(), token);
+        sync(userId);
+        MemberPayoutAccount row = payoutAccounts().findByExternalAccountId(created.id())
+                .filter(account -> account.getDeletedAt() == null)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE));
+        if (!userId.equals(row.getMemberUuid())) {
+            throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+        }
+        return toResponse(row);
     }
 
     @Transactional
@@ -271,8 +293,8 @@ public class PayoutOnboardingService {
         return account;
     }
 
-    // 지급용 외부 계좌 status는 new, errored, verification_failed, tokenized_account_number_deactivated다.
-    // verified와 validated는 저장하지 않는다. new도 수취가 끝나기 전에는 VERIFIED가 아니다.
+    // 수취가 active이고 현재 제출분이 없으면 new, verified, validated를 VERIFIED로 둔다.
+    // 실패와 비활성 계좌는 VERIFIED가 아니므로 기본으로 고를 수 없다.
     static String verificationStatus(StripeConnectedAccount account, StripeBankAccount bank) {
         if (bank == null || bank.id() == null || !bank.id().startsWith("ba_")) {
             return null;
@@ -280,10 +302,14 @@ public class PayoutOnboardingService {
         if ("verification_failed".equals(bank.status()) || "errored".equals(bank.status())) {
             return FAILED;
         }
-        if ("new".equals(bank.status()) && isComplete(account)) {
+        if (isComplete(account) && usableBankStatus(bank.status())) {
             return VERIFIED;
         }
         return PENDING;
+    }
+
+    private static boolean usableBankStatus(String status) {
+        return "new".equals(status) || "verified".equals(status) || "validated".equals(status);
     }
 
     static String registrationStatus(StripeConnectedAccount account) {
@@ -295,6 +321,17 @@ public class PayoutOnboardingService {
 
     private static boolean isComplete(StripeConnectedAccount account) {
         return account.recipientCapabilityActive() && !account.currentlyDue();
+    }
+
+    private static String bankAccountToken(PayoutBankAccountCreateRequestDto request) {
+        if (request == null || request.getBankAccountToken() == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        String token = request.getBankAccountToken();
+        if (!token.matches("btok_[A-Za-z0-9]+")) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        return token;
     }
 
     private static String purpose(PayoutOnboardingLinkRequestDto request) {
@@ -357,6 +394,20 @@ public class PayoutOnboardingService {
                 throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
             }
             return banks;
+        } catch (StripeConnectException exception) {
+            throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+        }
+    }
+
+    private StripeBankAccount createBank(String stripeAccountId, String bankAccountToken) {
+        try {
+            StripeBankAccount bank = stripeConnectClient.createExternalBankAccount(
+                    stripeAccountId,
+                    bankAccountToken);
+            if (bank == null || bank.id() == null) {
+                throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
+            }
+            return bank;
         } catch (StripeConnectException exception) {
             throw new BusinessException(ErrorCode.PAYOUT_ONBOARDING_UNAVAILABLE);
         }

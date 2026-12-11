@@ -642,3 +642,25 @@
 - 이슈 #41, PR #42, `feature/41-usShippingAddress`. 신규 연결 계정은 `dashboard` `none`이고 `fees_collector`와 `losses_collector`는 `application`이다. 생성 키는 `payout-acct-none-{회원}`이다.
 - 빈 은행 목록의 소프트 삭제, Stripe 삭제 `404`의 소프트 삭제, `ba_` 없는 목록의 `502`/`5020`은 유지했다. `docs/sql/member-schema.sql`의 `shipping_address`에 `city`, `admin_area`, `country`와 nullable `address_detail`을 맞췄다.
 - `StripeConnectRestClientTest` 12건, `PayoutOnboardingAccessTest` 21건, `UserServiceApplicationTests` 1건 통과, 실패 0. 전체 스위트와 공유 Dev SQL은 실행하지 않았다. 이 브랜치에만 push한다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. 최신 head와 작업 트리가 같아 그 브랜치에서 이어서 고쳤다. 기존 stripe worktree는 사용하지 않았다.
+- 팀 Sandbox의 같은 연결 계정에서 `UPDATE` 링크는 은행을 하나 더 남기지 않고 기존 은행을 바꿨다. 페이지 조회와 upsert는 그대로 두고, 추가 은행은 `POST /api/v1/users/{userId}/payout-accounts`의 `btok_`로 붙인다. 원본 계좌번호는 받지 않는다. `default_for_currency`는 보내지 않는다. Stripe가 `false`를 거절하기 때문이다.
+- 수취 capability가 `active`이고 현재 제출분이 없으면 외부 계좌 status `new`, `verified`, `validated`를 `VERIFIED`로 둔다. `verification_failed`와 `errored`는 `FAILED`다. 그 외는 `PENDING`이다. `FAILED`와 `PENDING`은 기본이 될 수 없다.
+- 자동 테스트: `StripeConnectRestClientTest` 14건, `PayoutOnboardingAccessTest` 24건, `UserServiceApplicationTests` 1건 통과. 그 뒤 폼에서 `default_for_currency`를 뺀 변경은 토큰 클라이언트 테스트와 OpenAPI 테스트를 다시 통과했다. 전체 스위트는 실행하지 않았다.
+- 로컬 Sandbox: 같은 테스트 회원의 Stripe 은행이 2개로 남고, sync 뒤 회원 DB와 목록·단건 조회에 `VERIFIED` 2행이 있다. 다시 sync해도 같은 `accountId` 2개다. 공유 Dev·Prod DB, Gateway, 구매·정산은 바꾸지 않았다. 푸시, 머지, 배포는 하지 않았다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. Swagger 계좌 추가 본문 예시를 `{"bankAccountToken":"btok_..."}`로 맞추고, UPDATE 예시는 계좌 교체용으로 표시했다. 계좌 추가 로직이 이미 올라가 있던 로컬 회원 앱만 그 표시를 반영하려고 다시 띄웠다.
+- 로컬 `127.0.0.1:13306`의 `member`만 읽었다. 계좌 행은 지우거나 심지 않았다. 계좌 추가 POST는 호출하지 않았다. 공유 Dev·Prod DB는 쓰지 않았다. `scripts/.local/stripe-bank-token`은 깃에 올리지 않는 로컬 토큰 화면이다. publishable key 변수는 비어 있다.
+- OpenAPI 경로는 다시 확인한다. 단위 테스트는 다시 실행하지 않았다. 푸시, 머지, 배포는 하지 않았다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. 원격 HEAD `d8a4366`과 로컬 브랜치가 같았다. 작업 트리의 다계좌 `btok_` 추가를 유지했다.
+- `dev` 복귀 기본값은 `https://dev-frontend-user-lemon.vercel.app/mypage/accounts`, `prod`는 `https://www.respark.shop/mypage/accounts`다. 갱신은 각 주소 뒤에 `?stripe=refresh`다. URL 환경변수가 있으면 덮어쓴다. `local` 프로필은 그대로다.
+- `Deploy-Dev`와 `Deploy-Prod`는 저장소 Secret `STRIPE_SECRET_KEY`를 컨테이너 환경변수 `STRIPE_SECRET_KEY`로 넘긴다. Prod는 SSH `env`, `with.envs`, `docker run -e`까지 연결하고 `application-prod.yml`이 그 값을 읽는다. 별도 Prod 키 이름은 없다. URL Secret은 Prod 잡에 넣지 않는다.
+- `./gradlew.bat test --offline` 25개 스위트, 180건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 문제 없다. `localMysqlTest`, `stripeLocalTest`, 공유 Dev·Prod 실호출, SQL 실행, 배포, 머지는 하지 않았다. Gateway와 다른 레포는 바꾸지 않았다.
+- Prod 잡의 메일 호스트·발신 주소, JWT 발급자·대상·유효 시간, Gateway 내부 토큰, Base64 길이 검사, Gateway terms 확인은 이번 변경에서 넣지 않았다. README에 현재 스크립트 기준으로 적었다.
