@@ -88,7 +88,7 @@ Authorization: Bearer <accessToken>
 
 틀린 비밀번호, 없는 회원, 자격 증명이 없으면 `401`/`4100`이다. 정지 `401`/`4101`, 탈퇴 `401`/`4102`다. 이 응답에는 `Authorization`이 없다. 탈퇴 뒤에 남아 있는 액세스 토큰으로 보호 API를 호출해도 `401`/`4102`다. 토큰 서명을 저장소에서 지우지는 않는다.
 
-토큰이 없거나 만료되었거나 서명이 틀리면 본인 조회는 `401`이다. 코드는 없음 `4103`, 만료 `4104`, 그 외 검증 실패 `4105`다. 다른 회원이면 `403`/`4300`이다. 관리자 조회는 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 회원 수정·탈퇴, 배송지, 정산 계좌도 같은 `Authorization` 값이 필요하고, 경로의 회원 UUID가 토큰과 같아야 한다. 그 기능은 아직 저장하거나 삭제하지 않는다. 새로고침 후 세션 복원, 토큰 갱신, 로그아웃은 연결하지 않았다. 복원할 때는 클라이언트가 가진 같은 `Authorization` 값으로 본인 조회를 호출하면 된다.
+토큰이 없거나 만료되었거나 서명이 틀리면 본인 조회는 `401`이다. 코드는 없음 `4103`, 만료 `4104`, 그 외 검증 실패 `4105`다. 다른 회원이면 `403`/`4300`이다. 관리자 조회는 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 회원 수정·탈퇴, 배송지, 정산 계좌도 같은 `Authorization` 값이 필요하고, 경로의 회원 UUID가 토큰과 같아야 한다. `POST`/`GET /account`는 계좌를 저장하지 않는다. 새로고침 후 세션 복원, 토큰 갱신, 로그아웃은 연결하지 않았다. 복원할 때는 클라이언트가 가진 같은 `Authorization` 값으로 본인 조회를 호출하면 된다.
 
 다른 출처의 브라우저가 로그인 응답 헤더를 읽으려면, 브라우저에 닿는 응답에 아래가 필요하다. 이 서비스는 CORS 헤더를 붙이지 않는다. Gateway 수정 전에도 회원 서비스의 로그인 응답에는 `Authorization`이 있다.
 
@@ -108,7 +108,9 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 - `PATCH /api/v1/auth/password`는 회원 서비스의 보호 경로다. Bearer, 현재 비밀번호, `PASSWORD_CHANGE` 증표가 모두 필요하다.
 - Gateway `main`의 공개 POST에는 `POST /api/v1/auth/password/reset`이 있다. `POST /api/v1/auth/social/login`과 `POST /api/v1/auth/social/signup`은 아직 없다. 소셜 두 POST는 Gateway 저장소의 별도 변경이다. 그 변경이 배포되기 전에는 Gateway가 회원 서비스에 도달하기 전에 `401` `UNAUTHORIZED`를 반환한다. Gateway에서도 `PATCH /api/v1/auth/password`는 보호 경로로 둔다. Client Secret은 넣지 않는다.
 - `/api/v1/auth/**` 전체는 공개가 아니다. 비밀번호 재설정은 로그인 없이 `PASSWORD_RESET` 확인 200의 증표로 연다. 증표는 이메일·용도가 같아야 하고 성공 시 한 번만 쓴다. 없는 계정·정지·탈퇴는 같은 `401`/`4100`이다.
-- 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}/address/{addressId}`, `GET|HEAD|POST /api/v1/users/{userId}/account`
+- 회원 서비스가 검증하는 경로: `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}`, `GET|HEAD|POST /api/v1/users/{userId}/address`, `GET|HEAD|PATCH|DELETE /api/v1/users/{userId}/address/{addressId}`, `GET|HEAD|POST /api/v1/users/{userId}/account`, `GET|HEAD /api/v1/users/{userId}/payout-account/status`, `POST /api/v1/users/{userId}/payout-account/onboarding-link`, `POST /api/v1/users/{userId}/payout-account/sync`, `POST /api/v1/users/{userId}/payout-accounts`, `GET|HEAD /api/v1/users/{userId}/payout-accounts`, `GET|HEAD /api/v1/users/{userId}/payout-accounts/{accountId}`, `PUT /api/v1/users/{userId}/payout-accounts/{accountId}/default`, `DELETE /api/v1/users/{userId}/payout-accounts/{accountId}`
+- 프론트·구매 연동은 `payout-account`와 `payout-accounts`만 쓴다. `POST`/`GET /account`는 본인 호출이어도 `410`/`4018`이고 계좌를 만들지 않는다. 계좌번호는 읽지 않는다. 프론트 순서는 `ONBOARD` 링크의 `url`로 이동하고, 복귀 후 `sync`, 그다음 `GET payout-accounts`다. 구매·정산에 넘길 `accountId`는 `sync` 성공 후에만 있다. 완료 후 `ONBOARD`는 `409`/`4019`다. 은행 추가는 `POST /payout-accounts`의 `btok_`다. `UPDATE`는 두 번째 은행을 추가하지 않는다. 구매는 `verificationStatus`가 `VERIFIED`인 `accountId`만 고르고, 정산 전달 필드는 `stripeAccountId`와 `externalAccountId`다. 구매배송의 계좌 상세는 본인 `GET /api/v1/users/{userId}/payout-accounts/{accountId}`다.
+- 정산 계좌 Stripe 경로는 로그인한 본인만 호출한다. 브라우저 Bearer를 받고, Gateway가 붙인 `X-Internal-Token`의 회원 UUID와 경로 `userId`가 같을 때만 연다. 헤더가 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. `X-Service-Token`과 서비스 전용 조회 API는 없다. 회원 원장이 없으면 `404`/`4200`이다. 상태 조회는 매핑이 없으면 `200`/`UNREGISTERED`이고 요약 행을 쓰지 않는다. `ONBOARD`는 매핑이 없으면 계정을 만든다. 완료 계정의 `ONBOARD`와 미완료 계정의 `UPDATE`는 `409`/`4019`이다. sync는 매핑이 없으면 `404`/`4201`이다. Stripe 호출 실패나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 `VERIFIED`로 두지 않는다. 다른 회원은 `403`/`4300`이다. 계좌번호 전체는 저장하지 않는다. 계좌 삭제는 본인 `DELETE /payout-accounts/{accountId}`이고, Stripe 외부 계좌 삭제가 성공한 뒤에만 소프트 삭제한다. Stripe가 거절하면 `502`/`5020`이고 행은 남는다. 본인 상태 응답에는 `acct_`를 넣지 않는다. 목록·단건 요약에는 `acct_`와 `ba_`가 있다.
 - `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.
 - `POST /api/v1/auth/logout`, 토큰 갱신, 가입 후 자동 로그인은 이 접근 제어에 포함하지 않았다.
 - 로그인 200의 `Authorization` 응답 헤더를 브라우저까지 전달하고, 위 CORS 노출 헤더를 붙인다.
@@ -127,4 +129,4 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 
 가입 `201`은 계정만 만든다. `AuthService.signup`은 토큰을 발급하지 않고, 가입 응답에 `Authorization`을 붙이지 않는다. 프론트는 가입이 성공한 뒤 같은 이메일과 비밀번호로 `POST /api/v1/auth/login`을 한 번 호출한다. Google 소셜 가입 `201`도 토큰을 주지 않는다. 프론트는 같은 Google idToken으로 `POST /api/v1/auth/social/login`을 호출하고, 그 `200`의 `Authorization: Bearer <accessToken>`을 다음 요청에 그대로 보낸다. 갱신과 로그아웃은 연결하지 않았다.
 
-DB에 없는 본인 UUID의 응답 번호는 정하지 않았다. 404 코드 대역이 없어 지금은 번호 없는 서버 오류다.
+프로필 조회의 DB에 없는 본인 UUID는 아직 번호 없는 서버 오류다. 배송지와 정산 계좌 온보딩은 `404`/`4200`이다. 404 코드 대역은 합의 전이다.

@@ -111,7 +111,10 @@ class RequestDtoBindingTest {
                             .phoneNumber(request.getPhoneNumber())
                             .addressLine(request.getAddressLine())
                             .addressDetail(request.getAddressDetail())
+                            .city(request.getCity())
+                            .adminArea(request.getAdminArea())
                             .postcode(request.getPostcode())
+                            .country(request.getCountry())
                             .defaultAddress(request.getDefaultAddress())
                             .build();
                 });
@@ -125,7 +128,10 @@ class RequestDtoBindingTest {
                                   "phoneNumber": "01012345678",
                                   "addressLine": "서울시 강남구",
                                   "addressDetail": "101호",
+                                  "city": "서울",
+                                  "adminArea": "서울특별시",
                                   "postcode": "06234",
+                                  "country": "kr",
                                   "defaultAddress": true
                                 }
                                 """))
@@ -134,7 +140,10 @@ class RequestDtoBindingTest {
                 .andExpect(jsonPath("$.phoneNumber").value("01012345678"))
                 .andExpect(jsonPath("$.addressLine").value("서울시 강남구"))
                 .andExpect(jsonPath("$.addressDetail").value("101호"))
+                .andExpect(jsonPath("$.city").value("서울"))
+                .andExpect(jsonPath("$.adminArea").value("서울특별시"))
                 .andExpect(jsonPath("$.postcode").value("06234"))
+                .andExpect(jsonPath("$.country").value("kr"))
                 .andExpect(jsonPath("$.defaultAddress").value(true));
 
         mockMvc.perform(post("/api/v1/users/" + userId + "/address")

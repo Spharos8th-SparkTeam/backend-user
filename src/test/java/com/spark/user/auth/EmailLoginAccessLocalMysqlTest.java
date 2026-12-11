@@ -246,7 +246,10 @@ class EmailLoginAccessLocalMysqlTest {
                                   "phoneNumber": "01012345678",
                                   "addressLine": "서울시 강남구",
                                   "addressDetail": "101호",
+                                  "city": "서울",
+                                  "adminArea": "서울특별시",
                                   "postcode": "06234",
+                                  "country": "KR",
                                   "defaultAddress": true
                                 }
                                 """))

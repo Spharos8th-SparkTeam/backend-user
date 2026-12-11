@@ -249,7 +249,10 @@ class AddressOverlapLocalMysqlTest {
                   "phoneNumber": "010-0000-0000",
                   "addressLine": "서울시 중구 세종대로 110",
                   "addressDetail": "1층",
+                  "city": "서울",
+                  "adminArea": "서울특별시",
                   "postcode": "04524",
+                  "country": "KR",
                   "defaultAddress": %s
                 }
                 """.formatted(recipientName, defaultAddress);

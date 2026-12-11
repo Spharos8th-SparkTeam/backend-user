@@ -5,6 +5,7 @@
 -- 회원 행과 약관 행은 넣거나 고치지 않는다.
 -- member-init.sql은 다시 실행하지 않는다.
 -- 같은 이름의 테이블이 있으면 이 문장은 그 테이블을 바꾸지 않는다.
+-- 이미 있는 shipping_address의 지역 컬럼은 docs/sql/shipping-address-region.sql이 맞춘다.
 -- 공유 Dev·Prod의 user 스키마에는 실행하지 않는다.
 
 SET NAMES utf8mb4;
@@ -16,8 +17,11 @@ CREATE TABLE IF NOT EXISTS shipping_address (
   recipient_name VARCHAR(100) NOT NULL,
   phone_number VARCHAR(30) NOT NULL,
   address_line VARCHAR(255) NOT NULL,
-  address_detail VARCHAR(150) NOT NULL,
+  address_detail VARCHAR(150) NULL,
+  city VARCHAR(100) NOT NULL,
+  admin_area VARCHAR(50) NOT NULL,
   postcode VARCHAR(20) NOT NULL,
+  country CHAR(2) NOT NULL,
   is_default TINYINT(1) NOT NULL DEFAULT 0,
   deleted_at DATETIME(6) NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

@@ -326,8 +326,8 @@ class AddressLocalMysqlTest {
         jdbcTemplate.update("""
                 INSERT INTO shipping_address (
                   address_uuid, member_uuid, recipient_name, phone_number,
-                  address_line, address_detail, postcode, is_default
-                ) VALUES (?, ?, ?, '010-9999-9999', '타인주소', '상세', '99999', ?)
+                  address_line, address_detail, city, admin_area, postcode, country, is_default
+                ) VALUES (?, ?, ?, '010-9999-9999', '타인주소', '상세', 'Austin', 'TX', '99999', 'US', ?)
                 """,
                 UUID.randomUUID().toString(),
                 owner.toString(),
@@ -342,7 +342,10 @@ class AddressLocalMysqlTest {
                   "phoneNumber": "010-0000-0000",
                   "addressLine": "서울시 중구 세종대로 110",
                   "addressDetail": "1층",
+                  "city": "서울",
+                  "adminArea": "서울특별시",
                   "postcode": "04524",
+                  "country": "KR",
                   "defaultAddress": %s
                 }
                 """.formatted(recipientName, defaultAddress);

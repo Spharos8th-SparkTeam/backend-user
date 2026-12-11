@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
@@ -100,6 +101,10 @@ class AddressAccessTest {
                 .andExpect(jsonPath("$.addressId").value(secondId))
                 .andExpect(jsonPath("$.recipientName").value("김수정"))
                 .andExpect(jsonPath("$.phoneNumber").value("010-0000-0000"))
+                .andExpect(jsonPath("$.city").value("Austin"))
+                .andExpect(jsonPath("$.adminArea").value("TX"))
+                .andExpect(jsonPath("$.postcode").value("78701"))
+                .andExpect(jsonPath("$.country").value("US"))
                 .andExpect(jsonPath("$.defaultAddress").value(true));
 
         mockMvc.perform(get(list(owner))
@@ -199,12 +204,81 @@ class AddressAccessTest {
                                   "phoneNumber": "010-0000-0000",
                                   "addressLine": "서울시",
                                   "addressDetail": "1층",
+                                  "city": "서울",
+                                  "adminArea": "서울특별시",
                                   "postcode": "04524",
+                                  "country": "KR",
                                   "defaultAddress": true
                                 }
                                 """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(4200));
+    }
+
+    @Test
+    void blankRegionIsRejectedAndEmptyDetailClears() throws Exception {
+        String created = mockMvc.perform(post(list(owner))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid()))
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "recipientName": "Alex Kim",
+                                  "phoneNumber": "+1 512 555 0100",
+                                  "addressLine": "123 Main St",
+                                  "city": "Austin",
+                                  "adminArea": "Texas",
+                                  "postcode": "78701-1234",
+                                  "country": "us",
+                                  "defaultAddress": true
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.addressDetail").value(nullValue()))
+                .andExpect(jsonPath("$.city").value("Austin"))
+                .andExpect(jsonPath("$.adminArea").value("Texas"))
+                .andExpect(jsonPath("$.postcode").value("78701-1234"))
+                .andExpect(jsonPath("$.country").value("US"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String addressId = JsonPath.read(created, "$.addressId");
+        assertThat(find(UUID.fromString(addressId)).getAddressDetail()).isNull();
+
+        mockMvc.perform(patch(item(owner, addressId))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid()))
+                        .contentType("application/json")
+                        .content("""
+                                {"city":" "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value(4000));
+        assertThat(find(UUID.fromString(addressId)).getCity()).isEqualTo("Austin");
+
+        mockMvc.perform(patch(item(owner, addressId))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid()))
+                        .contentType("application/json")
+                        .content("""
+                                {"adminArea":" ","country":" ","postcode":" "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(4000));
+        ShippingAddress stored = find(UUID.fromString(addressId));
+        assertThat(stored.getAdminArea()).isEqualTo("Texas");
+        assertThat(stored.getCountry()).isEqualTo("US");
+        assertThat(stored.getPostcode()).isEqualTo("78701-1234");
+
+        mockMvc.perform(patch(item(owner, addressId))
+                        .header("Authorization", LoginJwtTestSupport.bearer(owner.getMemberUuid()))
+                        .contentType("application/json")
+                        .content("""
+                                {"addressDetail":""}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.addressDetail").value(nullValue()))
+                .andExpect(jsonPath("$.city").value("Austin"))
+                .andExpect(jsonPath("$.country").value("US"));
+        assertThat(find(UUID.fromString(addressId)).getAddressDetail()).isNull();
     }
 
     private String createAddress(Member member, String recipientName, boolean defaultAddress) throws Exception {
@@ -215,9 +289,12 @@ class AddressAccessTest {
                                 {
                                   "recipientName": "%s",
                                   "phoneNumber": "010-0000-0000",
-                                  "addressLine": "서울시 중구 세종대로 110",
-                                  "addressDetail": "1층",
-                                  "postcode": "04524",
+                                  "addressLine": "123 Main St",
+                                  "addressDetail": "Apt 4",
+                                  "city": "Austin",
+                                  "adminArea": "TX",
+                                  "postcode": "78701",
+                                  "country": "US",
                                   "defaultAddress": %s
                                 }
                                 """.formatted(recipientName, defaultAddress)))

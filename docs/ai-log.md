@@ -507,6 +507,46 @@
 
 ## 2026-12-07
 
+- 이슈 [#35](https://github.com/Spharos8th-SparkTeam/backend-user/issues/35), 브랜치 `feature/35-stripeConnectOnboarding`, worktree `C:\Users\G07\Downloads\user-repo-wt-stripe`. 기준은 `origin/develop` `67bf868`이다. #26과 다른 머지 worktree는 쓰지 않았다. 저장소에 `AGENTS.md`는 없다.
+- 본인 인증으로 `POST /api/v1/users/{userId}/payout-account/onboarding-link`와 `GET /api/v1/users/{userId}/payout-account/status`를 추가했다. Stripe 계정 ID는 `member_stripe_account`에서만 읽고, 복귀만으로 `COMPLETE`가 되지 않는다. 매핑이 없으면 상태는 `UNREGISTERED`, 링크는 `404`/`4201`이다. 호출 실패는 `502`/`5020`이다. `4201`과 `5020`은 대역 합의 전 번호다. 기존 `/account`와 `payout_account`는 그대로다.
+- SQL은 `docs/sql/member-stripe-account.sql`만 추가했다. 격리 MySQL `127.0.0.1:13348`의 `member_stripe`에 `member-init.sql`과 그 파일을 적용했다. 테이블 8개, 지정 회원 1명, 매핑 0건이다. 요청에 온 계정 ID가 `acct_` 값이 아니라 비워 두었고 Sandbox는 호출하지 않았다. `STRIPE_SECRET_KEY`는 비어 있다. 공유 Dev·Prod와 배포 설정은 바꾸지 않았다.
+- 테스트 더블: `./gradlew test` 108건 통과, 실패 0, 건너뜀 0. 미인증 `401`/`4103`, 다른 회원 `403`/`4300`, 링크 발급, 같은 계정 재사용, 미완료 조회가 `INCOMPLETE`인 것을 확인했다. 격리 DB `stripeLocalTest` 1건 통과, 실패 0, 건너뜀 0. 회원당 하나와 계정 ID 중복이 거절됐다. standalone OpenAPI에 두 경로, Bearer, 응답 필드 `url`/`expiresAt`/`userId`/`registrationStatus`가 있다. 실제 Sandbox 결과는 없다.
+- 푸시, PR, 머지, 배포는 하지 않았다.
+
+## 2026-12-07
+
+- 이슈 #35 Sandbox 확인. 기존 격리 MySQL `127.0.0.1:13348`의 `member_stripe`만 사용했다. 지정 회원 1명, 매핑 1건이다. `bootRun`은 `local`이고 Tomcat `53386`이다. 공유 DB, 푸시, 배포는 하지 않았다.
+- 테스트 회원 로그인 200, Bearer 있음, 본인 `userId` 일치. 상태 API는 링크 발급 전에 `200`/`COMPLETE`다. 온보딩 링크 POST는 `201`이고 `url`, `expiresAt`이 있다. URL은 `https`의 `connect.stripe.com`이고 만료 시각은 미래다. 키, 비밀번호, Bearer, URL은 남기지 않았다.
+- 첫 링크는 브라우저가 두 번 열어 갱신 주소로 갔다. `127.0.0.1:3000`은 연결이 거절됐다. 같은 회원으로 링크를 다시 발급해 한 번만 열었다. Stripe 테스트 화면은 전화번호 입력 단계다. 여기서 멈췄다.
+- 복귀 URL 도착: 아니다. 브라우저는 `http://127.0.0.1:3000/mypage/accounts`가 아니라 갱신 주소 `http://127.0.0.1:3000/mypage/accounts?stripe=refresh`에서 `ERR_CONNECTION_REFUSED`다. 프런트 페이지는 열리지 않았고 마이페이지 자동 반영은 미검증이다.
+- 상태 API 재조회: `200`, 본인 `userId` 일치, `registrationStatus`는 `COMPLETE`다. 링크 발급 전부터 `COMPLETE`였으므로 이번 화면 진행을 신규 인증 완료로 기록하지 않는다.
+
+## 2026-12-07
+
+- 이슈 #35. 프런트 `frontend-user`의 `/mypage/accounts`는 메뉴 문구만 있고 페이지와 상태 API 호출은 없다. `127.0.0.1:3000`은 원래 연결이 거절됐다. 커밋하지 않는 로컬 확인 페이지를 그 주소에 띄웠다. 정상 복귀와 `?stripe=refresh` 모두 200이고, 상태 API는 호출하지 않는다. 프런트 마이페이지 자동 반영은 미검증이다.
+- 기존 Sandbox 연결 계정 2건은 상태 기준으로 `COMPLETE`다. Accounts v1 생성은 거절되어 v2 Express 계정을 새로 만들었다. 격리 DB `member_stripe`의 지정 회원 매핑만 그 계정으로 바꿨다. 공유 DB와 배포는 건드리지 않았다.
+- 링크 발급 전 상태 API는 `200`, 본인 `userId` 일치, `INCOMPLETE`다. 이어서 온보딩 링크 POST는 `201`이고 `url`, `expiresAt`이 있다. 주소는 `https`의 `connect.stripe.com`이고 만료 시각은 미래다. 링크는 curl이나 미리보기로 열지 않고 브라우저에서 한 번만 열었다. Stripe 테스트 화면은 전화번호 입력 단계다. 여기서 멈췄다.
+- 복귀 경로와 복귀 후 상태 API는 아직이다.
+- 한국어 선택 직후 로컬 확인 페이지에 도착했다. 경로는 정상 복귀가 아니고 `?stripe=refresh`다. 같은 시각 갱신 주소 도착이 두 번 기록됐다. 상태 API는 `200`, 본인 `userId` 일치, `INCOMPLETE`다. 매핑은 바꾸지 않았다.
+- 같은 회원으로 링크를 다시 발급했다. POST는 `201`이고 `url`, `expiresAt`이 있다. 주소는 `https`의 `connect.stripe.com`이고 만료 시각은 미래다. curl이나 미리보기 없이 브라우저에서 한 번만 열었다. 화면 언어는 한국어이고 전화번호 입력 단계다. 여기서 멈췄다.
+- 온보딩 후 로컬 확인 페이지 도착은 정상 복귀다. `17:17`에 `kind=return`, 경로는 `/mypage/accounts`이고 `?stripe=refresh`가 아니다. 새 계정과 링크는 만들지 않았다. 같은 지정 회원의 기존 매핑으로 상태 API는 `200`, 본인 `userId` 일치, `COMPLETE`다. 직전 조회는 `INCOMPLETE`였다.
+- 같은 계정의 Stripe 조회는 `200`이다. `details_submitted`, `payouts_enabled`, `charges_enabled`는 모두 true다. `currently_due`, `past_due`, `pending_verification`, `eventually_due`, `future_requirements`는 0건이고 `disabled_reason`과 요구사항 오류는 없다. 계좌번호와 신원정보 원문은 남기지 않았다. 프런트 마이페이지 자동 반영은 미검증이다.
+
+## 2026-12-07
+
+- 이슈 #35 문서와 Swagger를 코드에 맞췄다. 회원 없음은 `404`/`4200`, 링크의 매핑 없음은 `404`/`4201`, Stripe 실패는 `502`/`5020`, 상태의 매핑 없음은 `200`/`UNREGISTERED`다. `4201`은 배송지가 쓰는 `4200`의 다음 번호다. `5020`은 기존 코드에 없는 502 대역의 번호다. 둘 다 기존 코드 값과 겹치지 않는다. 404 대역과 502 대역은 팀 합의 전이다.
+- 이번 재실행은 Sandbox를 호출하지 않았다. 위에 적은 Sandbox 확인과 별개다. `./gradlew test`는 19개 스위트, 109건 통과, 실패 0, 건너뜀 0이다. 회원 없음 `404`/`4200`을 포함한다. `stripeLocalTest`는 1건 통과, 실패 0, 건너뜀 0이다. 격리 MySQL만 쓰고 Stripe는 더블이다.
+- 배포 워크플로와 Secret 등록은 바꾸지 않았다. 푸시, PR, 머지, 배포는 하지 않는다.
+
+## 2026-12-08
+
+- 이슈 #35, `feature/35-stripeConnectOnboarding`. 상태 200 예시에 `UNREGISTERED`, `INCOMPLETE`, `COMPLETE`를 넣고 링크 201 예시에 `url`, `expiresAt`을 넣었다. CSV의 예시 값과 같다. 워크플로와 SQL 파일은 바꾸지 않았다.
+- 적용 순서는 기존 DB에 `docs/sql/member-stripe-account.sql`만 추가한 뒤 앱을 배포한다. `member-init.sql`은 다시 적용하지 않는다.
+- 공유 Dev 배포 선행조건은 그 SQL, Stripe 비밀키·복귀·갱신 주소, 테스트 회원 매핑이다. 신규 계정 자동 생성과 마이페이지 연동은 후속이다.
+- Sandbox 정상 복귀와 `INCOMPLETE` → `COMPLETE`는 2026-12-07 기록이다. 이번 예시 수정으로 테스트와 Sandbox는 다시 실행하지 않았다.
+
+## 2026-12-07
+
 - 이슈 #25, PR #26, `feature/25-passwordReset`. 원격 head `f0cc064`에서 시작했다. 가입·재설정·변경의 새 비밀번호에 같은 10~20자·3종류 규칙을 적용한다. 맞지 않으면 해시 전에 `400`/`4013`이다. 72바이트 초과는 `400`/`4011`이다. 로그인과 변경의 현재 비밀번호는 이 규칙으로 거절하지 않는다.
 - 스키마, `gradle.yml`, `application-dev.yml`, 공유 DB, 배포는 수정하지 않았다. 푸시와 PR 머지는 하지 않았다.
 - `./gradlew.bat test --offline` 18개 스위트, 105건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다.
@@ -527,6 +567,28 @@
 - `./gradlew.bat test`는 DB 없이 20개 스위트, 116건 통과, 실패 0, 건너뜀 0이다. `git diff --check`는 통과했다.
 - Gateway `127.0.0.1:8000`, 회원 앱, Eureka는 떠 있지 않아 Gateway 경유 비교는 하지 않았다. 기존 `user-signup-mysql` `127.0.0.1:13306`은 시작하거나 바꾸지 않았다.
 
+- 이슈 #35, `feature/35-stripeConnectOnboarding`. `origin/develop` `8bcc0bf`(#40 포함)를 일반 merge했다. 정산 온보딩만 남기고 Google 소셜 구현은 넣지 않았다. 비밀번호 재설정과 탈퇴 동작은 develop과 같다.
+- `./gradlew.bat test --offline`는 22개 스위트, 123건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 기존 로컬 DB를 바꾸지 않으려고 실행하지 않았다. `git diff --check`는 충돌 표시와 공백 오류가 없다.
+- 푸시, PR 머지, 배포는 하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. `GET /internal/api/v1/users/{userId}/payout-account`를 추가했다. `X-Service-Token`만 받고 브라우저 Bearer와 `requireOwnUser`는 쓰지 않는다. 매핑이 없으면 Stripe를 호출하지 않고 `UNREGISTERED`, `stripeAccountId` null이다. 있으면 기존과 같은 Stripe `GET /v1/accounts/{id}`로 `COMPLETE`/`INCOMPLETE`를 계산하고 `acct_`를 응답에 넣는다. `holderName`, `bankName`, `last4`는 그 응답에만 있고 DB와 SQL은 그대로다. 본인 상태 API 응답에는 `acct_`를 넣지 않는다.
+- 워크플로, Secret 등록, Gateway, SQL 파일은 바꾸지 않았다. `INTERNAL_SERVICE_TOKEN`이 없으면 앱은 기동하고 이 조회만 `401`/`4106`이다.
+- `./gradlew.bat test --offline`는 22개 스위트, 129건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 실행하지 않았다. Sandbox는 호출하지 않았다.
+- 같은 이슈에서 `X-Service-Token`, `INTERNAL_SERVICE_TOKEN`, 서비스 인증 필터와 `401`/`4106`을 뺐다. 조회는 `GET /api/v1/users/{userId}/payout-account`이고 주소 API와 같이 Bearer와 `requireOwnUser`로 연다. Gateway의 `X-Internal-Token`은 기존 `CurrentMember` 검증을 그대로 쓴다. 구글 소셜의 `4106`은 이 브랜치에 없다.
+- `./gradlew.bat test --offline`는 129건 통과, 실패 0, 건너뜀 0이다. `local-mysql`은 실행하지 않았다. 푸시만 하고 머지하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. 정산 계좌는 Stripe 호스팅 온보딩으로만 받고, 복귀 뒤 `sync`가 `ba_`를 upsert한다. 완료 계정에 `account_onboarding`을 다시 발급하지 않는다. 매핑이 없으면 `ONBOARD`가 Express 계정을 만든다. 서비스 토큰과 계좌번호 저장은 없다.
+- `./gradlew.bat test --offline`는 22개 스위트, 130건 통과, 실패 0, 건너뜀 0이다. `stripe-local`과 Sandbox는 실행하지 않았다. 공유 Dev SQL은 실행하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. `POST`/`GET /api/v1/users/{userId}/account`는 본문을 받아도 요약 테이블과 Stripe를 건드리지 않고 `410`/`4018`이다. 성공 `201`과 `accountId`는 없다. 연동은 `payout-account`와 `payout-accounts`만이다.
+- `./gradlew.bat test --offline`는 22개 스위트, 131건 통과, 실패 0, 건너뜀 0이다. `stripe-local`과 Sandbox는 실행하지 않았다. 공유 Dev SQL은 실행하지 않았다.
+
 ## 2026-12-09
 
 - 이슈 #31, PR #32, `feature/31-googleSocialAuth`. 소셜 전용 탈퇴는 WITHDRAW 증표와 Google idToken 재인증이다. 이메일 회원은 currentPassword를 유지한다. 소셜 전용 회원은 비밀번호 재설정·변경 대상이 아니고 401/4100이다.
@@ -540,6 +602,79 @@
 - Google 인증서 조회 실패는 503/5030이다. 서명·만료·issuer·audience 등 토큰 검증 실패는 401/4107이다.
 - `docs/sql/member-social-account.sql`의 이메일 용도 CHECK는 테이블마다 ALTER 한 번이다. 제약이 있으면 DROP+ADD, 없으면 ADD만 한다. `member-init.sql`은 CREATE에 이미 SOCIAL_SIGNUP이 있어 바꾸지 않았다. 이미 적용된 공유 Dev는 재실행이 필요 없다. 미적용이거나 DROP 뒤 ADD가 실패한 환경용 패치다.
 - `./gradlew.bat test --offline` 23개 스위트, 139건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `local-mysql`은 이 태스크에서 빠진다. PR 코멘트와 머지는 하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #41, `feature/41-usShippingAddress`. 배송지에 `city`, `admin_area`, `country`를 두고 `address_detail`은 NULL이다. 통관번호는 없다. country는 영문 2자를 대문자로 저장하고 US만 받지 않는다.
+- 빈 스키마 정의는 `member-init.sql`, `shipping-address.sql`, `ReSpark.sql`의 `shipping_address`만 고쳤다. 기존 테이블은 `docs/sql/shipping-address-region.sql`이다. 행이 있으면 NOT NULL 추가 전에 멈추고 값을 채우지 않는다. `member-init.sql`은 다시 실행하지 않는다. 워크플로, 공유 DB, SQL 실행은 없다.
+- `./gradlew.bat test --offline` 23개 스위트, 142건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `localMysqlTest`와 공유 DB는 실행하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. `origin/develop` `6f00d76`(PR #32 Google 소셜)을 일반 merge했다. 리베이스와 force push는 하지 않았다.
+- 소셜 로그인·가입, 소셜 전용 탈퇴의 idToken 검증, JWKS `503`/`5030`, 잘못된 idToken `401`/`4107`, `member-social-account.sql`, develop의 `member-init.sql`, `GOOGLE_CLIENT_ID` 전달을 유지했다. 정산 온보딩·sync·목록과 `410`/`4018`, `member-stripe-account.sql`을 유지했다. `X-Service-Token`과 snapshot API는 없다.
+- `ErrorCode`는 소셜 코드와 정산 코드를 같이 둔다. 정산 링크 거절은 `409`/`4019`, 미인증 기본 지정은 `409`/`4020`이다. 소셜 `400`/`4016`과 `409`/`4017`은 그대로다.
+- `application-dev.yml`에 Stripe placeholder를 넣었다. 값이 없어도 기동하고 온보딩 호출만 실패한다. `Deploy-Dev`만 그 환경변수를 넘긴다. 필수 시크릿 목록에는 넣지 않는다. `application-prod.yml`과 `Deploy-Prod`는 바꾸지 않았다.
+- `./gradlew.bat test --offline` 25개 스위트, 157건 통과, 실패 0, 건너뜀 0. `localMysqlTest`와 공유 Dev DB는 실행하지 않았다. 배포와 머지는 하지 않았다.
+
+## 2026-12-09
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. 정산 링크 거절을 `409`/`4019`, 미인증 계좌의 기본 지정을 `409`/`4020`으로 옮겼다. 소셜 `400`/`4016`과 `409`/`4017`은 그대로다.
+- `./gradlew.bat test --offline` 25개 스위트, 157건 통과, 실패 0, 건너뜀 0. `localMysqlTest`와 공유 Dev DB는 실행하지 않았다.
+
+## 2026-12-10
+
+- 이슈 #35, PR #36, `feature/35-stripeConnectOnboarding`. 복귀 sync는 `GET /v1/accounts/{acct}/external_accounts`의 `ba_`를 `member_payout_account`에 저장한다. `Stripe-Version`은 `2026-11-18.preview`다. 계정 생성, 링크, 계정 상태 조회는 v2를 유지한다. `external_account_id`는 `ba_`, `last4`는 끝 4자리, `bank_code`는 20자 이하 `routing_number`다.
+- 외부 계좌 status `new`이고 수취 capability가 `active`이며 현재 제출분이 없으면 `VERIFIED`다. `verification_failed`와 `errored`는 `FAILED`다. `tokenized_account_number_deactivated`와 그 외 미완료는 `PENDING`이다. `verified`, `validated` 문자열은 저장하지 않는다. 기본은 `default_for_currency`가 참인 `VERIFIED`이고, 없으면 첫 `VERIFIED`다. 목록 실패나 `ba_`가 없으면 행을 만들지 않고 `502`/`5020`이다.
+- `DELETE /api/v1/users/{userId}/payout-accounts/{accountId}`는 본인만 호출한다. Stripe `DELETE /v1/accounts/{acct}/external_accounts/{ba}`가 성공한 뒤에만 소프트 삭제한다. Stripe가 거절하면 로컬 행은 유지하고 `502`/`5020`이다. 구매·배송 계좌 선택 API, `X-Service-Token`, snapshot, 웹훅은 없다. 레거시 `/account`의 `410`/`4018`은 유지한다.
+- `./gradlew.bat test --offline` 25개 스위트, 167건 통과, 실패 0, 건너뜀 0. `stripeLocalTest`는 실행하지 않았다. 공유 Dev DB와 SQL은 실행하지 않았다. 승인, 머지, 리뷰 요청, force push는 하지 않았다.
+
+## 2026-12-10
+
+- 이슈 #41, `feature/41-usShippingAddress`. `origin/feature/35-stripeConnectOnboarding` `cee8c28`을 일반 merge했다. 리베이스는 하지 않았다.
+- `member-init.sql`에 배송지 `city`, `admin_area`, `country`, nullable `address_detail`과 정산 테이블 `member_stripe_account`, `member_payout_account`를 같이 남겼다. 배송지 API 테스트와 정산 API 테스트도 남겼다.
+- `./gradlew.bat test --offline` 25개 스위트, 170건 통과, 실패 0, 건너뜀 0. `stripeLocalTest`는 실행하지 않았다. 공유 Dev DB와 SQL은 실행하지 않았다. 이 브랜치에만 일반 push하고, PR 본문 갱신, 승인, 머지, 리뷰 요청, force push는 하지 않았다.
+
+## 2026-12-10
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. 코드와 테스트는 그대로 두고 PR 제목·본문과 이슈 #41 본문만 고쳤다.
+- PR #42는 배송지와 Stripe 온보딩을 같이 적는다. Closes #41을 유지하고 Closes #35를 추가했다. PR #36은 머지하지 않으며 온보딩 커밋 `cee8c28`과 머지 커밋 `9cee644`가 이 브랜치에 있다.
+- 테스트 표기는 `./gradlew.bat test --offline` 25개 스위트, 170건 통과다. 다시 실행하지 않았다. 공유 Dev SQL은 `docs/sql/member-stripe-account.sql`과 `docs/sql/shipping-address-region.sql`이다. `member-init.sql`은 다시 실행하지 않는다. `shipping_address`에 행이 있으면 배송지 SQL은 멈춘다. 두 파일을 적용하기 전에 #42를 머지하면 `ddl-auto: validate` 때문에 회원 서비스가 기동하지 못한다.
+- 이슈 #35는 닫지 않았고 체크박스는 완료로 바꾸지 않았다. 공유 Dev DB와 SQL은 실행하지 않았다.
+
+## 2026-12-10
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. 신규 연결 계정은 `dashboard` `none`이고 `fees_collector`와 `losses_collector`는 `application`이다. 생성 키는 `payout-acct-none-{회원}`이다.
+- 빈 은행 목록의 소프트 삭제, Stripe 삭제 `404`의 소프트 삭제, `ba_` 없는 목록의 `502`/`5020`은 유지했다. `docs/sql/member-schema.sql`의 `shipping_address`에 `city`, `admin_area`, `country`와 nullable `address_detail`을 맞췄다.
+- `StripeConnectRestClientTest` 12건, `PayoutOnboardingAccessTest` 21건, `UserServiceApplicationTests` 1건 통과, 실패 0. 전체 스위트와 공유 Dev SQL은 실행하지 않았다. 이 브랜치에만 push한다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. 최신 head와 작업 트리가 같아 그 브랜치에서 이어서 고쳤다. 기존 stripe worktree는 사용하지 않았다.
+- 팀 Sandbox의 같은 연결 계정에서 `UPDATE` 링크는 은행을 하나 더 남기지 않고 기존 은행을 바꿨다. 페이지 조회와 upsert는 그대로 두고, 추가 은행은 `POST /api/v1/users/{userId}/payout-accounts`의 `btok_`로 붙인다. 원본 계좌번호는 받지 않는다. `default_for_currency`는 보내지 않는다. Stripe가 `false`를 거절하기 때문이다.
+- 수취 capability가 `active`이고 현재 제출분이 없으면 외부 계좌 status `new`, `verified`, `validated`를 `VERIFIED`로 둔다. `verification_failed`와 `errored`는 `FAILED`다. 그 외는 `PENDING`이다. `FAILED`와 `PENDING`은 기본이 될 수 없다.
+- 자동 테스트: `StripeConnectRestClientTest` 14건, `PayoutOnboardingAccessTest` 24건, `UserServiceApplicationTests` 1건 통과. 그 뒤 폼에서 `default_for_currency`를 뺀 변경은 토큰 클라이언트 테스트와 OpenAPI 테스트를 다시 통과했다. 전체 스위트는 실행하지 않았다.
+- 로컬 Sandbox: 같은 테스트 회원의 Stripe 은행이 2개로 남고, sync 뒤 회원 DB와 목록·단건 조회에 `VERIFIED` 2행이 있다. 다시 sync해도 같은 `accountId` 2개다. 공유 Dev·Prod DB, Gateway, 구매·정산은 바꾸지 않았다. 푸시, 머지, 배포는 하지 않았다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. Swagger 계좌 추가 본문 예시를 `{"bankAccountToken":"btok_..."}`로 맞추고, UPDATE 예시는 계좌 교체용으로 표시했다. 계좌 추가 로직이 이미 올라가 있던 로컬 회원 앱만 그 표시를 반영하려고 다시 띄웠다.
+- 로컬 `127.0.0.1:13306`의 `member`만 읽었다. 계좌 행은 지우거나 심지 않았다. 계좌 추가 POST는 호출하지 않았다. 공유 Dev·Prod DB는 쓰지 않았다. `scripts/.local/stripe-bank-token`은 깃에 올리지 않는 로컬 토큰 화면이다. publishable key 변수는 비어 있다.
+- OpenAPI 경로는 다시 확인한다. 단위 테스트는 다시 실행하지 않았다. 푸시, 머지, 배포는 하지 않았다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. 원격 HEAD `d8a4366`과 로컬 브랜치가 같았다. 작업 트리의 다계좌 `btok_` 추가를 유지했다.
+- `dev` 복귀 기본값은 `https://dev-frontend-user-lemon.vercel.app/mypage/accounts`, `prod`는 `https://www.respark.shop/mypage/accounts`다. 갱신은 각 주소 뒤에 `?stripe=refresh`다. URL 환경변수가 있으면 덮어쓴다. `local` 프로필은 그대로다.
+- `Deploy-Dev`와 `Deploy-Prod`는 저장소 Secret `STRIPE_SECRET_KEY`를 컨테이너 환경변수 `STRIPE_SECRET_KEY`로 넘긴다. Prod는 SSH `env`, `with.envs`, `docker run -e`까지 연결하고 `application-prod.yml`이 그 값을 읽는다. 별도 Prod 키 이름은 없다. URL Secret은 Prod 잡에 넣지 않는다.
+- `./gradlew.bat test --offline` 25개 스위트, 180건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 문제 없다. `localMysqlTest`, `stripeLocalTest`, 공유 Dev·Prod 실호출, SQL 실행, 배포, 머지는 하지 않았다. Gateway와 다른 레포는 바꾸지 않았다.
+- Prod 잡의 메일 호스트·발신 주소, JWT 발급자·대상·유효 시간, Gateway 내부 토큰, Base64 길이 검사, Gateway terms 확인은 이번 변경에서 넣지 않았다. README에 현재 스크립트 기준으로 적었다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42. `member-init.sql` 주석을 프로시저 검사와 맞췄다. 베이스 테이블이 0개면 스키마 이름이 `user`여도 한 번 적용한다. 빈 Prod `user`가 이 경우다. 테이블이 있으면 멈추고, 이미 테이블이 있는 Dev `user`에는 `member-init.sql`과 `member-social-account.sql`을 다시 실행하지 않는다.
+- 격리 MySQL 8.0 `127.0.0.1:33079`. develop 초기 SQL의 배송지 1행에 지역 컬럼이 없으면 `shipping-address-region.sql`은 `45000`으로 멈추고 행과 컬럼은 그대로다. 행이 0이면 `city`, `admin_area`, `country`가 생기고 `address_detail`은 NULL이다. 그 다음 `member-stripe-account.sql`을 적용한 스키마와, 빈 `user`에 `member-init.sql`을 적용한 스키마는 둘 다 `local` 프로필 `ddl-auto: validate`로 기동했다. `user`는 베이스 테이블 10개, 약관 4건, 프로시저 없음이다.
+- `./gradlew.bat cleanTest test --offline` 25개 스위트, 180건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 통과했다. 이번 턴의 Sandbox 호출은 없다. 같은 판매자 은행 두 개가 남은 기록은 이전 Sandbox 기록이다. 구매배송 계좌 선택과 실제 지급은 확인하지 않았다. 공유 Dev·Prod SQL, Secret, 머지, 배포는 하지 않았다.
 
 ## 2026-12-11
 
@@ -547,3 +682,10 @@
 - `GET /api/v1/users/{userId}/public-profile`은 토큰과 본문 없이 ACTIVE 회원의 `userId`, `nickname`, `profileImageKey`만 반환한다. 로그인 이메일과 회원 상태는 넣지 않는다. DB 변경은 없다.
 - `./gradlew.bat test --offline` 23개 스위트, 142건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 통과했다.
 - Gateway PR #13은 `main`에 머지되어 `GET /api/v1/users/{uuid}/public-profile`만 공개다. 로컬 Gateway 경유 200과 401 비교는 하지 않았다. 공유 DB, Secret, 배포, 이 PR 머지는 하지 않았다.
+
+## 2026-12-11
+
+- 이슈 #41, PR #42, `feature/41-usShippingAddress`. `origin/develop` `0fa9952`(PR #38 공개 프로필)를 일반 merge했다. 공개 프로필과 배송지·Stripe를 같이 남겼다. `LoginSecurityConfig`의 payout 보호 매처도 남겼다.
+- 충돌 파일은 `README.md`, `docs/ai-log.md`다. `ErrorCode`, Swagger, `docs/api-specification-fixed.csv`는 자동 병합 뒤 두 계약이 있는지 확인했다.
+- `./gradlew.bat cleanTest test --offline` 25개 스위트, 183건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. 공개 프로필 무토큰 200, 본인 조회와 계좌 조회 무토큰 401, 다른 회원 계좌 조회 403이 그 테스트에 있다. `git diff --check`는 통과했다.
+- 이번 턴은 Sandbox를 호출하지 않았다. 같은 판매자 은행 두 개가 남은 기록은 이전 Sandbox 기록이다. 공유 Dev·Prod SQL, 머지, 배포는 하지 않았다.
