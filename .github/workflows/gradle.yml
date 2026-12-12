@@ -1,0 +1,240 @@
+name: Java CI with Gradle
+
+on:
+  # push:
+  #   branches: [ "main" ]
+  # pull_request:
+  #   branches: [ "main" ]
+  pull_request:
+    types: [closed]
+    branches: ["main", "develop"]
+
+permissions:
+  contents: read
+
+jobs:
+  CI-CD:
+    # if: github.event_name == 'push'
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - name: docker build & docker hub push
+        run: |
+          echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USERNAME }}" --password-stdin
+          docker build -t "${{ secrets.DOCKER_USERNAME }}/user-service:${{ github.run_number }}" .
+          docker push "${{ secrets.DOCKER_USERNAME }}/user-service:${{ github.run_number }}"
+
+  # develop 머지 후 Deploy-Dev가 실행된다. 컨테이너는 스키마 SQL을 적용하지 않는다.
+  # 이미 테이블이 있는 Dev user에는 member-init.sql을 다시 적용하지 않는다.
+  # 테이블이 0개인 Prod user는 사람이 member-init.sql을 한 번 적용한다.
+  Deploy-Dev:
+    needs: CI-CD
+    # if: github.event_name == 'push'
+    if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'develop' && needs['CI-CD'].result == 'success' }}
+    runs-on: [self-hosted, Windows, X64]
+    steps:
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Deploy to develop
+        shell: powershell
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          IMAGE_TAG: ${{ github.run_number }}
+          SPRING_DATASOURCE_URL: ${{ secrets.SPRING_DATASOURCE_URL }}
+          SPRING_DATASOURCE_USERNAME: ${{ secrets.SPRING_DATASOURCE_USERNAME }}
+          SPRING_DATASOURCE_PASSWORD: ${{ secrets.SPRING_DATASOURCE_PASSWORD }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64 }}
+          # 회원 서비스와 Dev Gateway에 같은 값이 주입된 뒤에만 배포한다.
+          # Secret이 아직 없으면 배포 전에 등록한다. 키를 만들거나 기본 키를 넣지 않는다.
+          GATEWAY_INTERNAL_TOKEN_SECRET: ${{ secrets.GATEWAY_INTERNAL_TOKEN_SECRET_DEV }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          # Stripe는 필수 목록에 넣지 않는다. 없어도 로그인 배포는 계속한다.
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_CONNECT_RETURN_URL: ${{ secrets.STRIPE_CONNECT_RETURN_URL }}
+          STRIPE_CONNECT_REFRESH_URL: ${{ secrets.STRIPE_CONNECT_REFRESH_URL }}
+          STRIPE_API_BASE_URL: ${{ secrets.STRIPE_API_BASE_URL }}
+          STRIPE_API_VERSION: ${{ secrets.STRIPE_API_VERSION }}
+          STRIPE_CONNECT_COUNTRY: ${{ secrets.STRIPE_CONNECT_COUNTRY }}
+          STRIPE_CONNECT_CURRENCY: ${{ secrets.STRIPE_CONNECT_CURRENCY }}
+        run: |
+          $ErrorActionPreference = "Continue"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $image = "$env:DOCKER_USERNAME/user-service:$env:IMAGE_TAG"
+          docker pull $image
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $network = @(
+            docker network ls --format "{{.Name}}" |
+            Where-Object { $_ -eq "spharos" }
+          )
+          if ($network.Count -eq 0) {
+            docker network create spharos
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          $required = @(
+            "SPRING_DATASOURCE_URL",
+            "SPRING_DATASOURCE_USERNAME",
+            "SPRING_DATASOURCE_PASSWORD",
+            "MAIL_USERNAME",
+            "MAIL_PASSWORD",
+            "MAIL_FROM",
+            "JWT_SECRET_BASE64",
+            "GATEWAY_INTERNAL_TOKEN_SECRET"
+          )
+          $missing = New-Object System.Collections.Generic.List[string]
+          foreach ($name in $required) {
+            $value = [Environment]::GetEnvironmentVariable($name)
+            if ([string]::IsNullOrWhiteSpace($value)) {
+              $missing.Add($name)
+            }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Host ("missing: " + ($missing -join ", "))
+            exit 1
+          }
+          $container = @(
+            docker ps -a --filter "name=user-service" --format "{{.Names}}" |
+            Where-Object { $_ -eq "user-service" }
+          )
+          if ($container.Count -gt 0) {
+            docker rm -f user-service
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          # 비어 있는 Stripe 값은 넘기지 않는다. application-dev.yml 기본값을 유지하고 로그인 배포는 계속한다.
+          $stripeNames = @(
+            "STRIPE_SECRET_KEY",
+            "STRIPE_CONNECT_RETURN_URL",
+            "STRIPE_CONNECT_REFRESH_URL",
+            "STRIPE_API_BASE_URL",
+            "STRIPE_API_VERSION",
+            "STRIPE_CONNECT_COUNTRY",
+            "STRIPE_CONNECT_CURRENCY"
+          )
+          $dockerArgs = @(
+            "run", "-d",
+            "--name", "user-service",
+            "--restart", "unless-stopped",
+            "--network", "spharos",
+            "-e", "SPRING_PROFILES_ACTIVE=dev",
+            "-e", "SPRING_DATASOURCE_URL=$env:SPRING_DATASOURCE_URL",
+            "-e", "SPRING_DATASOURCE_USERNAME=$env:SPRING_DATASOURCE_USERNAME",
+            "-e", "SPRING_DATASOURCE_PASSWORD=$env:SPRING_DATASOURCE_PASSWORD",
+            "-e", "MAIL_USERNAME=$env:MAIL_USERNAME",
+            "-e", "MAIL_PASSWORD=$env:MAIL_PASSWORD",
+            "-e", "MAIL_FROM=$env:MAIL_FROM",
+            "-e", "JWT_SECRET_BASE64=$env:JWT_SECRET_BASE64",
+            "-e", "GATEWAY_INTERNAL_TOKEN_SECRET=$env:GATEWAY_INTERNAL_TOKEN_SECRET",
+            "-e", "GOOGLE_CLIENT_ID"
+          )
+          foreach ($name in $stripeNames) {
+            $stripeValue = [Environment]::GetEnvironmentVariable($name)
+            if (-not [string]::IsNullOrWhiteSpace($stripeValue)) {
+              $dockerArgs += @("-e", $name)
+            }
+          }
+          $dockerArgs += $image
+          docker @dockerArgs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $running = docker inspect -f "{{.State.Running}}" user-service
+          if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }
+
+      - name: Check user-service Container
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          $PSNativeCommandUseErrorActionPreference = $false
+          docker ps --filter "name=^/user-service$"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $running = docker inspect -f "{{.State.Running}}" user-service
+          if ($LASTEXITCODE -ne 0 -or $running -ne "true") { exit 1 }
+
+  Deploy-Prod:
+    needs: CI-CD
+    # if: github.ref_name == 'main'
+    if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && needs['CI-CD'].result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy User Service to AWS
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          IMAGE_TAG: ${{ github.run_number }}
+          SPRING_DATASOURCE_URL: ${{ secrets.DB_URL_PROD }}
+          SPRING_DATASOURCE_USERNAME: ${{ secrets.DB_USERNAME_PROD }}
+          SPRING_DATASOURCE_PASSWORD: ${{ secrets.DB_PASSWORD_PROD }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME_PROD }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD_PROD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM_PROD }}
+          JWT_SECRET_BASE64: ${{ secrets.JWT_SECRET_BASE64_PROD }}
+          JWT_ISSUER: ${{ secrets.JWT_ISSUER_PROD }}
+          JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE_PROD }}
+          JWT_ACCESS_TOKEN_TTL: ${{ secrets.JWT_ACCESS_TOKEN_TTL_PROD }}
+          # 조직 Secret이다. 기본 키를 넣지 않는다.
+          GATEWAY_INTERNAL_TOKEN_SECRET: ${{ secrets.GATEWAY_INTERNAL_TOKEN_SECRET_PROD }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          # Dev와 같은 저장소 Secret이다. 별도 PROD 키 이름은 두지 않는다.
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+        with:
+          host: ${{ secrets.HOST_EC2 }}
+          username: ubuntu
+          key: ${{ secrets.EC2_KEY }}
+          port: 22
+          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,MAIL_USERNAME,MAIL_PASSWORD,MAIL_FROM,JWT_SECRET_BASE64,JWT_ISSUER,JWT_AUDIENCE,JWT_ACCESS_TOKEN_TTL,GATEWAY_INTERNAL_TOKEN_SECRET,GOOGLE_CLIENT_ID,STRIPE_SECRET_KEY
+          script: |
+            set -eu
+            IMAGE="$DOCKER_USERNAME/user-service:$IMAGE_TAG"
+            : "${SPRING_DATASOURCE_URL:?DB URL missing}"
+            : "${SPRING_DATASOURCE_USERNAME:?DB username missing}"
+            : "${SPRING_DATASOURCE_PASSWORD:?DB password missing}"
+            : "${MAIL_USERNAME:?mail username missing}"
+            : "${MAIL_PASSWORD:?mail password missing}"
+            : "${MAIL_FROM:?mail from missing}"
+            : "${JWT_SECRET_BASE64:?JWT secret missing}"
+            : "${JWT_ISSUER:?JWT issuer missing}"
+            : "${JWT_AUDIENCE:?JWT audience missing}"
+            : "${JWT_ACCESS_TOKEN_TTL:?JWT ttl missing}"
+            if [ "$JWT_ACCESS_TOKEN_TTL" != "PT1H" ]; then
+              echo "JWT ttl must be PT1H" >&2
+              exit 1
+            fi
+            : "${GATEWAY_INTERNAL_TOKEN_SECRET:?gateway token missing}"
+            echo "$DOCKER_PASSWORD" | docker login \
+              -u "$DOCKER_USERNAME" \
+              --password-stdin
+            docker pull "$IMAGE"
+            docker network inspect spharos >/dev/null 2>&1 \
+              || docker network create spharos
+            docker rm -f user-service 2>/dev/null || true
+            docker run -d \
+              --name user-service \
+              --restart unless-stopped \
+              --network spharos \
+              -e SPRING_PROFILES_ACTIVE=prod \
+              -e SPRING_DATASOURCE_URL \
+              -e SPRING_DATASOURCE_USERNAME \
+              -e SPRING_DATASOURCE_PASSWORD \
+              -e MAIL_USERNAME \
+              -e MAIL_PASSWORD \
+              -e MAIL_FROM \
+              -e JWT_SECRET_BASE64 \
+              -e JWT_ISSUER \
+              -e JWT_AUDIENCE \
+              -e JWT_ACCESS_TOKEN_TTL \
+              -e GATEWAY_INTERNAL_TOKEN_SECRET \
+              -e GOOGLE_CLIENT_ID \
+              -e STRIPE_SECRET_KEY \
+              "$IMAGE"
+            test "$(docker inspect -f '{{.State.Running}}' user-service)" = true
+            docker ps --filter "name=^/user-service$"
+            docker logs --tail 80 user-service

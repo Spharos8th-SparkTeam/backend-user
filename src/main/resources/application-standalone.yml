@@ -1,0 +1,6 @@
+# DB 없는 테스트 전용 프로필. 일반 실행은 local 이다.
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration

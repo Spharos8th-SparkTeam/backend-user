@@ -1,0 +1,39 @@
+# dev 프로필은 켜지 않는다. datasource는 여기 두고, Eureka는 기본 꺼짐이다.
+spring:
+  config:
+    import: optional:file:./.env[.properties],optional:file:./.env.stripe.local[.properties]
+  datasource:
+    url: "${SPRING_DATASOURCE_URL:${DB_URL:jdbc:mysql://localhost:3306/member?serverTimezone=Asia/Seoul&characterEncoding=UTF-8}}"
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:root}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD}}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        type:
+          preferred_uuid_jdbc_type: CHAR
+
+eureka:
+  client:
+    enabled: ${EUREKA_CLIENT_ENABLED:false}
+    register-with-eureka: ${EUREKA_CLIENT_ENABLED:false}
+    fetch-registry: ${EUREKA_CLIENT_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+  instance:
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+    prefer-ip-address: ${EUREKA_INSTANCE_PREFER_IP_ADDRESS:false}
+
+# Secret과 Connected Account ID의 기본값은 없다. 비어 있으면 기동은 되고 온보딩 호출만 실패한다.
+stripe:
+  connect:
+    secret-key: ${STRIPE_SECRET_KEY:}
+    return-url: ${STRIPE_CONNECT_RETURN_URL:}
+    refresh-url: ${STRIPE_CONNECT_REFRESH_URL:}
+    api-base-url: ${STRIPE_API_BASE_URL:https://api.stripe.com}
+    api-version: ${STRIPE_API_VERSION:2026-11-18.preview}
+    country: ${STRIPE_CONNECT_COUNTRY:us}
+    currency: ${STRIPE_CONNECT_CURRENCY:usd}

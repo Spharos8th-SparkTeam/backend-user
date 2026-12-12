@@ -4,6 +4,7 @@ build/
 out/
 *.class
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *.war
 *.ear
 
@@ -22,3 +23,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local signup script state. Not a Dev or Prod secret.
+scripts/.local/

@@ -1,0 +1,50 @@
+# 포트와 forward-headers-strategy는 공통 application.yml을 쓴다. prod에서 다시 정하지 않는다.
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:${DB_URL}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD}}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        type:
+          preferred_uuid_jdbc_type: CHAR
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+# 공통 application.yml은 Eureka 클라이언트를 끈다. prod는 그 값을 덮어 등록한다.
+# Gateway discovery locator가 임의 포트를 이 등록으로 찾는다.
+eureka:
+  client:
+    enabled: true
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: http://eureka:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
+# 계정, 앱 비밀번호, 발신 주소는 배포 Secret이다. Dev와 같은 Gmail SMTP다.
+MAIL_HOST: smtp.gmail.com
+MAIL_PORT: "587"
+MAIL_SMTP_STARTTLS: "true"
+
+# 비밀키 기본값은 없다. 컨테이너 환경변수 STRIPE_SECRET_KEY를 읽는다.
+# 복귀·갱신 주소는 아래 기본값으로 동작한다. 환경변수가 있으면 덮어쓴다. URL Secret은 필수가 아니다.
+stripe:
+  connect:
+    secret-key: ${STRIPE_SECRET_KEY:}
+    return-url: "${STRIPE_CONNECT_RETURN_URL:https://www.respark.shop/mypage/accounts}"
+    refresh-url: "${STRIPE_CONNECT_REFRESH_URL:https://www.respark.shop/mypage/accounts?stripe=refresh}"
+    api-base-url: ${STRIPE_API_BASE_URL:https://api.stripe.com}
+    api-version: ${STRIPE_API_VERSION:2026-11-18.preview}
+    country: ${STRIPE_CONNECT_COUNTRY:us}
+    currency: ${STRIPE_CONNECT_CURRENCY:usd}
