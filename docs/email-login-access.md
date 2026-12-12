@@ -119,9 +119,9 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 - `JWT_SECRET_BASE64`는 32바이트 이상 키의 표준 Base64다. 기본 비밀값은 없다.
 - 예시 검증: 그 비밀값으로 HS256 서명을 확인하고, `iss`는 `JWT_ISSUER`, `aud`는 `JWT_AUDIENCE`, `exp`는 현재 시각 이후, `sub`는 회원 UUID다.
 - Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값과 issuer, audience가 필요하다. 이 저장소는 Gateway 설정과 배포 Secret을 바꾸지 않는다.
-- 회원 서비스로 넘기는 내부 토큰 헤더는 `X-Internal-Token`이다. 서명은 HS256이고 `sub`는 로그인 액세스 토큰과 같은 회원 UUID다. 비밀값은 `GATEWAY_INTERNAL_TOKEN_SECRET`이며 32바이트 이상 키의 표준 Base64다. 회원 서비스는 서명과 `sub`만 비교한다. issuer, audience는 내부 토큰에서 보지 않는다.
+- 회원 서비스로 넘기는 내부 토큰 헤더는 `X-Internal-Token`이다. 서명은 HS256이고 `sub`는 로그인 액세스 토큰과 같은 회원 UUID다. 비밀값은 컨테이너 환경변수 `GATEWAY_INTERNAL_TOKEN_SECRET`이며 32바이트 이상 키의 표준 Base64다. Dev의 GitHub Secret 이름은 `GATEWAY_INTERNAL_TOKEN_SECRET_DEV`다. 회원 서비스는 서명과 `sub`만 비교한다. issuer, audience는 내부 토큰에서 보지 않는다.
 - 헤더가 없으면 기존 인증으로 확보한 회원 UUID만 사용한다. 직접 호출은 이 경로다. 헤더가 있으면 그 `sub`가 기존 회원 UUID와 같아야 한다. 불일치, 서명 실패, 만료, UUID가 아닌 `sub`는 `401`/`4105`다.
-- 공유 Dev의 `Deploy-Dev`는 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET`을 회원 서비스 컨테이너의 같은 이름 환경변수로 넣는다. 값이 비어 있으면 기존 컨테이너를 지우기 전에 잡이 실패한다. Gateway가 내부 토큰에 서명하는 키와 이 Secret은 같은 값이어야 한다. 값은 저장소, 문서, 로그에 적지 않는다.
+- 공유 Dev의 `Deploy-Dev`는 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET_DEV`를 회원 서비스 컨테이너 환경변수 `GATEWAY_INTERNAL_TOKEN_SECRET`으로 넣는다. 값이 비어 있으면 기존 컨테이너를 지우기 전에 잡이 실패한다. Gateway가 내부 토큰에 서명하는 키와 이 Secret은 같은 값이어야 한다. 값은 저장소, 문서, 로그에 적지 않는다.
 - `Deploy-Prod`는 조직 Secret `GATEWAY_INTERNAL_TOKEN_SECRET_PROD`를 컨테이너 환경변수 `GATEWAY_INTERNAL_TOKEN_SECRET`으로 넣는다. 값이 비어 있으면 `docker login`보다 먼저 잡이 실패한다. Prod Gateway가 내부 토큰에 서명하는 키와 이 Secret은 같은 값이어야 한다.
 - 전환 후 기존 RS256 토큰은 거절된다. 사용자는 다시 로그인한다.
 

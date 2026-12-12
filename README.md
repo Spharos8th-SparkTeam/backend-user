@@ -523,7 +523,7 @@ SMTP는 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`,
 
 `JWT_SECRET_BASE64`는 회원 서비스 컨테이너에 전달한다. Gateway가 토큰을 직접 검증하면 같은 환경의 비밀값, `JWT_ISSUER`, `JWT_AUDIENCE`가 필요하다. 이 저장소는 Gateway 설정과 배포 Secret을 바꾸지 않는다.
 
-Gateway 내부 토큰 헤더는 `X-Internal-Token`이다. HS256 `sub`는 회원 UUID다. 공유 Dev는 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET`을 회원 서비스 컨테이너의 같은 환경변수로 넣는다. 빈 값 검사는 `docker rm`보다 먼저다. 시크릿이 있으면 소스에 있는 로컬 키로 검증하지 않는다. 헤더가 없는 직접 호출은 기존 회원 UUID 경로를 유지한다. 헤더가 있으면 그 `sub`가 기존 회원 UUID와 같아야 하고, 아니면 `401`/`4105`다. Prod는 조직 Secret `GATEWAY_INTERNAL_TOKEN_SECRET_PROD`를 컨테이너 `GATEWAY_INTERNAL_TOKEN_SECRET`으로 넣는다. 빈 값 검사는 `docker login`보다 먼저다. 값과 Gateway가 맞출 항목은 `docs/email-login-access.md`에 있다. 비밀값 원문은 적지 않는다.
+Gateway 내부 토큰 헤더는 `X-Internal-Token`이다. HS256 `sub`는 회원 UUID다. 공유 Dev는 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET_DEV`를 회원 서비스 컨테이너 환경변수 `GATEWAY_INTERNAL_TOKEN_SECRET`으로 넣는다. 빈 값 검사는 `docker rm`보다 먼저다. 시크릿이 있으면 소스에 있는 로컬 키로 검증하지 않는다. 헤더가 없는 직접 호출은 기존 회원 UUID 경로를 유지한다. 헤더가 있으면 그 `sub`가 기존 회원 UUID와 같아야 하고, 아니면 `401`/`4105`다. Prod는 조직 Secret `GATEWAY_INTERNAL_TOKEN_SECRET_PROD`를 컨테이너 `GATEWAY_INTERNAL_TOKEN_SECRET`으로 넣는다. 빈 값 검사는 `docker login`보다 먼저다. 값과 Gateway가 맞출 항목은 `docs/email-login-access.md`에 있다. 비밀값 원문은 적지 않는다.
 
 Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 
@@ -539,7 +539,7 @@ Secret 이름은 아래다. 값은 GitHub Actions에만 둔다.
 | 발급자 | `JWT_ISSUER` | `JWT_ISSUER_PROD` |
 | 대상 | `JWT_AUDIENCE` | `JWT_AUDIENCE_PROD` |
 | 유효 시간 | `JWT_ACCESS_TOKEN_TTL` | `JWT_ACCESS_TOKEN_TTL_PROD` |
-| Gateway 내부 토큰 | `GATEWAY_INTERNAL_TOKEN_SECRET` | `GATEWAY_INTERNAL_TOKEN_SECRET_PROD` |
+| Gateway 내부 토큰 | `GATEWAY_INTERNAL_TOKEN_SECRET_DEV`. 컨테이너 환경변수는 `GATEWAY_INTERNAL_TOKEN_SECRET` | `GATEWAY_INTERNAL_TOKEN_SECRET_PROD` |
 | Google Client ID | `GOOGLE_CLIENT_ID` | `GOOGLE_CLIENT_ID` |
 | Stripe 비밀키 | `STRIPE_SECRET_KEY` | `STRIPE_SECRET_KEY` (같은 저장소 Secret) |
 | Stripe 복귀 주소 | 선택 `STRIPE_CONNECT_RETURN_URL`. 없으면 dev 기본 URL | yml 기본 URL. URL Secret은 넘기지 않음 |
@@ -551,7 +551,7 @@ DB URL은 컨테이너에서 열리는 주소이고 스키마는 `user`다. 앱�
 
 ## 배포
 
-가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. `Deploy-Dev`는 활성이다. 배포 잡은 SQL을 실행하지 않는다. 이미 테이블이 있는 Dev `user`에는 `member-init.sql`을 다시 적용하지 않는다. `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, 메일 계정·발신 주소·앱 비밀번호, `JWT_SECRET_BASE64`, `GATEWAY_INTERNAL_TOKEN_SECRET`, `GOOGLE_CLIENT_ID`를 넣는다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 `application-dev.yml`에 있다. Stripe 비밀키는 비어 있지 않을 때만 넘긴다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
+가이드 `docs/cicd-log-guide.md`는 `develop` 머지 때 Dev, `main` 머지 때 Prod다. `Deploy-Dev`는 활성이다. 배포 잡은 SQL을 실행하지 않는다. 이미 테이블이 있는 Dev `user`에는 `member-init.sql`을 다시 적용하지 않는다. `docker run`은 `SPRING_PROFILES_ACTIVE=dev`, DB, 메일 계정·발신 주소·앱 비밀번호, `JWT_SECRET_BASE64`, `GOOGLE_CLIENT_ID`를 넣는다. Gateway 내부 토큰은 GitHub Secret `GATEWAY_INTERNAL_TOKEN_SECRET_DEV`를 컨테이너 환경변수 `GATEWAY_INTERNAL_TOKEN_SECRET`으로 넣는다. `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`은 `application-dev.yml`에 있다. Stripe 비밀키는 비어 있지 않을 때만 넘긴다. Dev 러너는 `self-hosted`, `Windows`, `X64`이고 Docker 네트워크는 `spharos`다. 네트워크가 없으면 그 job이 만든다.
 
 `Deploy-Prod`는 `main` 머지 때 활성이다. Ubuntu EC2에서 `spharos` 네트워크의 Docker로 `prod` 프로필을 실행한다. `prod`는 데이터소스와 JPA `validate`를 켠다. Swagger는 끈다. 컨테이너 기동은 스키마 SQL을 실행하지 않는다. 활성 잡은 `SERVER_PORT`를 넘기지 않고, 포트는 공통 `server.port: 0`이다. Eureka 등록은 `application-prod.yml`에 있고, 스크립트는 그 값을 환경변수로 다시 넣지 않는다. 성공 판정은 컨테이너가 실행 중인지다. Gateway `GET /api/v1/terms` 확인은 이 스크립트에 없다. 스크립트는 `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL`, `GATEWAY_INTERNAL_TOKEN_SECRET`, `GOOGLE_CLIENT_ID`, `STRIPE_SECRET_KEY`를 넘긴다. SMTP 호스트·포트·STARTTLS는 `application-prod.yml`의 `smtp.gmail.com`, `587`, `true`다.
 
