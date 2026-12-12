@@ -689,3 +689,9 @@
 - 충돌 파일은 `README.md`, `docs/ai-log.md`다. `ErrorCode`, Swagger, `docs/api-specification-fixed.csv`는 자동 병합 뒤 두 계약이 있는지 확인했다.
 - `./gradlew.bat cleanTest test --offline` 25개 스위트, 183건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. 공개 프로필 무토큰 200, 본인 조회와 계좌 조회 무토큰 401, 다른 회원 계좌 조회 403이 그 테스트에 있다. `git diff --check`는 통과했다.
 - 이번 턴은 Sandbox를 호출하지 않았다. 같은 판매자 은행 두 개가 남은 기록은 이전 Sandbox 기록이다. 공유 Dev·Prod SQL, 머지, 배포는 하지 않았다.
+
+## 2026-12-12
+
+- 이슈 #43, `feature/43-prodDeploySettings`. 기준 `origin/develop` `92f85e5`. `Deploy-Prod`가 `JWT_ISSUER_PROD`, `JWT_AUDIENCE_PROD`, `JWT_ACCESS_TOKEN_TTL_PROD`, 조직 `GATEWAY_INTERNAL_TOKEN_SECRET_PROD`, `MAIL_FROM_PROD`를 컨테이너 환경변수로 넘긴다. 연결은 job 환경변수, SSH `envs`, 비어 있음 검사, `docker run -e`다. `DB_URL_PROD`, `GOOGLE_CLIENT_ID`, `STRIPE_SECRET_KEY` 매핑은 그대로다.
+- `application-prod.yml` SMTP는 Dev와 같은 Gmail `smtp.gmail.com`, `587`, STARTTLS `true`다. 계정·발신 주소·앱 비밀번호는 Secret이다. `DB_URL_PROD` 실제 대상은 확인하지 않았다. Secret 등록, 푸시, 배포, DB 변경은 하지 않았다.
+- `./gradlew.bat test --offline --tests com.spark.user.email.EmailSenderConfigTest` 7건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 통과했다.

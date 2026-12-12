@@ -32,6 +32,11 @@ eureka:
   instance:
     prefer-ip-address: true
 
+# 계정, 앱 비밀번호, 발신 주소는 배포 Secret이다. Dev와 같은 Gmail SMTP다.
+MAIL_HOST: smtp.gmail.com
+MAIL_PORT: "587"
+MAIL_SMTP_STARTTLS: "true"
+
 # 비밀키 기본값은 없다. 컨테이너 환경변수 STRIPE_SECRET_KEY를 읽는다.
 # 복귀·갱신 주소는 아래 기본값으로 동작한다. 환경변수가 있으면 덮어쓴다. URL Secret은 필수가 아니다.
 stripe:
