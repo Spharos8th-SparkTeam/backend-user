@@ -204,6 +204,10 @@ jobs:
             : "${JWT_ISSUER:?JWT issuer missing}"
             : "${JWT_AUDIENCE:?JWT audience missing}"
             : "${JWT_ACCESS_TOKEN_TTL:?JWT ttl missing}"
+            if [ "$JWT_ACCESS_TOKEN_TTL" != "PT1H" ]; then
+              echo "JWT ttl must be PT1H" >&2
+              exit 1
+            fi
             : "${GATEWAY_INTERNAL_TOKEN_SECRET:?gateway token missing}"
             echo "$DOCKER_PASSWORD" | docker login \
               -u "$DOCKER_USERNAME" \
