@@ -74,8 +74,10 @@ class WithdrawAccessTest {
         when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
         when(memberRepository.findByMemberUuidForUpdate(member.getMemberUuid())).thenReturn(Optional.of(member));
         when(memberRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(credentialRepository.findById(member.getMemberUuid()))
-                .thenReturn(Optional.of(MemberCredential.create(member.getMemberUuid(), passwordHash)));
+        MemberCredential credential = MemberCredential.create(member.getMemberUuid(), passwordHash);
+        when(credentialRepository.findById(member.getMemberUuid())).thenReturn(Optional.of(credential));
+        when(credentialRepository.findByMemberUuidForUpdate(member.getMemberUuid()))
+                .thenReturn(Optional.of(credential));
     }
 
     @Test

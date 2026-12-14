@@ -86,8 +86,11 @@ class EmailLoginAccessTest {
         lenient().when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
         lenient().when(memberRepository.findByMemberUuidForUpdate(member.getMemberUuid()))
                 .thenReturn(Optional.of(member));
+        MemberCredential credential = MemberCredential.create(member.getMemberUuid(), passwordHash);
         lenient().when(credentialRepository.findById(member.getMemberUuid()))
-                .thenReturn(Optional.of(MemberCredential.create(member.getMemberUuid(), passwordHash)));
+                .thenReturn(Optional.of(credential));
+        lenient().when(credentialRepository.findByMemberUuidForUpdate(member.getMemberUuid()))
+                .thenReturn(Optional.of(credential));
         ShippingAddress address = ShippingAddress.create(
                 member.getMemberUuid(),
                 "홍길동",

@@ -33,6 +33,7 @@ class UserServiceApplicationTests {
                 "/api/v1/auth/social/signup",
                 "/api/v1/auth/social/login",
                 "/api/v1/auth/logout",
+                "/api/v1/auth/refresh",
                 "/api/v1/auth/password/reset",
                 "/api/v1/auth/password",
                 "/api/v1/users/{userId}",

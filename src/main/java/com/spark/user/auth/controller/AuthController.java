@@ -1,6 +1,8 @@
 package com.spark.user.auth.controller;
 
 import com.spark.user.auth.LoginAccessToken;
+import com.spark.user.auth.RefreshTokenHeader;
+import com.spark.user.auth.TokenResponseHeaders;
 import com.spark.user.auth.dto.request.AuthLoginRequestDto;
 import com.spark.user.auth.dto.request.AuthPasswordResetRequestDto;
 import com.spark.user.auth.dto.request.AuthPasswordUpdateRequestDto;
@@ -14,6 +16,9 @@ import com.spark.user.common.config.SwaggerConfig;
 import com.spark.user.common.error.ErrorResponseDto;
 import com.spark.user.user.dto.response.UserResponseDto;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -28,6 +33,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -91,20 +97,28 @@ public class AuthController {
             description = "이메일과 비밀번호 해시, 회원 상태를 확인한 뒤에만 HS256 JWT를 발급한다. "
                     + "sub는 회원 UUID다. 응답 본문에는 비밀번호와 토큰을 넣지 않는다. "
                     + "액세스 토큰은 Authorization 응답 헤더의 Bearer 값이다. "
-                    + "Swagger Authorize에는 그 Bearer를 뺀 토큰 문자열만 넣는다. "
+                    + "같은 응답의 X-Refresh-Token 헤더가 현재 로그인 세션의 리프레시 토큰이다. "
+                    + "Next.js 서버가 두 헤더를 읽어 HttpOnly 쿠키로 저장한다. 이 서비스는 쿠키를 쓰지 않는다. "
+                    + "Cache-Control은 no-store다. "
+                    + "Swagger Authorize에는 Authorization의 Bearer를 뺀 토큰 문자열만 넣는다. "
                     + "curl과 프론트는 Authorization 헤더에 Bearer를 한 번 붙인다. "
                     + "가입 201은 계정 생성이고, 토큰은 이 로그인 200에서 받는다. "
-                    + "자동 로그인, 갱신, 로그아웃은 연결하지 않았다. "
+                    + "세션 절대 만료는 로그인 시점부터 14일이고 갱신해도 늘지 않는다. "
                     + "발급 설정이 없으면 성공 프로필을 반환하지 않는다.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "회원 프로필. 토큰은 Authorization과 X-Refresh-Token 헤더에만 있다.",
+            headers = {
+                    @Header(name = "Authorization", description = "Bearer 액세스 JWT"),
+                    @Header(name = RefreshTokenHeader.NAME, description = "현재 세션의 리프레시 토큰. 본문에 넣지 않는다."),
+                    @Header(name = "Cache-Control", description = "no-store")
+            })
     public UserResponseDto login(
             @Valid @RequestBody AuthLoginRequestDto request,
             HttpServletResponse response) {
+        TokenResponseHeaders.noStore(response);
         IssuedLogin issued = authService.login(request);
-        LoginAccessToken accessToken = loginAccessToken.getIfAvailable();
-        if (accessToken == null) {
-            throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
-        }
-        accessToken.deliver(issued.getAccessToken(), response);
+        deliver(issued, response);
         return issued.getProfile();
     }
 
@@ -150,12 +164,20 @@ public class AuthController {
             summary = "소셜 로그인",
             description = "GOOGLE idToken을 검증한 sub로 연결을 찾는다. "
                     + "ACTIVE 회원이면 이메일 로그인과 같은 HS256 액세스 토큰을 Authorization Bearer로 반환한다. "
+                    + "리프레시 토큰도 같은 X-Refresh-Token 헤더로 반환한다. Cache-Control은 no-store다. "
                     + "연결이 없으면 401/4106이고 토큰은 없다. "
                     + "본문의 email, emailInputRequired, emailVerificationRequired로 가입 화면을 가른다. "
                     + "잘못된 토큰은 401/4107, 인증서 조회 실패는 503/5030, 설정이 없으면 401/4108, "
                     + "정지는 401/4101, 탈퇴는 401/4102다. "
                     + "providerUserId는 인증 근거로 쓰지 않는다.")
-    @ApiResponse(responseCode = "200", description = "연결된 ACTIVE 회원. Authorization 헤더에 Bearer 토큰이 있다.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "연결된 ACTIVE 회원. Authorization과 X-Refresh-Token 헤더에 토큰이 있다.",
+            headers = {
+                    @Header(name = "Authorization", description = "Bearer 액세스 JWT"),
+                    @Header(name = RefreshTokenHeader.NAME, description = "현재 세션의 리프레시 토큰. 본문에 넣지 않는다."),
+                    @Header(name = "Cache-Control", description = "no-store")
+            })
     @ApiResponse(
             responseCode = "401",
             description = "4106 신규 가입 필요, 4107 잘못된 Google 토큰, 4108 설정 없음, 4101 정지, 4102 탈퇴",
@@ -166,20 +188,59 @@ public class AuthController {
     public UserResponseDto loginWithSocial(
             @Valid @RequestBody AuthSocialLoginRequestDto request,
             HttpServletResponse response) {
+        TokenResponseHeaders.noStore(response);
         IssuedLogin issued = authService.loginWithSocial(request);
-        LoginAccessToken accessToken = loginAccessToken.getIfAvailable();
-        if (accessToken == null) {
-            throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
-        }
-        accessToken.deliver(issued.getAccessToken(), response);
+        deliver(issued, response);
+        return issued.getProfile();
+    }
+
+    @PostMapping("/refresh")
+    @Operation(
+            summary = "액세스 토큰 갱신",
+            description = "X-Refresh-Token으로 현재 로그인 세션을 확인한다. "
+                    + "액세스 JWT가 없거나 만료돼도 이 POST는 호출할 수 있다. "
+                    + "성공하면 새 액세스 JWT를 Authorization Bearer로, 새 리프레시 토큰을 X-Refresh-Token으로 돌려준다. "
+                    + "이전 리프레시 토큰은 그 요청에서 소진된다. 소진된 토큰을 다시 쓰면 해당 세션을 폐기하고 401/4105다. "
+                    + "세션 절대 만료가 지났으면 401/4104이고 만료 시각은 늘지 않는다. "
+                    + "정지 401/4101, 탈퇴 401/4102는 로그인과 같다. "
+                    + "응답 본문은 로그인과 같은 회원 프로필이고 토큰은 본문에 넣지 않는다. "
+                    + "Cache-Control은 no-store다. 다른 기기의 세션은 유지한다.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "회전된 토큰. 본문은 회원 프로필이다.",
+            headers = {
+                    @Header(name = "Authorization", description = "Bearer 액세스 JWT"),
+                    @Header(name = RefreshTokenHeader.NAME, description = "새로 발급한 리프레시 토큰. 이전 값은 더 이상 쓸 수 없다."),
+                    @Header(name = "Cache-Control", description = "no-store")
+            })
+    public UserResponseDto refresh(
+            @Parameter(
+                    name = RefreshTokenHeader.NAME,
+                    in = ParameterIn.HEADER,
+                    description = "로그인 또는 직전 갱신 응답의 리프레시 토큰. 없으면 401/4105다.")
+            @RequestHeader(value = RefreshTokenHeader.NAME, required = false) String refreshToken,
+            HttpServletResponse response) {
+        TokenResponseHeaders.noStore(response);
+        IssuedLogin issued = authService.refresh(refreshToken);
+        deliver(issued, response);
         return issued.getProfile();
     }
 
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "로그아웃", description = "세션은 종료하지 않는다.")
-    public void logout() {
-        authService.logout();
+    @Operation(
+            summary = "로그아웃",
+            description = "X-Refresh-Token이 가리키는 현재 로그인 세션만 폐기한다. "
+                    + "다른 기기의 세션은 유지한다. 같은 요청을 다시 보내거나 토큰이 없어도 204다. "
+                    + "이미 발급된 액세스 JWT는 만료 시각까지 서명상 유효하다. 폐기 목록은 두지 않는다. "
+                    + "쿠키를 지우기 전에 이 API를 호출한다.")
+    public void logout(
+            @Parameter(
+                    name = RefreshTokenHeader.NAME,
+                    in = ParameterIn.HEADER,
+                    description = "폐기할 현재 세션의 리프레시 토큰. 없거나 이미 폐기된 값도 204다.")
+            @RequestHeader(value = RefreshTokenHeader.NAME, required = false) String refreshToken) {
+        authService.logout(refreshToken);
     }
 
     @PostMapping("/password/reset")
@@ -195,7 +256,9 @@ public class AuthController {
                     + "소셜 전용 회원(member_credential 없음)은 비밀번호 재설정 대상이 아니며 401/4100이다. "
                     + "새 비밀번호는 가입과 같이 10~20자이며 숫자, 영문 대문자, 영문 소문자, "
                     + "특수문자(! ~ - * ^) 중 3종류 이상이어야 한다. "
-                    + "규칙에 맞지 않거나 UTF-8 72바이트를 넘으면 해시하기 전에 거절하고 증표는 남는다.")
+                    + "규칙에 맞지 않거나 UTF-8 72바이트를 넘으면 해시하기 전에 거절하고 증표는 남는다. "
+                    + "성공하면 그 회원의 리프레시 세션을 모두 폐기한다. 실패한 재설정은 세션을 유지한다. "
+                    + "이미 발급된 액세스 JWT는 만료까지 유효하다.")
     public void resetPassword(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     required = true,
@@ -229,7 +292,9 @@ public class AuthController {
                     + "정지 401/4101, 탈퇴 401/4102는 로그인과 같다. "
                     + "새 비밀번호는 가입·재설정과 같은 10~20자 규칙을 적용한다. "
                     + "현재 비밀번호는 저장 해시만 확인한다. "
-                    + "소셜 전용 회원(member_credential 없음)은 비밀번호 변경 대상이 아니며 401/4100이다.")
+                    + "소셜 전용 회원(member_credential 없음)은 비밀번호 변경 대상이 아니며 401/4100이다. "
+                    + "성공하면 그 회원의 리프레시 세션을 모두 폐기한다. 실패한 변경은 세션을 유지한다. "
+                    + "이미 발급된 액세스 JWT는 만료까지 유효하다.")
     public void updatePassword(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     required = true,
@@ -247,5 +312,17 @@ public class AuthController {
                                             + "\"password\":\"NewPassword123!\"}")))
             @Valid @RequestBody AuthPasswordUpdateRequestDto request) {
         authService.updatePassword(request);
+    }
+
+    private void deliver(IssuedLogin issued, HttpServletResponse response) {
+        LoginAccessToken accessToken = loginAccessToken.getIfAvailable();
+        if (accessToken == null) {
+            throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
+        }
+        accessToken.deliver(issued.getAccessToken(), response);
+        if (issued.getRefreshToken() == null || issued.getRefreshToken().isBlank()) {
+            throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
+        }
+        response.setHeader(RefreshTokenHeader.NAME, issued.getRefreshToken());
     }
 }

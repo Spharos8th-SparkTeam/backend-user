@@ -363,6 +363,7 @@ class AuthServiceSignupTest {
                 nicknameGenerator,
                 transactionManager,
                 providerOf((LoginAccessToken) null),
+                new MemoryLoginSessionStore(Clock.systemUTC(), java.time.Duration.ofDays(14)),
                 new CurrentMember(),
                 providerOf(mock(MemberSocialAccountRepository.class)),
                 mock(GoogleIdTokenVerifier.class));

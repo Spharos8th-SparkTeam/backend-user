@@ -65,6 +65,7 @@ class AuthServiceSocialTest {
                 new com.spark.user.auth.service.SignupNicknameGenerator(() -> "freshname01"),
                 providerOf((PlatformTransactionManager) null),
                 providerOf(loginAccessToken),
+                new MemoryLoginSessionStore(Clock.systemUTC(), java.time.Duration.ofDays(14)),
                 new CurrentMember(),
                 providerOf(socialAccounts),
                 googleIdTokenVerifier);

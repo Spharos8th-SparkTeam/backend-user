@@ -5,8 +5,10 @@
 -- 스키마 이름이 user여도 베이스 테이블이 0개면 적용한다. 빈 Prod user가 이 경우다.
 -- 베이스 테이블이 하나라도 있으면 프로시저가 멈추고 테이블을 만들지 않는다. 이미 테이블이 있는 Dev user가 이 경우다.
 -- Dev user에는 이 파일과 member-social-account.sql을 다시 실행하지 않는다.
--- 그 Dev 스키마의 배송지 컬럼은 shipping-address-region.sql, Stripe 테이블은 member-stripe-account.sql이다.
--- 빈 스키마에는 회원, 소셜, 배송지, member_stripe_account, member_payout_account와 약관 4건을 만든다.
+-- 그 Dev 스키마의 배송지 컬럼은 shipping-address-region.sql, Stripe 테이블은 member-stripe-account.sql,
+-- 로그인 세션은 member-login-session.sql이다.
+-- 빈 스키마에는 회원, 소셜, 배송지, member_stripe_account, member_payout_account,
+-- member_login_session, member_login_session_token과 약관 4건을 만든다.
 -- member_query, 더미 회원, 더미 배송지, Stripe 연결 ID는 넣지 않는다.
 
 SET NAMES utf8mb4;
@@ -189,6 +191,32 @@ BEGIN
       UNIQUE KEY uk_member_payout_one_default (default_marker),
       KEY ix_member_payout_member (member_uuid, deleted_at)
     ) COMMENT='Stripe 계좌 요약. ba_ 하나당 한 행. 전체 계좌번호는 저장하지 않는다';
+
+    CREATE TABLE member_login_session (
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      session_uuid CHAR(36) NOT NULL,
+      member_uuid CHAR(36) NOT NULL,
+      absolute_expires_at DATETIME(6) NOT NULL,
+      revoked_at DATETIME(6) NULL,
+      created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+      updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_login_session_uuid (session_uuid),
+      KEY ix_login_session_member (member_uuid, revoked_at)
+    ) COMMENT='로그인 세션. 절대 만료는 로그인 시점부터이고 갱신해도 늘지 않는다';
+
+    CREATE TABLE member_login_session_token (
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      token_hash CHAR(64) NOT NULL,
+      session_uuid CHAR(36) NOT NULL,
+      consumed_at DATETIME(6) NULL,
+      current_marker CHAR(36)
+        GENERATED ALWAYS AS (CASE WHEN consumed_at IS NULL THEN session_uuid ELSE NULL END) STORED,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_login_session_token_hash (token_hash),
+      UNIQUE KEY uk_login_session_one_current (current_marker),
+      KEY ix_login_session_token_session (session_uuid)
+    ) COMMENT='리프레시 토큰 SHA-256. 원문은 저장하지 않는다. 세션당 현재 토큰은 하나';
 
     INSERT INTO terms_document (
       terms_uuid, terms_code, version_label, title, content_url, required_flag, effective_at

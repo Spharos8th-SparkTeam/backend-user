@@ -14,6 +14,7 @@ import com.spark.user.member.entity.MemberSocialAccount;
 import com.spark.user.member.repository.MemberCredentialRepository;
 import com.spark.user.member.repository.MemberRepository;
 import com.spark.user.member.repository.MemberSocialAccountRepository;
+import com.spark.user.auth.service.LoginSessionStore;
 import com.spark.user.user.dto.request.UserUpdateRequestDto;
 import com.spark.user.user.dto.request.UserWithdrawRequestDto;
 import com.spark.user.user.dto.response.PublicProfileResponseDto;
@@ -45,6 +46,7 @@ public class UserService {
     private final EmailVerificationService emailVerificationService;
     private final OneWayHasher oneWayHasher;
     private final Clock clock;
+    private final LoginSessionStore loginSessionStore;
 
     public UserService(
             CurrentMember currentMember,
@@ -54,7 +56,8 @@ public class UserService {
             GoogleIdTokenVerifier googleIdTokenVerifier,
             EmailVerificationService emailVerificationService,
             OneWayHasher oneWayHasher,
-            Clock clock) {
+            Clock clock,
+            LoginSessionStore loginSessionStore) {
         this.currentMember = currentMember;
         this.memberRepository = memberRepository;
         this.memberCredentialRepository = memberCredentialRepository;
@@ -63,6 +66,7 @@ public class UserService {
         this.emailVerificationService = emailVerificationService;
         this.oneWayHasher = oneWayHasher;
         this.clock = clock;
+        this.loginSessionStore = loginSessionStore;
     }
 
     @Transactional(readOnly = true)
@@ -117,6 +121,7 @@ public class UserService {
         confirmWithdrawal(member, request);
         member.withdraw(LocalDateTime.now(clock));
         members().saveAndFlush(member);
+        loginSessionStore.revokeAll(member.getMemberUuid());
         emailVerificationService.consumeSignupProof(proof, member.getMemberUuid());
     }
 

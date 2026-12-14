@@ -146,7 +146,7 @@
   ""preferredLanguage"": ""ko"",
   ""status"": ""ACTIVE"",
   ""emailVerifiedAt"": ""2026-11-27T07:40:00""
-}",200,우선순위. 응답 공통 프로필
+}",200,우선순위. 응답 공통 프로필. 토큰은 본문에 없다. Authorization은 Bearer 액세스 JWT. X-Refresh-Token은 현재 세션의 리프레시 토큰. Cache-Control은 no-store. 세션 절대 만료는 로그인부터 14일이고 갱신해도 늘지 않는다. 기존 액세스 토큰 TTL은 그대로다.
 회원,내 프로필/정보 조회,GET,/api/v1,/users/{userId},,"ex)
 {
   ""userId"": ""11111111-1111-4111-8111-111111111111"",
@@ -352,7 +352,8 @@
   ""status"": ""ACTIVE"",
   ""emailVerifiedAt"": ""2026-11-27T07:40:00""
 }",200,모든 필드 선택적 수정
-회원,로그아웃,POST,/api/v1,/auth/logout,,,204,본문 없음
+회원,액세스 토큰 갱신,POST,/api/v1,/auth/refresh,,,200,액세스 JWT가 없거나 만료돼도 호출한다. 요청 헤더 X-Refresh-Token. 성공 시 Authorization Bearer와 새 X-Refresh-Token. 본문은 로그인과 같은 프로필이고 토큰은 본문에 없다. Cache-Control은 no-store. 이전 리프레시 토큰은 소진된다. 소진된 토큰 재사용은 그 세션만 폐기하고 401/4105. 절대 만료는 401/4104. 정지 401/4101. 탈퇴 401/4102. 없는 토큰 401/4105. 다른 기기 세션은 유지한다. 기존 액세스 JWT는 만료까지 유효하다.
+회원,로그아웃,POST,/api/v1,/auth/logout,,,204,요청 헤더 X-Refresh-Token이 가리키는 현재 세션만 폐기한다. 없거나 이미 폐기된 토큰과 같은 요청의 반복도 204다. 다른 기기 세션은 유지한다. 쿠키를 지우기 전에 호출한다. 서버 호출이 실패하면 쿠키와 화면 상태를 유지하고 로그아웃 실패를 보여 다시 시도하게 한다. 액세스 JWT 폐기 목록은 없다.
 회원,비밀번호 찾기 (재설정),POST,/api/v1,/auth/password/reset,"ex)
 {
   ""email"": ""user@example.com"",

@@ -45,7 +45,8 @@ class UserServiceAccessTest {
             mock(GoogleIdTokenVerifier.class),
             mock(EmailVerificationService.class),
             mock(OneWayHasher.class),
-            Clock.systemUTC());
+            Clock.systemUTC(),
+            mock(com.spark.user.auth.service.LoginSessionStore.class));
 
     @AfterEach
     void clearAuthentication() {

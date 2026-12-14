@@ -53,6 +53,8 @@ class AuthServiceLoginTest {
         when(memberRepository.findByEmail("user@example.com")).thenReturn(Optional.of(member));
         when(credentialRepository.findById(memberUuid))
                 .thenReturn(Optional.of(MemberCredential.create(memberUuid, "stored-hash")));
+        when(credentialRepository.findByMemberUuidForUpdate(memberUuid))
+                .thenReturn(Optional.of(MemberCredential.create(memberUuid, "stored-hash")));
         when(hasher.matches("Password123!", "stored-hash")).thenReturn(true);
 
         Member authenticated = authService.authenticateEmailLogin(loginRequest(" user@example.com ", "Password123!"));
@@ -142,6 +144,8 @@ class AuthServiceLoginTest {
         when(memberRepository.findByEmail("user@example.com")).thenReturn(Optional.of(member));
         when(credentialRepository.findById(memberUuid))
                 .thenReturn(Optional.of(MemberCredential.create(memberUuid, "stored-hash")));
+        when(credentialRepository.findByMemberUuidForUpdate(memberUuid))
+                .thenReturn(Optional.of(MemberCredential.create(memberUuid, "stored-hash")));
         when(hasher.matches("Password123!", "stored-hash")).thenReturn(true);
         LoginAccessToken tokens = mock(LoginAccessToken.class);
         when(tokens.issue(memberUuid)).thenReturn("issued-token");
@@ -183,6 +187,7 @@ class AuthServiceLoginTest {
                 new SignupNicknameGenerator(() -> "freshname01"),
                 providerOf((PlatformTransactionManager) null),
                 providerOf(tokens),
+                new MemoryLoginSessionStore(Clock.systemUTC(), java.time.Duration.ofDays(14)),
                 new CurrentMember(),
                 providerOf(mock(MemberSocialAccountRepository.class)),
                 mock(GoogleIdTokenVerifier.class));

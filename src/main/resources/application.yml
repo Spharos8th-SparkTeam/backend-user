@@ -38,3 +38,6 @@ user:
     attempt-lock-duration: 15m
   google:
     client-id: ${GOOGLE_CLIENT_ID:}
+  # 로그인 시점부터의 세션 절대 만료다. 갱신은 이 시간을 늘리지 않는다. 액세스 토큰 TTL과는 별개다.
+  login-session:
+    absolute-ttl: P14D

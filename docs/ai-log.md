@@ -695,3 +695,17 @@
 - 이슈 #43, `feature/43-prodDeploySettings`. 기준 `origin/develop` `92f85e5`. `Deploy-Prod`가 `JWT_ISSUER_PROD`, `JWT_AUDIENCE_PROD`, `JWT_ACCESS_TOKEN_TTL_PROD`, 조직 `GATEWAY_INTERNAL_TOKEN_SECRET_PROD`, `MAIL_FROM_PROD`를 컨테이너 환경변수로 넘긴다. 연결은 job 환경변수, SSH `envs`, 비어 있음 검사, `docker run -e`다. `DB_URL_PROD`, `GOOGLE_CLIENT_ID`, `STRIPE_SECRET_KEY` 매핑은 그대로다.
 - `application-prod.yml` SMTP는 Dev와 같은 Gmail `smtp.gmail.com`, `587`, STARTTLS `true`다. 계정·발신 주소·앱 비밀번호는 Secret이다. `DB_URL_PROD` 실제 대상은 확인하지 않았다. Secret 등록, 푸시, 배포, DB 변경은 하지 않았다.
 - `./gradlew.bat test --offline --tests com.spark.user.email.EmailSenderConfigTest` 7건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `git diff --check`는 통과했다.
+
+## 2026-12-14
+
+- 이슈 #49, `feature/49-refreshSessionLogout`. 기준 `origin/develop` `df1ed9a`. 이메일·Google 로그인이 같은 경로로 액세스 JWT와 리프레시 토큰을 발급한다. 응답 본문은 기존 프로필이고, 리프레시 토큰은 `X-Refresh-Token` 헤더다. 로그인·소셜 로그인·갱신 응답은 `Cache-Control: no-store`다.
+- 세션은 로그인마다 하나다. 절대 만료 기본값은 `user.login-session.absolute-ttl` `P14D`이고 갱신해도 늘지 않는다. `JWT_ACCESS_TOKEN_TTL`과 Dev의 `PT1H` 설정, GitHub Secrets는 바꾸지 않았다. MySQL에는 SHA-256 hex만 저장한다.
+- `POST /api/v1/auth/refresh`는 만료된 액세스 JWT로도 호출한다. 성공하면 토큰을 회전한다. 소진된 토큰을 다시 쓰면 그 세션을 폐기하고 `401`/`4105`이며, 그 폐기는 롤백되지 않는다. `POST /api/v1/auth/logout`은 현재 세션만 폐기하고 반복해도 `204`다. 비밀번호 변경·재설정·탈퇴 성공은 그 회원 세션을 같은 트랜잭션에서 모두 폐기한다.
+- 신규 테이블 SQL은 `docs/sql/member-login-session.sql`이다. 빈 스키마용 `docs/sql/member-init.sql`에도 같은 테이블을 넣었다. `ddl-auto`는 `validate`이고 워크플로는 SQL을 실행하지 않는다.
+- `./gradlew.bat test --offline` 26개 스위트, 187건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `loginSessionMysqlTest` 10건은 `127.0.0.1:13306`의 새 스키마 `member_refresh_it`에서 통과했다. `member` 스키마에는 세션 테이블을 만들지 않았다. Google은 검증기를 모킹했고 실제 OAuth는 호출하지 않았다. Gateway, 공유 Dev·Prod DB, 머지, 배포는 하지 않았다.
+
+## 2026-12-14
+
+- PR #50 리뷰. 이메일 로그인은 BCrypt 뒤에 자격증명 행을 잠그고, 대조에 쓴 해시와 같으면 그 잠금을 유지한 채 세션을 연다. 해시가 다르면 `401`/`4100`이고 세션을 만들지 않는다. 비밀번호 변경·재설정은 같은 행을 잠근 뒤 해시를 바꾸고 세션을 폐기한다.
+- 갱신 성공은 액세스 JWT 발급과 리프레시 토큰 회전을 한 트랜잭션에서 커밋한다. 발급이 실패하면 이전 토큰 소진이 롤백된다. 소진된 토큰 재사용 폐기는 그 트랜잭션이 커밋된 뒤 `401`/`4105`다.
+- `./gradlew.bat test --offline` 26개 스위트, 187건 통과, 실패 0, 건너뜀 0. DB를 쓰지 않는다. `loginSessionMysqlTest` 13건은 `member_refresh_it`에서 통과했다. 동시 갱신, 갱신과 로그아웃 경합, 재사용 폐기 커밋을 다시 실행했다. 기존 `member` 스키마와 공유 Dev·Prod DB는 바꾸지 않았다.

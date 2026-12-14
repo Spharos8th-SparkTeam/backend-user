@@ -2,7 +2,7 @@
 
 공유 명세의 로그인 200 본문은 공통 프로필이다. 토큰 전달 방식은 명세에 없다. 이 브랜치의 1차 연동은 응답 헤더 `Authorization: Bearer <accessToken>`이다. 쿠키는 쓰지 않는다. Dev/Prod 키 기본값은 두지 않는다.
 
-가입 `201`은 계정 생성이다. 로그인 토큰은 그 응답에 없다. 토큰은 별도 `POST /api/v1/auth/login` `200`의 `Authorization` 헤더로 받는다. 자동 로그인, 갱신, 로그아웃은 이번 범위 밖이다.
+가입 `201`은 계정 생성이다. 로그인 토큰은 그 응답에 없다. 토큰은 별도 `POST /api/v1/auth/login` `200`의 `Authorization`과 `X-Refresh-Token` 헤더로 받는다. 갱신과 로그아웃 계약은 `docs/refresh-session.md`다.
 
 ## 로컬 Swagger
 
@@ -88,7 +88,7 @@ Authorization: Bearer <accessToken>
 
 틀린 비밀번호, 없는 회원, 자격 증명이 없으면 `401`/`4100`이다. 정지 `401`/`4101`, 탈퇴 `401`/`4102`다. 이 응답에는 `Authorization`이 없다. 탈퇴 뒤에 남아 있는 액세스 토큰으로 보호 API를 호출해도 `401`/`4102`다. 토큰 서명을 저장소에서 지우지는 않는다.
 
-토큰이 없거나 만료되었거나 서명이 틀리면 본인 조회는 `401`이다. 코드는 없음 `4103`, 만료 `4104`, 그 외 검증 실패 `4105`다. 다른 회원이면 `403`/`4300`이다. 관리자 조회는 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 회원 수정·탈퇴, 배송지, 정산 계좌도 같은 `Authorization` 값이 필요하고, 경로의 회원 UUID가 토큰과 같아야 한다. `POST`/`GET /account`는 계좌를 저장하지 않는다. 새로고침 후 세션 복원, 토큰 갱신, 로그아웃은 연결하지 않았다. 복원할 때는 클라이언트가 가진 같은 `Authorization` 값으로 본인 조회를 호출하면 된다.
+토큰이 없거나 만료되었거나 서명이 틀리면 본인 조회는 `401`이다. 코드는 없음 `4103`, 만료 `4104`, 그 외 검증 실패 `4105`다. 다른 회원이면 `403`/`4300`이다. 관리자 조회는 `403`/`4301`이다. 403 코드 대역은 합의 전 임시 번호라 공유 명세에는 넣지 않는다. 회원 수정·탈퇴, 배송지, 정산 계좌도 같은 `Authorization` 값이 필요하고, 경로의 회원 UUID가 토큰과 같아야 한다. `POST`/`GET /account`는 계좌를 저장하지 않는다. 리프레시와 로그아웃은 `docs/refresh-session.md`를 따른다. 기존 액세스 JWT는 만료까지 유효하다.
 
 다른 출처의 브라우저가 로그인 응답 헤더를 읽으려면, 브라우저에 닿는 응답에 아래가 필요하다. 이 서비스는 CORS 헤더를 붙이지 않는다. Gateway 수정 전에도 회원 서비스의 로그인 응답에는 `Authorization`이 있다.
 
@@ -112,7 +112,7 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 - 프론트·구매 연동은 `payout-account`와 `payout-accounts`만 쓴다. `POST`/`GET /account`는 본인 호출이어도 `410`/`4018`이고 계좌를 만들지 않는다. 계좌번호는 읽지 않는다. 프론트 순서는 `ONBOARD` 링크의 `url`로 이동하고, 복귀 후 `sync`, 그다음 `GET payout-accounts`다. 구매·정산에 넘길 `accountId`는 `sync` 성공 후에만 있다. 완료 후 `ONBOARD`는 `409`/`4019`다. 은행 추가는 `POST /payout-accounts`의 `btok_`다. `UPDATE`는 두 번째 은행을 추가하지 않는다. 구매는 `verificationStatus`가 `VERIFIED`인 `accountId`만 고르고, 정산 전달 필드는 `stripeAccountId`와 `externalAccountId`다. 구매배송의 계좌 상세는 본인 `GET /api/v1/users/{userId}/payout-accounts/{accountId}`다.
 - 정산 계좌 Stripe 경로는 로그인한 본인만 호출한다. 브라우저 Bearer를 받고, Gateway가 붙인 `X-Internal-Token`의 회원 UUID와 경로 `userId`가 같을 때만 연다. 헤더가 없으면 Bearer의 회원 UUID와 경로가 같아야 한다. `X-Service-Token`과 서비스 전용 조회 API는 없다. 회원 원장이 없으면 `404`/`4200`이다. 상태 조회는 매핑이 없으면 `200`/`UNREGISTERED`이고 요약 행을 쓰지 않는다. `ONBOARD`는 매핑이 없으면 계정을 만든다. 완료 계정의 `ONBOARD`와 미완료 계정의 `UPDATE`는 `409`/`4019`이다. sync는 매핑이 없으면 `404`/`4201`이다. Stripe 호출 실패나 비밀키·복귀·갱신 주소가 없으면 `502`/`5020`이며 `VERIFIED`로 두지 않는다. 다른 회원은 `403`/`4300`이다. 계좌번호 전체는 저장하지 않는다. 계좌 삭제는 본인 `DELETE /payout-accounts/{accountId}`이고, Stripe 외부 계좌 삭제가 성공한 뒤에만 소프트 삭제한다. Stripe가 거절하면 `502`/`5020`이고 행은 남는다. 본인 상태 응답에는 `acct_`를 넣지 않는다. 목록·단건 요약에는 `acct_`와 `ba_`가 있다.
 - `GET|HEAD /api/v1/admin/{userId}`는 관리자 권한 계약이 없어 열지 않는다. 토큰의 역할 값을 추측해 허용하지 않는다.
-- `POST /api/v1/auth/logout`, 토큰 갱신, 가입 후 자동 로그인은 이 접근 제어에 포함하지 않았다.
+- `POST /api/v1/auth/refresh`와 `POST /api/v1/auth/logout`은 액세스 JWT 없이 호출한다. 계약은 `docs/refresh-session.md`다. 가입 후 자동 로그인은 없다.
 - 로그인 200의 `Authorization` 응답 헤더를 브라우저까지 전달하고, 위 CORS 노출 헤더를 붙인다.
 - 알고리즘: `HS256`. Spring Security 검증도 HS256만 허용한다.
 - 검증에 넘길 값: 회원 서비스와 같은 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`. 만료는 토큰의 `exp`다.
@@ -127,6 +127,6 @@ Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS
 
 ## 가입 뒤 로그인
 
-가입 `201`은 계정만 만든다. `AuthService.signup`은 토큰을 발급하지 않고, 가입 응답에 `Authorization`을 붙이지 않는다. 프론트는 가입이 성공한 뒤 같은 이메일과 비밀번호로 `POST /api/v1/auth/login`을 한 번 호출한다. Google 소셜 가입 `201`도 토큰을 주지 않는다. 프론트는 같은 Google idToken으로 `POST /api/v1/auth/social/login`을 호출하고, 그 `200`의 `Authorization: Bearer <accessToken>`을 다음 요청에 그대로 보낸다. 갱신과 로그아웃은 연결하지 않았다.
+가입 `201`은 계정만 만든다. `AuthService.signup`은 토큰을 발급하지 않고, 가입 응답에 `Authorization`을 붙이지 않는다. 프론트는 가입이 성공한 뒤 같은 이메일과 비밀번호로 `POST /api/v1/auth/login`을 한 번 호출한다. Google 소셜 가입 `201`도 토큰을 주지 않는다. 프론트는 같은 Google idToken으로 `POST /api/v1/auth/social/login`을 호출하고, 그 `200`의 `Authorization`과 `X-Refresh-Token`을 다음 요청과 갱신에 쓴다. 계약은 `docs/refresh-session.md`다.
 
 프로필 조회의 DB에 없는 본인 UUID는 아직 번호 없는 서버 오류다. 배송지와 정산 계좌 온보딩은 `404`/`4200`이다. 404 코드 대역은 합의 전이다.
