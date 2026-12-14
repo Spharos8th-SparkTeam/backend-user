@@ -169,7 +169,7 @@ public class AuthService {
         return toResponse(member);
     }
 
-    private UserResponseDto inNewTransaction(Supplier<UserResponseDto> action) {
+    private <T> T inNewTransaction(Supplier<T> action) {
         PlatformTransactionManager manager = transactionManager.getIfAvailable();
         if (manager == null) {
             return action.get();
@@ -193,42 +193,76 @@ public class AuthService {
         return template;
     }
 
+    private <T> T inReadTransaction(Supplier<T> action) {
+        PlatformTransactionManager manager = transactionManager.getIfAvailable();
+        if (manager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(manager);
+        template.setReadOnly(true);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> action.get());
+    }
+
     private static boolean acceptableNickname(String nickname) {
         return nickname != null && !nickname.isBlank() && nickname.length() <= SignupNicknameGenerator.MAX_LENGTH;
     }
 
     @Transactional(readOnly = true)
     public Member authenticateEmailLogin(AuthLoginRequestDto request) {
-        rejectPasswordOverBcryptLimit(request.getPassword());
-        String email = request.getEmail().trim();
-        Optional<Member> found = members().findByEmail(email);
-        Optional<MemberCredential> credential = found.flatMap(
-                member -> credentials().findById(member.getMemberUuid()));
-        String passwordHash = credential.map(MemberCredential::getPasswordHash).orElse(UNMATCHED_PASSWORD_HASH);
-        boolean passwordMatches = oneWayHasher.matches(request.getPassword(), passwordHash);
-        if (found.isEmpty() || credential.isEmpty() || !passwordMatches) {
-            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
-        }
-        Member member = found.get();
-        if (member.isSuspended()) {
-            throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
-        }
-        if (member.isWithdrawn()) {
-            throw new BusinessException(ErrorCode.MEMBER_WITHDRAWN);
-        }
-        if (!member.isActive()) {
-            throw new IllegalStateException("로그인할 수 없는 회원 상태입니다.");
-        }
-        return member;
+        return verifiedEmailLogin(request).member();
     }
 
     // 발급기가 없으면 성공 프로필을 만들지 않는다. 토큰 원문은 응답 DTO와 로그에 넣지 않는다.
-    @Transactional
     public IssuedLogin login(AuthLoginRequestDto request) {
-        Member member = authenticateEmailLogin(request);
-        IssuedLogin issued = issueLogin(member);
-        log.info("이메일 로그인 완료. memberUuid={}", member.getMemberUuid());
+        EmailLoginSnapshot snapshot = verifiedEmailLogin(request);
+        IssuedLogin issued = inNewTransaction(() -> confirmCredentialAndIssue(snapshot));
+        log.info("이메일 로그인 완료. memberUuid={}", snapshot.member().getMemberUuid());
         return issued;
+    }
+
+    // BCrypt는 잠금 밖에서 한다. 대조에 쓴 해시는 그 뒤에 잠근 자격증명과 비교한다.
+    private EmailLoginSnapshot verifiedEmailLogin(AuthLoginRequestDto request) {
+        rejectPasswordOverBcryptLimit(request.getPassword());
+        String email = request.getEmail().trim();
+        EmailLoginSnapshot snapshot = inReadTransaction(() -> loadEmailLogin(email));
+        boolean passwordMatches = oneWayHasher.matches(request.getPassword(), snapshot.passwordHash());
+        if (snapshot.member() == null || !snapshot.credentialPresent() || !passwordMatches) {
+            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        }
+        if (snapshot.member().isSuspended()) {
+            throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
+        }
+        if (snapshot.member().isWithdrawn()) {
+            throw new BusinessException(ErrorCode.MEMBER_WITHDRAWN);
+        }
+        if (!snapshot.member().isActive()) {
+            throw new IllegalStateException("로그인할 수 없는 회원 상태입니다.");
+        }
+        return snapshot;
+    }
+
+    private EmailLoginSnapshot loadEmailLogin(String email) {
+        Optional<Member> found = members().findByEmail(email);
+        if (found.isEmpty()) {
+            return new EmailLoginSnapshot(null, UNMATCHED_PASSWORD_HASH, false);
+        }
+        Optional<MemberCredential> credential = credentials().findById(found.get().getMemberUuid());
+        if (credential.isEmpty()) {
+            return new EmailLoginSnapshot(found.get(), UNMATCHED_PASSWORD_HASH, false);
+        }
+        return new EmailLoginSnapshot(found.get(), credential.get().getPasswordHash(), true);
+    }
+
+    // 비밀번호 변경이 먼저 커밋됐으면 세션을 열지 않는다. 잠금을 풀기 전에 세션 행을 넣는다.
+    private IssuedLogin confirmCredentialAndIssue(EmailLoginSnapshot snapshot) {
+        MemberCredential credential = credentials()
+                .findByMemberUuidForUpdate(snapshot.member().getMemberUuid())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD));
+        if (!snapshot.passwordHash().equals(credential.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        }
+        return issueLogin(snapshot.member());
     }
 
     public UserResponseDto signupWithSocial(AuthSocialSignupRequestDto request) {
@@ -358,19 +392,21 @@ public class AuthService {
         return new IssuedLogin(toResponse(member), accessToken, refreshToken);
     }
 
-    // 갱신 트랜잭션이 커밋된 뒤에만 실패를 던진다. 재사용으로 폐기한 세션이 롤백되지 않게 한다.
+    // 재사용 폐기는 저장소 트랜잭션이 커밋된 뒤에만 401로 던진다.
+    // 액세스 토큰 발급 실패는 그 트랜잭션 안에서 나므로 이전 리프레시 토큰 소진이 롤백된다.
     public IssuedLogin refresh(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new BusinessException(ErrorCode.LOGIN_TOKEN_INVALID);
         }
-        RefreshRotation rotation = loginSessionStore.rotate(refreshToken);
+        RefreshRotation rotation = loginSessionStore.rotate(refreshToken, this::issueAccessToken);
         if (!rotation.issued()) {
             throw new BusinessException(rotation.getErrorCode());
         }
-        Member member = rotation.getMember();
-        String accessToken = issueAccessToken(member.getMemberUuid());
-        log.info("로그인 세션 갱신 완료. memberUuid={}", member.getMemberUuid());
-        return new IssuedLogin(toResponse(member), accessToken, rotation.getRefreshToken());
+        log.info("로그인 세션 갱신 완료. memberUuid={}", rotation.getMember().getMemberUuid());
+        return new IssuedLogin(
+                toResponse(rotation.getMember()),
+                rotation.getAccessToken(),
+                rotation.getRefreshToken());
     }
 
     private String issueAccessToken(UUID memberUuid) {
@@ -411,11 +447,12 @@ public class AuthService {
         rejectPasswordOverBcryptLimit(request.getPassword());
         rejectNewPassword(request.getPassword());
         String email = request.getEmail().trim();
+        String newHash = oneWayHasher.hash(request.getPassword());
         inNewTransaction(() -> replacePassword(
                 email,
                 "PASSWORD_RESET",
                 request.getVerificationToken(),
-                request.getPassword(),
+                newHash,
                 null));
     }
 
@@ -426,19 +463,38 @@ public class AuthService {
         rejectPasswordOverBcryptLimit(request.getPassword());
         rejectNewPassword(request.getPassword());
         UUID memberUuid = currentMember.requireMemberUuid();
+        inNewTransaction(() -> {
+            preparePasswordChange(memberUuid, request.getVerificationToken());
+            return null;
+        });
+        String verifiedHash = credentials().findById(memberUuid)
+                .map(MemberCredential::getPasswordHash)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD));
+        if (!oneWayHasher.matches(request.getCurrentPassword(), verifiedHash)) {
+            throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
+        }
+        String newHash = oneWayHasher.hash(request.getPassword());
         inNewTransaction(() -> replacePassword(
                 null,
                 "PASSWORD_CHANGE",
                 request.getVerificationToken(),
-                request.getPassword(),
-                new PasswordChange(memberUuid, request.getCurrentPassword())));
+                newHash,
+                new PasswordChange(memberUuid, verifiedHash)));
+    }
+
+    // 증표 오류와 정지·탈퇴는 현재 비밀번호 대조보다 먼저 반환한다.
+    private void preparePasswordChange(UUID memberUuid, String verificationToken) {
+        Member member = members().findByMemberUuid(memberUuid)
+                .orElseThrow(() -> new IllegalStateException("회원 원장을 찾을 수 없습니다."));
+        rejectInactive(member);
+        emailVerificationService.requireConsumableProof(member.getEmail(), "PASSWORD_CHANGE", verificationToken);
     }
 
     private void replacePassword(
             String email,
             String purpose,
             String verificationToken,
-            String newPassword,
+            String newPasswordHash,
             PasswordChange passwordChange) {
         Member member;
         EmailChallenge proof;
@@ -454,13 +510,12 @@ public class AuthService {
                     purpose,
                     verificationToken);
         }
-        MemberCredential credential = credentials().findById(member.getMemberUuid())
+        MemberCredential credential = credentials().findByMemberUuidForUpdate(member.getMemberUuid())
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD));
-        if (passwordChange != null
-                && !oneWayHasher.matches(passwordChange.currentPassword(), credential.getPasswordHash())) {
+        if (passwordChange != null && !passwordChange.verifiedHash().equals(credential.getPasswordHash())) {
             throw new BusinessException(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
         }
-        credential.replacePassword(oneWayHasher.hash(newPassword), LocalDateTime.now(clock));
+        credential.replacePassword(newPasswordHash, LocalDateTime.now(clock));
         credentials().saveAndFlush(credential);
         loginSessionStore.revokeAll(member.getMemberUuid());
         emailVerificationService.consumeSignupProof(proof, member.getMemberUuid());
@@ -489,7 +544,10 @@ public class AuthService {
         }
     }
 
-    private record PasswordChange(UUID memberUuid, String currentPassword) {
+    private record PasswordChange(UUID memberUuid, String verifiedHash) {
+    }
+
+    private record EmailLoginSnapshot(Member member, String passwordHash, boolean credentialPresent) {
     }
 
     // 증표가 없으면 저장 트랜잭션을 열지 않는다.

@@ -1,9 +1,11 @@
 package com.spark.user.auth;
 
+import jakarta.servlet.ServletException;
 import com.jayway.jsonpath.JsonPath;
 import com.spark.user.auth.google.GoogleIdTokenVerifier;
 import com.spark.user.auth.google.GoogleIdentity;
 import com.spark.user.auth.service.LoginSessionStore;
+import com.spark.user.common.crypto.OneWayHasher;
 import com.spark.user.common.error.BusinessException;
 import com.spark.user.common.error.ErrorCode;
 import com.spark.user.email.EmailSender;
@@ -21,6 +23,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,12 +37,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -97,8 +102,17 @@ class LoginSessionLocalMysqlTest {
     @MockitoBean
     private GoogleIdTokenVerifier googleIdTokenVerifier;
 
+    @MockitoSpyBean
+    private OneWayHasher oneWayHasher;
+
+    @MockitoSpyBean
+    private LoginAccessToken loginAccessToken;
+
     private final AtomicReference<String> sentCode = new AtomicReference<>();
     private final List<String> emails = new ArrayList<>();
+    private final AtomicReference<CountDownLatch> releaseLoginMatch = new AtomicReference<>();
+    private final AtomicReference<CountDownLatch> loginMatchEntered = new AtomicReference<>();
+    private final AtomicBoolean failNextAccessToken = new AtomicBoolean();
 
     @BeforeEach
     void captureSentCode() {
@@ -107,10 +121,28 @@ class LoginSessionLocalMysqlTest {
             sentCode.set(invocation.getArgument(3));
             return null;
         }).when(emailSender).sendVerificationCode(any(), any(), any(), any());
+        lenient().doAnswer(invocation -> {
+            if (PASSWORD.equals(invocation.getArgument(0))) {
+                CountDownLatch release = releaseLoginMatch.getAndSet(null);
+                if (release != null) {
+                    loginMatchEntered.get().countDown();
+                    assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+                }
+            }
+            return invocation.callRealMethod();
+        }).when(oneWayHasher).matches(any(), any());
+        lenient().doAnswer(invocation -> {
+            if (failNextAccessToken.compareAndSet(true, false)) {
+                throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
+            }
+            return invocation.callRealMethod();
+        }).when(loginAccessToken).issue(any());
     }
 
     @AfterEach
     void deleteFixtures() {
+        releaseLoginMatch.set(null);
+        failNextAccessToken.set(false);
         for (String email : emails) {
             deleteEmail(email);
         }
@@ -387,6 +419,115 @@ class LoginSessionLocalMysqlTest {
                 .andExpect(header().string("Cache-Control", "no-store"));
     }
 
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
+    void passwordChangeDuringBcryptDoesNotKeepSessionFromOldCredential() throws Exception {
+        String email = signUp();
+        MvcResult first = login(email, PASSWORD);
+        String memberUuid = JsonPath.read(first.getResponse().getContentAsString(), "$.userId");
+        String firstRefresh = refreshHeader(first);
+        String authorization = first.getResponse().getHeader("Authorization");
+        String changeToken = verificationToken(email, "PASSWORD_CHANGE");
+        MvcResult overlapping = loginWhilePasswordChanges(email, () -> mockMvc.perform(patch("/api/v1/auth/password")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content("""
+                                {"currentPassword":"%s","password":"%s","verificationToken":"%s"}
+                                """.formatted(PASSWORD, CHANGED_PASSWORD, changeToken)))
+                .andExpect(status().isNoContent())
+                .andReturn());
+
+        assertThat(overlapping.getResponse().getStatus()).isEqualTo(401);
+        assertThat((Integer) JsonPath.read(overlapping.getResponse().getContentAsString(), "$.code"))
+                .isEqualTo(4100);
+        assertThat(openSessionCount(memberUuid)).isZero();
+        mockMvc.perform(post("/api/v1/auth/refresh").header(RefreshTokenHeader.NAME, firstRefresh))
+                .andExpect(status().isUnauthorized());
+        login(email, CHANGED_PASSWORD);
+    }
+
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
+    void passwordResetDuringBcryptDoesNotKeepSessionFromOldCredential() throws Exception {
+        String email = signUp();
+        String resetToken = verificationToken(email, "PASSWORD_RESET");
+        MvcResult overlapping = loginWhilePasswordChanges(email, () -> mockMvc.perform(post("/api/v1/auth/password/reset")
+                        .contentType("application/json")
+                        .content("""
+                                {"email":"%s","verificationToken":"%s","password":"%s"}
+                                """.formatted(email, resetToken, CHANGED_PASSWORD)))
+                .andExpect(status().isNoContent())
+                .andReturn());
+
+        assertThat(overlapping.getResponse().getStatus()).isEqualTo(401);
+        assertThat((Integer) JsonPath.read(overlapping.getResponse().getContentAsString(), "$.code"))
+                .isEqualTo(4100);
+        String memberUuid = jdbcTemplate.queryForObject(
+                "SELECT member_uuid FROM member WHERE email = ?",
+                String.class,
+                email);
+        assertThat(openSessionCount(memberUuid)).isZero();
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType("application/json")
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(email, PASSWORD)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4100));
+        login(email, CHANGED_PASSWORD);
+    }
+
+    @Test
+    void failedAccessTokenIssueKeepsPreviousRefreshToken() throws Exception {
+        String email = signUp();
+        MvcResult login = login(email, PASSWORD);
+        String memberUuid = JsonPath.read(login.getResponse().getContentAsString(), "$.userId");
+        String refreshToken = refreshHeader(login);
+        failNextAccessToken.set(true);
+
+        assertThatThrownBy(() -> mockMvc.perform(post("/api/v1/auth/refresh")
+                        .header(RefreshTokenHeader.NAME, refreshToken))
+                .andReturn())
+                .isInstanceOf(ServletException.class);
+        assertThat(openTokenCount(memberUuid)).isEqualTo(1);
+
+        MvcResult refreshed = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .header(RefreshTokenHeader.NAME, refreshToken))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Authorization", startsWith("Bearer ")))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn();
+        String next = refreshHeader(refreshed);
+        assertThat(next.equals(refreshToken)).isFalse();
+        mockMvc.perform(post("/api/v1/auth/refresh").header(RefreshTokenHeader.NAME, refreshToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(4105));
+        assertThat(revokedCount(memberUuid)).isEqualTo(1);
+    }
+
+    private MvcResult loginWhilePasswordChanges(String email, RaceCall passwordChange) throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        loginMatchEntered.set(entered);
+        releaseLoginMatch.set(release);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<MvcResult> overlapping = pool.submit(() -> mockMvc.perform(post("/api/v1/auth/login")
+                            .contentType("application/json")
+                            .content("""
+                                    {"email":"%s","password":"%s"}
+                                    """.formatted(email, PASSWORD)))
+                    .andReturn());
+            assertThat(entered.await(15, TimeUnit.SECONDS)).isTrue();
+            passwordChange.call();
+            release.countDown();
+            return overlapping.get(15, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
     private MvcResult login(String email, String password) throws Exception {
         return mockMvc.perform(post("/api/v1/auth/login")
                         .contentType("application/json")
@@ -508,6 +649,29 @@ class LoginSessionLocalMysqlTest {
                 """,
                 String.class,
                 memberUuid);
+    }
+
+    private int openSessionCount(String memberUuid) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM member_login_session WHERE member_uuid = ? AND revoked_at IS NULL",
+                Integer.class,
+                memberUuid);
+        return count == null ? 0 : count;
+    }
+
+    private int openTokenCount(String memberUuid) {
+        Integer count = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM member_login_session_token token
+                JOIN member_login_session session ON session.session_uuid = token.session_uuid
+                WHERE session.member_uuid = ?
+                  AND session.revoked_at IS NULL
+                  AND token.consumed_at IS NULL
+                """,
+                Integer.class,
+                memberUuid);
+        return count == null ? 0 : count;
     }
 
     private int revokedCount(String memberUuid) {

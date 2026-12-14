@@ -53,6 +53,8 @@ class AuthServiceLoginTest {
         when(memberRepository.findByEmail("user@example.com")).thenReturn(Optional.of(member));
         when(credentialRepository.findById(memberUuid))
                 .thenReturn(Optional.of(MemberCredential.create(memberUuid, "stored-hash")));
+        when(credentialRepository.findByMemberUuidForUpdate(memberUuid))
+                .thenReturn(Optional.of(MemberCredential.create(memberUuid, "stored-hash")));
         when(hasher.matches("Password123!", "stored-hash")).thenReturn(true);
 
         Member authenticated = authService.authenticateEmailLogin(loginRequest(" user@example.com ", "Password123!"));
@@ -141,6 +143,8 @@ class AuthServiceLoginTest {
         when(member.getEmail()).thenReturn("user@example.com");
         when(memberRepository.findByEmail("user@example.com")).thenReturn(Optional.of(member));
         when(credentialRepository.findById(memberUuid))
+                .thenReturn(Optional.of(MemberCredential.create(memberUuid, "stored-hash")));
+        when(credentialRepository.findByMemberUuidForUpdate(memberUuid))
                 .thenReturn(Optional.of(MemberCredential.create(memberUuid, "stored-hash")));
         when(hasher.matches("Password123!", "stored-hash")).thenReturn(true);
         LoginAccessToken tokens = mock(LoginAccessToken.class);

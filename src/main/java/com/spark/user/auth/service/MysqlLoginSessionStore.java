@@ -17,7 +17,8 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-// 재사용 폐기는 이 트랜잭션이 커밋된 뒤에 401로 나간다. 호출부가 예외를 던져도 폐기가 롤백되지 않는다.
+// 재사용 폐기는 결과로 반환해 이 트랜잭션이 커밋된 뒤 401로 나간다.
+// 성공 회전은 액세스 토큰 발급이 끝난 뒤에만 커밋한다. 발급 예외는 토큰 소진을 롤백한다.
 public final class MysqlLoginSessionStore implements LoginSessionStore {
 
     private final MemberLoginSessionRepository sessions;
@@ -60,8 +61,18 @@ public final class MysqlLoginSessionStore implements LoginSessionStore {
     }
 
     @Override
-    public RefreshRotation rotate(String refreshToken) {
-        return requiresNew.execute(status -> rotateLocked(refreshToken));
+    public RefreshRotation rotate(String refreshToken, AccessTokenIssuer accessTokenIssuer) {
+        return requiresNew.execute(status -> {
+            RefreshRotation rotation = rotateLocked(refreshToken);
+            if (!rotation.issued()) {
+                return rotation;
+            }
+            String accessToken = accessTokenIssuer.issue(rotation.getMember().getMemberUuid());
+            if (accessToken == null || accessToken.isBlank()) {
+                throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
+            }
+            return rotation.withAccessToken(accessToken);
+        });
     }
 
     @Override

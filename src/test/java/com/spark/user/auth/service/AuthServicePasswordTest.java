@@ -61,6 +61,8 @@ class AuthServicePasswordTest {
         when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(member));
         when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
         when(credentialRepository.findById(member.getMemberUuid())).thenReturn(Optional.of(credential));
+        when(credentialRepository.findByMemberUuidForUpdate(any()))
+                .thenAnswer(invocation -> credentialRepository.findById(invocation.getArgument(0)));
         when(credentialRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(currentMember.requireMemberUuid()).thenReturn(member.getMemberUuid());
         authService = new AuthService(

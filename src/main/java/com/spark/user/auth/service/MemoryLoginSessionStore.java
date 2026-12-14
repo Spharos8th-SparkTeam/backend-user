@@ -46,7 +46,7 @@ public final class MemoryLoginSessionStore implements LoginSessionStore {
     }
 
     @Override
-    public RefreshRotation rotate(String refreshToken) {
+    public RefreshRotation rotate(String refreshToken, AccessTokenIssuer accessTokenIssuer) {
         synchronized (lock) {
             Session session = find(refreshToken);
             if (session == null || session.revokedAt != null) {
@@ -84,7 +84,18 @@ public final class MemoryLoginSessionStore implements LoginSessionStore {
             String nextHash = RefreshTokenValues.hash(next);
             session.currentHash = nextHash;
             sessionByHash.put(nextHash, session.sessionUuid);
-            return RefreshRotation.issued(member, next);
+            try {
+                String accessToken = accessTokenIssuer.issue(member.getMemberUuid());
+                if (accessToken == null || accessToken.isBlank()) {
+                    throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
+                }
+                return RefreshRotation.issued(member, next).withAccessToken(accessToken);
+            } catch (RuntimeException exception) {
+                session.consumedAt.remove(hash);
+                session.currentHash = hash;
+                sessionByHash.remove(nextHash);
+                throw exception;
+            }
         }
     }
 

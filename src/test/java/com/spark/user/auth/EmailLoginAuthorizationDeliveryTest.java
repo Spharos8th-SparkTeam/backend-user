@@ -60,8 +60,11 @@ class EmailLoginAuthorizationDeliveryTest {
         String passwordHash = new BCryptOneWayHasher().hash(PASSWORD);
         lenient().when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(member));
         lenient().when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
+        MemberCredential credential = MemberCredential.create(member.getMemberUuid(), passwordHash);
         lenient().when(credentialRepository.findById(member.getMemberUuid()))
-                .thenReturn(Optional.of(MemberCredential.create(member.getMemberUuid(), passwordHash)));
+                .thenReturn(Optional.of(credential));
+        lenient().when(credentialRepository.findByMemberUuidForUpdate(member.getMemberUuid()))
+                .thenReturn(Optional.of(credential));
     }
 
     @Test

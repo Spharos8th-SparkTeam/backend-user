@@ -9,19 +9,25 @@ public final class RefreshRotation {
     private final ErrorCode errorCode;
     private final Member member;
     private final String refreshToken;
+    private final String accessToken;
 
-    private RefreshRotation(ErrorCode errorCode, Member member, String refreshToken) {
+    private RefreshRotation(ErrorCode errorCode, Member member, String refreshToken, String accessToken) {
         this.errorCode = errorCode;
         this.member = member;
         this.refreshToken = refreshToken;
+        this.accessToken = accessToken;
     }
 
     public static RefreshRotation issued(Member member, String refreshToken) {
-        return new RefreshRotation(null, member, refreshToken);
+        return new RefreshRotation(null, member, refreshToken, null);
     }
 
     public static RefreshRotation rejected(ErrorCode errorCode) {
-        return new RefreshRotation(errorCode, null, null);
+        return new RefreshRotation(errorCode, null, null, null);
+    }
+
+    public RefreshRotation withAccessToken(String accessToken) {
+        return new RefreshRotation(errorCode, member, refreshToken, accessToken);
     }
 
     public boolean issued() {
@@ -38,5 +44,9 @@ public final class RefreshRotation {
 
     public String getRefreshToken() {
         return refreshToken;
+    }
+
+    public String getAccessToken() {
+        return accessToken;
     }
 }
