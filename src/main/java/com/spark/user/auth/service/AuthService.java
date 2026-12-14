@@ -81,6 +81,7 @@ public class AuthService {
     private final SignupNicknameGenerator nicknameGenerator;
     private final ObjectProvider<PlatformTransactionManager> transactionManager;
     private final ObjectProvider<LoginAccessToken> loginAccessToken;
+    private final LoginSessionStore loginSessionStore;
     private final CurrentMember currentMember;
     private final ObjectProvider<MemberSocialAccountRepository> socialAccounts;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
@@ -96,6 +97,7 @@ public class AuthService {
             SignupNicknameGenerator nicknameGenerator,
             ObjectProvider<PlatformTransactionManager> transactionManager,
             ObjectProvider<LoginAccessToken> loginAccessToken,
+            LoginSessionStore loginSessionStore,
             CurrentMember currentMember,
             ObjectProvider<MemberSocialAccountRepository> socialAccounts,
             GoogleIdTokenVerifier googleIdTokenVerifier) {
@@ -109,6 +111,7 @@ public class AuthService {
         this.nicknameGenerator = nicknameGenerator;
         this.transactionManager = transactionManager;
         this.loginAccessToken = loginAccessToken;
+        this.loginSessionStore = loginSessionStore;
         this.currentMember = currentMember;
         this.socialAccounts = socialAccounts;
         this.googleIdTokenVerifier = googleIdTokenVerifier;
@@ -220,10 +223,10 @@ public class AuthService {
     }
 
     // 발급기가 없으면 성공 프로필을 만들지 않는다. 토큰 원문은 응답 DTO와 로그에 넣지 않는다.
-    @Transactional(readOnly = true)
+    @Transactional
     public IssuedLogin login(AuthLoginRequestDto request) {
         Member member = authenticateEmailLogin(request);
-        IssuedLogin issued = issueAccessToken(member);
+        IssuedLogin issued = issueLogin(member);
         log.info("이메일 로그인 완료. memberUuid={}", member.getMemberUuid());
         return issued;
     }
@@ -245,7 +248,7 @@ public class AuthService {
         throw new IllegalStateException("닉네임을 생성하지 못했습니다.");
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public IssuedLogin loginWithSocial(AuthSocialLoginRequestDto request) {
         GoogleIdentity identity = verifiedGoogle(request.getProvider(), request.getIdToken());
         MemberSocialAccount account = socialAccountRepository()
@@ -265,7 +268,7 @@ public class AuthService {
         if (!member.isActive()) {
             throw new IllegalStateException("로그인할 수 없는 회원 상태입니다.");
         }
-        IssuedLogin issued = issueAccessToken(member);
+        IssuedLogin issued = issueLogin(member);
         log.info("소셜 로그인 완료. memberUuid={}", member.getMemberUuid());
         return issued;
     }
@@ -346,16 +349,40 @@ public class AuthService {
         return googleIdTokenVerifier.verify(idToken);
     }
 
-    private IssuedLogin issueAccessToken(Member member) {
+    private IssuedLogin issueLogin(Member member) {
+        String accessToken = issueAccessToken(member.getMemberUuid());
+        String refreshToken = loginSessionStore.open(member.getMemberUuid());
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
+        }
+        return new IssuedLogin(toResponse(member), accessToken, refreshToken);
+    }
+
+    // 갱신 트랜잭션이 커밋된 뒤에만 실패를 던진다. 재사용으로 폐기한 세션이 롤백되지 않게 한다.
+    public IssuedLogin refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new BusinessException(ErrorCode.LOGIN_TOKEN_INVALID);
+        }
+        RefreshRotation rotation = loginSessionStore.rotate(refreshToken);
+        if (!rotation.issued()) {
+            throw new BusinessException(rotation.getErrorCode());
+        }
+        Member member = rotation.getMember();
+        String accessToken = issueAccessToken(member.getMemberUuid());
+        log.info("로그인 세션 갱신 완료. memberUuid={}", member.getMemberUuid());
+        return new IssuedLogin(toResponse(member), accessToken, rotation.getRefreshToken());
+    }
+
+    private String issueAccessToken(UUID memberUuid) {
         LoginAccessToken accessToken = loginAccessToken.getIfAvailable();
         if (accessToken == null) {
             throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
         }
-        String token = accessToken.issue(member.getMemberUuid());
+        String token = accessToken.issue(memberUuid);
         if (token == null || token.isBlank()) {
             throw new IllegalStateException("로그인 토큰 발급이 연결되지 않았습니다.");
         }
-        return new IssuedLogin(toResponse(member), token);
+        return token;
     }
 
     private static void rejectMismatchedGoogleEmail(String googleEmail, String requestedEmail) {
@@ -371,8 +398,11 @@ public class AuthService {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    // TODO: 로그아웃 구현
-    public void logout() {
+    public void logout(String refreshToken) {
+        UUID memberUuid = loginSessionStore.logout(refreshToken);
+        if (memberUuid != null) {
+            log.info("현재 로그인 세션 로그아웃. memberUuid={}", memberUuid);
+        }
     }
 
     // 로그인 없이 PASSWORD_RESET 증표만 확인한다. 성공한 증표는 다시 쓰지 못한다.
@@ -432,6 +462,7 @@ public class AuthService {
         }
         credential.replacePassword(oneWayHasher.hash(newPassword), LocalDateTime.now(clock));
         credentials().saveAndFlush(credential);
+        loginSessionStore.revokeAll(member.getMemberUuid());
         emailVerificationService.consumeSignupProof(proof, member.getMemberUuid());
         log.info("비밀번호 저장 완료. memberUuid={}, purpose={}", member.getMemberUuid(), purpose);
     }

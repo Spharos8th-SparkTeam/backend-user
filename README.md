@@ -84,7 +84,11 @@ src/main/java/com/spark/user/
 
 각 도메인은 `controller`, `service`, `dto/request`, `dto/response`로 나눈다. 회원, 약관, 이메일 인증은 `entity`와 `repository`도 둔다.
 
-빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 다음에 `member_stripe_account`, `member_payout_account`도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다. 베이스 테이블이 0개인 스키마는 이 파일 하나가 회원, 소셜, 배송지, Stripe 테이블과 약관 4건을 만든다. 이미 테이블이 있는 Dev `user`에는 `member-init.sql`과 `member-social-account.sql`을 다시 실행하지 않는다. 그 스키마에는 `docs/sql/shipping-address-region.sql`과 `docs/sql/member-stripe-account.sql`을 사람이 적용한다. 이 엔티티가 있는 앱은 `ddl-auto: validate`라서 지역 컬럼과 두 Stripe 테이블이 없으면 기동이 실패한다. 워크플로는 SQL을 실행하지 않는다. 공유 Dev·Prod에서 이 SQL을 자동 실행하지 않는다. cipher `payout_account`는 만들지 않는다.
+빈 스키마에 한 번 실행하는 SQL은 `docs/sql/member-init.sql`이다. 이 파일은 배송지 다음에 `member_stripe_account`, `member_payout_account`, `member_login_session`, `member_login_session_token`도 만든다. 옛 추출본만 적용된 로컬 스키마의 보완 SQL은 `docs/sql/email-verification-limit.sql`이다. `#13`으로 이미 초기화한 스키마에 배송지만 더할 때는 `docs/sql/shipping-address.sql`을 쓴다. 설계 추출본 `docs/sql/member-schema.sql`은 실행하지 않는다. 베이스 테이블이 0개인 스키마는 이 파일 하나가 회원, 소셜, 배송지, Stripe 테이블과 약관 4건을 만든다. 이미 테이블이 있는 Dev `user`에는 `member-init.sql`과 `member-social-account.sql`을 다시 실행하지 않는다. 그 스키마에는 `docs/sql/shipping-address-region.sql`과 `docs/sql/member-stripe-account.sql`을 사람이 적용한다. 이 엔티티가 있는 앱은 `ddl-auto: validate`라서 지역 컬럼, Stripe 테이블, 로그인 세션 테이블이 없으면 기동이 실패한다. 이미 테이블이 있는 Dev `user`에는 `member-init.sql`을 다시 실행하지 않고 `docs/sql/member-login-session.sql`만 사람이 적용한다. 워크플로는 SQL을 실행하지 않는다. 공유 Dev·Prod에서 이 SQL을 자동 실행하지 않는다. cipher `payout_account`는 만들지 않는다.
+
+## 리프레시 세션
+
+이메일 로그인과 Google 로그인은 같은 발급으로 HS256 액세스 JWT와 리프레시 토큰을 준다. 응답 본문은 기존 회원 프로필이다. `Authorization: Bearer <accessToken>`과 `X-Refresh-Token` 헤더를 쓰고, `Cache-Control: no-store`다. 이 서비스는 쿠키를 만들지 않는다. 리프레시 토큰 원문은 저장하지 않고 세션별 SHA-256만 저장한다. 절대 만료는 로그인 시점부터 14일이며 갱신해도 늘지 않는다. `JWT_ACCESS_TOKEN_TTL`과 배포 Secret은 바꾸지 않았다. `POST /api/v1/auth/refresh`는 만료된 액세스 JWT로도 호출한다. `POST /api/v1/auth/logout`은 그 리프레시 토큰의 세션만 폐기한다. 계약은 `docs/refresh-session.md`다.
 
 ## Stripe 온보딩 로컬 확인
 

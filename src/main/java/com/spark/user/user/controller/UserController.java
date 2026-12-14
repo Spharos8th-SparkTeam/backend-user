@@ -125,6 +125,7 @@ public class UserController {
                     + "idToken의 sub가 그 회원의 GOOGLE 연결과 같을 때만 탈퇴한다. "
                     + "본인 Bearer와 WITHDRAW 확인 200의 verificationToken은 둘 다 필수다. "
                     + "성공하면 status를 WITHDRAWN으로 저장하고 withdrawnAt을 채운 뒤 증표를 한 번 소비한다. "
+                    + "그 회원의 리프레시 세션도 같은 트랜잭션에서 모두 폐기한다. 실패한 탈퇴는 세션을 유지한다. "
                     + "다른 용도 증표는 400/4004이고 저장하지 않는다. "
                     + "틀린 현재 비밀번호, 또는 소셜 전용에 비밀번호만 넣은 경우는 401/4100이고 증표는 남는다. "
                     + "잘못된 idToken이거나 sub가 다르면 401/4107이고 회원 상태는 유지한다. "

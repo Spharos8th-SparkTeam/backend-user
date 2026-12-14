@@ -1,6 +1,7 @@
 package com.spark.user.user.service;
 
 import com.spark.user.auth.CurrentMember;
+import com.spark.user.auth.service.LoginSessionStore;
 import com.spark.user.auth.google.GoogleIdTokenVerifier;
 import com.spark.user.auth.google.GoogleIdentity;
 import com.spark.user.common.crypto.BCryptOneWayHasher;
@@ -48,6 +49,7 @@ class UserServiceWithdrawTest {
     private final MemberSocialAccountRepository socialAccounts = mock(MemberSocialAccountRepository.class);
     private final GoogleIdTokenVerifier googleIdTokenVerifier = mock(GoogleIdTokenVerifier.class);
     private final EmailVerificationService emailVerificationService = mock(EmailVerificationService.class);
+    private final LoginSessionStore loginSessionStore = mock(LoginSessionStore.class);
     private final OneWayHasher hasher = new BCryptOneWayHasher();
     private UserService userService;
     private Member member;
@@ -69,7 +71,8 @@ class UserServiceWithdrawTest {
                 googleIdTokenVerifier,
                 emailVerificationService,
                 hasher,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                loginSessionStore);
         authenticate(member.getMemberUuid());
     }
 
@@ -92,6 +95,7 @@ class UserServiceWithdrawTest {
         assertThat(member.getStatus()).isEqualTo("ACTIVE");
         assertThat(member.getWithdrawnAt()).isNull();
         verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        verify(loginSessionStore, never()).revokeAll(any());
         verify(memberRepository, never()).saveAndFlush(any());
         assertThat(userService.getUser(member.getMemberUuid()).getStatus()).isEqualTo("ACTIVE");
     }
@@ -110,6 +114,7 @@ class UserServiceWithdrawTest {
 
         assertThat(member.getStatus()).isEqualTo("ACTIVE");
         verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        verify(loginSessionStore, never()).revokeAll(any());
         assertThat(hasher.matches(PASSWORD, credential.getPasswordHash())).isTrue();
     }
 
@@ -127,6 +132,7 @@ class UserServiceWithdrawTest {
         order.verify(memberRepository).findByMemberUuidForUpdate(member.getMemberUuid());
         order.verify(memberRepository).saveAndFlush(member);
         order.verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        verify(loginSessionStore).revokeAll(member.getMemberUuid());
         verify(memberRepository, never()).findByMemberUuid(any());
         assertThatThrownBy(() -> userService.getUser(member.getMemberUuid()))
                 .extracting("errorCode")
@@ -151,6 +157,7 @@ class UserServiceWithdrawTest {
         assertThat(member.getStatus()).isEqualTo("WITHDRAWN");
         assertThat(member.getWithdrawnAt()).isNotNull();
         verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        verify(loginSessionStore).revokeAll(member.getMemberUuid());
         verify(memberRepository).saveAndFlush(member);
     }
 

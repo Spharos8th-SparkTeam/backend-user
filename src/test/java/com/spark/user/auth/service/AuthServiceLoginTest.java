@@ -183,6 +183,7 @@ class AuthServiceLoginTest {
                 new SignupNicknameGenerator(() -> "freshname01"),
                 providerOf((PlatformTransactionManager) null),
                 providerOf(tokens),
+                new MemoryLoginSessionStore(Clock.systemUTC(), java.time.Duration.ofDays(14)),
                 new CurrentMember(),
                 providerOf(mock(MemberSocialAccountRepository.class)),
                 mock(GoogleIdTokenVerifier.class));

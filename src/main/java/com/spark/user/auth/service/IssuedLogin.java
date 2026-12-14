@@ -7,10 +7,12 @@ public final class IssuedLogin {
 
     private final UserResponseDto profile;
     private final String accessToken;
+    private final String refreshToken;
 
-    public IssuedLogin(UserResponseDto profile, String accessToken) {
+    public IssuedLogin(UserResponseDto profile, String accessToken, String refreshToken) {
         this.profile = profile;
         this.accessToken = accessToken;
+        this.refreshToken = refreshToken;
     }
 
     public UserResponseDto getProfile() {
@@ -19,5 +21,9 @@ public final class IssuedLogin {
 
     public String getAccessToken() {
         return accessToken;
+    }
+
+    public String getRefreshToken() {
+        return refreshToken;
     }
 }

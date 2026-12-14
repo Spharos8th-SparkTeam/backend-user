@@ -48,6 +48,7 @@ class AuthServicePasswordTest {
     private final MemberCredentialRepository credentialRepository = mock(MemberCredentialRepository.class);
     private final EmailVerificationService emailVerificationService = mock(EmailVerificationService.class);
     private final CurrentMember currentMember = mock(CurrentMember.class);
+    private final LoginSessionStore loginSessionStore = mock(LoginSessionStore.class);
     private final OneWayHasher hasher = new BCryptOneWayHasher();
     private AuthService authService;
     private Member member;
@@ -73,6 +74,7 @@ class AuthServicePasswordTest {
                 new SignupNicknameGenerator(() -> "freshname01"),
                 providerOf((PlatformTransactionManager) null),
                 providerOf((LoginAccessToken) null),
+                loginSessionStore,
                 currentMember,
                 providerOf(mock(MemberSocialAccountRepository.class)),
                 mock(GoogleIdTokenVerifier.class));
@@ -90,6 +92,7 @@ class AuthServicePasswordTest {
 
         verify(credentialRepository, never()).saveAndFlush(any());
         verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        verify(loginSessionStore, never()).revokeAll(any());
         assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isTrue();
         assertThat(authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, OLD_PASSWORD))
                 .getMemberUuid()).isEqualTo(member.getMemberUuid());
@@ -105,6 +108,7 @@ class AuthServicePasswordTest {
         authService.resetPassword(new AuthPasswordResetRequestDto(EMAIL, "good-token", NEW_PASSWORD));
 
         verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        verify(loginSessionStore).revokeAll(member.getMemberUuid());
         assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isFalse();
         assertThat(hasher.matches(NEW_PASSWORD, credential.getPasswordHash())).isTrue();
         assertThatThrownBy(() -> authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, OLD_PASSWORD)))
@@ -139,11 +143,13 @@ class AuthServicePasswordTest {
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.INVALID_EMAIL_OR_PASSWORD);
         verify(emailVerificationService, never()).consumeSignupProof(any(), any());
+        verify(loginSessionStore, never()).revokeAll(any());
         assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isTrue();
 
         authService.updatePassword(new AuthPasswordUpdateRequestDto(OLD_PASSWORD, NEW_PASSWORD, "good-token"));
 
         verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        verify(loginSessionStore).revokeAll(member.getMemberUuid());
         assertThat(hasher.matches(OLD_PASSWORD, credential.getPasswordHash())).isFalse();
         assertThat(hasher.matches(NEW_PASSWORD, credential.getPasswordHash())).isTrue();
         assertThatThrownBy(() -> authService.authenticateEmailLogin(new AuthLoginRequestDto(EMAIL, OLD_PASSWORD)))
@@ -258,6 +264,7 @@ class AuthServicePasswordTest {
         authService.updatePassword(new AuthPasswordUpdateRequestDto(legacyPassword, NEW_PASSWORD, "good-token"));
 
         verify(emailVerificationService).consumeSignupProof(proof, member.getMemberUuid());
+        verify(loginSessionStore).revokeAll(member.getMemberUuid());
         assertThat(hasher.matches(legacyPassword, legacyCredential.getPasswordHash())).isFalse();
         assertThat(hasher.matches(NEW_PASSWORD, legacyCredential.getPasswordHash())).isTrue();
         assertThatThrownBy(() -> authService.authenticateEmailLogin(

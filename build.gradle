@@ -51,8 +51,8 @@ dependencyManagement {
 }
 
 tasks.named("test") {
-    useJUnitPlatform {
-        excludeTags "local-mysql", "local-smtp", "stripe-local"
+        useJUnitPlatform {
+        excludeTags "local-mysql", "local-smtp", "stripe-local", "login-session-mysql"
     }
 }
 
@@ -74,6 +74,17 @@ tasks.register("stripeLocalTest", Test) {
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform {
         includeTags "stripe-local"
+    }
+    shouldRunAfter(tasks.named("test"))
+}
+
+tasks.register("loginSessionMysqlTest", Test) {
+    group = "verification"
+    description = "Checks refresh rotation against an isolated local MySQL. Does not use the shared member database"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags "login-session-mysql"
     }
     shouldRunAfter(tasks.named("test"))
 }

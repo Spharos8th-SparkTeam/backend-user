@@ -53,7 +53,8 @@ class UserServiceUpdateTest {
                 mock(GoogleIdTokenVerifier.class),
                 mock(EmailVerificationService.class),
                 mock(OneWayHasher.class),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                mock(com.spark.user.auth.service.LoginSessionStore.class));
         member = Member.createForSignup("user@example.com", "respark", "ko");
         authenticate(member.getMemberUuid());
         when(memberRepository.findByMemberUuid(member.getMemberUuid())).thenReturn(Optional.of(member));
